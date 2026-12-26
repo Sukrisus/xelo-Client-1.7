@@ -12,7 +12,7 @@ add_library(XeloOverlay SHARED
 
 target_include_directories(XeloOverlay PRIVATE 
     src
-    ${CMAKE_CURRENT_SOURCE_DIR}/../preloader/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/../Preloader/src
 )
 
 find_library(log-lib log)

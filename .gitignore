@@ -1,2 +1,15 @@
+# Build outputs
+build/
 */build/
 **/target/
+.cxx/
+app/.cxx/
+
+# Gradle & local machine config
+.gradle/
+local.properties
+
+# OS / IDE metadata
+.DS_Store
+*.iml
+.idea/caches/
