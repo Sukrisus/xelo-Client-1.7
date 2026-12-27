@@ -63,13 +63,22 @@ public class MinecraftLauncher {
         return fakeInfo;
     }
 
+    public interface LaunchCallback {
+        void onSuccess();
+        void onFailure(String message);
+    }
+
     public void launch(Intent sourceIntent, GameVersion version) {
+        launch(sourceIntent, version, null);
+    }
+
+    public void launch(Intent sourceIntent, GameVersion version, LaunchCallback callback) {
         Activity activity = (Activity) context;
 
         try {
             if (version == null) {
                 Log.e(TAG, "No version selected");
-                showLaunchErrorOnUi("No version selected");
+                showLaunchErrorOnUi("No version selected", callback);
                 return;
             }
 
@@ -78,23 +87,23 @@ public class MinecraftLauncher {
                 loadingDialog = new LoadingDialog(activity);
                 loadingDialog.show();
             });
-                        new Thread(() -> {
+            new Thread(() -> {
                 try {
                     gameManager = GamePackageManager.Companion.getInstance(context.getApplicationContext(), version);
                     fillIntentWithMcPath(sourceIntent, version);
-                    launchMinecraftActivity(sourceIntent, version, false);
-                } catch (Exception e) {
+                    launchMinecraftActivity(sourceIntent, version, false, callback);
+                } catch (Exception | LinkageError e) {
                     Log.e(TAG, "Launch failed: " + e.getMessage(), e);
                     activity.runOnUiThread(() -> {
                         dismissLoading();
-                        showLaunchErrorOnUi("Launch failed: " + e.getMessage());
+                        showLaunchErrorOnUi("Launch failed: " + e.getMessage(), callback);
                     });
                 }
             }).start();
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             Log.e(TAG, "Launch failed: " + e.getMessage(), e);
             dismissLoading();
-            showLaunchErrorOnUi("Launch failed: " + e.getMessage());
+            showLaunchErrorOnUi("Launch failed: " + e.getMessage(), callback);
         }
     }
 
@@ -108,7 +117,7 @@ public class MinecraftLauncher {
         }
     }
 
-    private void launchMinecraftActivity(Intent sourceIntent, GameVersion version, boolean modsEnabled) {
+    private void launchMinecraftActivity(Intent sourceIntent, GameVersion version, boolean modsEnabled, LaunchCallback callback) {
         Activity activity = (Activity) context;
 
         new Thread(() -> {
@@ -134,14 +143,22 @@ public class MinecraftLauncher {
                 }
 
                 activity.runOnUiThread(() -> {
-                    dismissLoading();
-                    activity.startActivity(sourceIntent);
+                    try {
+                        dismissLoading();
+                        activity.startActivity(sourceIntent);
+                        if (callback != null) {
+                            callback.onSuccess();
+                        }
+                    } catch (Exception | LinkageError e) {
+                        Log.e(TAG, "Failed to start Minecraft activity", e);
+                        showLaunchErrorOnUi(e.getMessage(), callback);
+                    }
                 });
             } catch (Exception | LinkageError e) {
                 Log.e(TAG, "Failed to launch Minecraft activity", e);
                 activity.runOnUiThread(() -> {
                     dismissLoading();
-                    showLaunchErrorOnUi(e.getMessage());
+                    showLaunchErrorOnUi(e.getMessage(), callback);
                 });
             }
         }).start();
@@ -235,10 +252,14 @@ private boolean shouldLoadPlayFab(GameVersion version) {
         }
     }
 
-    private void showLaunchErrorOnUi(String message) {
+    private void showLaunchErrorOnUi(String message, LaunchCallback callback) {
         Activity activity = (Activity) context;
-        activity.runOnUiThread(() -> Toast.makeText(
-                activity, "Failed to launch Minecraft: " + message, Toast.LENGTH_LONG).show()
-        );
+        activity.runOnUiThread(() -> {
+            Toast.makeText(
+                    activity, "Failed to launch Minecraft: " + message, Toast.LENGTH_LONG).show();
+            if (callback != null) {
+                callback.onFailure(message);
+            }
+        });
     }
 }

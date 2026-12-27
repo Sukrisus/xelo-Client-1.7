@@ -238,20 +238,23 @@ public class HomeFragment extends BaseThemedFragment {
             return;
         }
 
-        new Thread(() -> {
-            try {
-                minecraftLauncher.launch(requireActivity().getIntent(), version);
-                requireActivity().runOnUiThread(() -> {
-                    mbl2_button.setEnabled(true);
-                    if (listener != null) listener.setText("Minecraft launched successfully");
-                });
-            } catch (Exception e) {
-                requireActivity().runOnUiThread(() -> {
-                    mbl2_button.setEnabled(true);
-                    showErrorDialog("Launch Failed", e.getMessage());
-                });
+        if (listener != null) listener.setText("Launching Minecraft...");
+
+        minecraftLauncher.launch(requireActivity().getIntent(), version, new MinecraftLauncher.LaunchCallback() {
+            @Override
+            public void onSuccess() {
+                if (!isAdded()) return;
+                mbl2_button.setEnabled(true);
+                if (listener != null) listener.setText("Minecraft launched successfully");
             }
-        }).start();
+
+            @Override
+            public void onFailure(String message) {
+                if (!isAdded()) return;
+                mbl2_button.setEnabled(true);
+                if (listener != null) listener.setText("Launch failed: " + message);
+            }
+        });
     }
 
     private void showErrorDialog(String title, String message) {

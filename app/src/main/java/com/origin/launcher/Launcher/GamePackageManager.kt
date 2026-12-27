@@ -30,6 +30,7 @@ class GamePackageManager private constructor(private val context: Context, priva
 
     private val requiredLibs = arrayOf(
         "libc++_shared.so",
+        "libfmod.so",
         "libMediaDecoders_Android.so",
         "libHttpClient.Android.so",
         "libminecraftpe.so",
@@ -39,13 +40,27 @@ class GamePackageManager private constructor(private val context: Context, priva
     private val modernGameLibs = arrayOf("libfmod.so", "libPlayFabMultiplayer.so",
         "libMediaDecoders_Android.so", "libminecraftpe.so")
 
-    fun usesRuntimeBootstrap() = version?.versionCode == "1.26.70.3"
+    private fun isVersionAtLeast(currentVersion: String?, targetVersion: String): Boolean {
+        if (currentVersion.isNullOrBlank()) return false
+        val current = currentVersion.replace(Regex("[^0-9.]"), "").split(".").filter { it.isNotEmpty() }
+        val target = targetVersion.split(".")
+        if (current.isEmpty()) return false
+        val maxLength = maxOf(current.size, target.size)
+        for (i in 0 until maxLength) {
+            val currentPart = if (i < current.size) current[i].toIntOrNull() ?: return false else 0
+            val targetPart = target.getOrNull(i)?.toIntOrNull() ?: 0
+            if (currentPart > targetPart) return true
+            if (currentPart < targetPart) return false
+        }
+        return true
+    }
+
+    fun usesRuntimeBootstrap() = isVersionAtLeast(version?.versionCode, "1.26.70.3")
 
     private val systemLoadedLibs = arrayOf(
         "libpairipcore.so",
         "libPlayFabMultiplayer.so",
         "libmaesdk.so",
-        "libfmod.so",
     )
 
     init {
@@ -306,6 +321,10 @@ class GamePackageManager private constructor(private val context: Context, priva
                 if (libFile.exists() && libFile.length() > 0) {
                     System.load(libFile.absolutePath)
                     Log.d(TAG, "Loaded $name from $nativeLibDir")
+                    true
+                } else if (libName == "libfmod.so") {
+                    System.loadLibrary("fmod")
+                    Log.w(TAG, "libfmod.so not found in $nativeLibDir, falling back to bundled copy")
                     true
                 } else {
                     Log.w(TAG, "Library $name not found in $nativeLibDir, skipping")
