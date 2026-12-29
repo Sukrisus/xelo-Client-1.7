@@ -2,36 +2,51 @@ name: Build Debug APK
 
 on:
   push:
-    branches: [master, develop]
+    branches: [main]
   pull_request:
-    branches: [master, develop]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debug-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   debug-build:
     runs-on: ubuntu-latest
     env:
-      JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
+      ANDROID_COMPILE_SDK: "36"
+      ANDROID_BUILD_TOOLS_VERSION: "36.0.0"
+      ANDROID_NDK_VERSION: "27.2.12479018"
+      ANDROID_CMAKE_VERSION: "3.22.1"
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-          submodules: "recursive"
+          submodules: recursive
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          distribution: temurin
+          java-version: "21"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          ndk-version: ${{ env.ANDROID_NDK_VERSION }}
+          packages: >-
+            platform-tools
+            platforms;android-${{ env.ANDROID_COMPILE_SDK }}
+            build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}
+            ndk;${{ env.ANDROID_NDK_VERSION }}
+            cmake;${{ env.ANDROID_CMAKE_VERSION }}
 
       - name: Cache Gradle dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
@@ -44,7 +59,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Run Tests
+      - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Build Debug APK
@@ -53,15 +68,39 @@ jobs:
       - name: List Debug APK files
         run: |
           echo "Debug APK files generated:"
-          find app/build/outputs/apk/debug -name "*.apk" -type f || echo "No APK files found"
+          find app/build/outputs/apk/debug -name "*.apk" -type f -exec ls -lh {} +
 
-      - name: Zip Debug APK
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: origin-debug-apk-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Check mail secrets
+        id: mail_config
+        if: github.event_name != 'pull_request'
+        env:
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk app-debug.bin
-          zip origin-debug-apk-${{ github.run_number }}.zip app-debug.bin
+          if [ -n "$MAIL_USERNAME" ] && [ -n "$MAIL_PASSWORD" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Zip Debug APK for email
+        if: steps.mail_config.outputs.enabled == 'true'
+        run: |
+          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" -type f | head -1)
+          cp "$APK_PATH" app-debug.bin
+          zip "origin-debug-apk-${{ github.run_number }}.zip" app-debug.bin
 
       - name: Send Debug APK to Gmail
-        uses: dawidd6/action-send-mail@v3
+        if: steps.mail_config.outputs.enabled == 'true'
+        uses: dawidd6/action-send-mail@v25
         with:
           server_address: smtp.gmail.com
           server_port: 465
@@ -73,7 +112,7 @@ jobs:
           subject: "origin-debug-apk-${{ github.run_number }}.zip"
           convert_markdown: true
           body: |
-            ## 📦 Build #${{ github.run_number }} Ready
+            ## Build #${{ github.run_number }} Ready
 
             | Field   | Value |
             |---------|-------|
@@ -82,11 +121,11 @@ jobs:
             | Commit  | `${{ github.sha }}` |
             | By      | `${{ github.actor }}` |
 
-            ⚠️ Rename `app-debug.bin` → `app-debug.apk` after extracting.
+            Rename `app-debug.bin` -> `app-debug.apk` after extracting.
           attachments: origin-debug-apk-${{ github.run_number }}.zip
 
       - name: Upload Test Results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: debug-test-results-${{ github.run_number }}
