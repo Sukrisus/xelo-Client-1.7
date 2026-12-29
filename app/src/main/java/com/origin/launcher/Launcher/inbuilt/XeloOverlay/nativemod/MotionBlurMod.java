@@ -22,7 +22,7 @@ public class MotionBlurMod {
     }
 
     public static boolean disable() {
-        if (!loadLibrary()) return false;
+        if (!loaded) return false;
         setEnabled(false);
         return true;
     }

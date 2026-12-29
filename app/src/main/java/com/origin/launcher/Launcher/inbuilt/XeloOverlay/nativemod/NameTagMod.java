@@ -4,12 +4,20 @@ public class NameTagMod {
 
     public static boolean patch() {
         if (!InbuiltModsNative.loadLibrary()) return false;
-        return patchNametag();
+        try {
+            return patchNametag();
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
     }
 
     public static boolean unpatch() {
-        if (!InbuiltModsNative.loadLibrary()) return false;
-        return unpatchNametag();
+        if (!InbuiltModsNative.isLoaded()) return false;
+        try {
+            return unpatchNametag();
+        } catch (UnsatisfiedLinkError e) {
+            return false;
+        }
     }
 
     public static native boolean patchNametag();

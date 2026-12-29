@@ -188,25 +188,126 @@ public class ModMenuDialog {
             renderWorldEdit();
             return;
         }
-        for (int i=0; i<5; i++) {
-            int number=((page + PAGES.length - 1) % PAGES.length)*5+i+1;
-            String name="Test "+number;
-            String key="test_"+number;
-            LinearLayout row=new LinearLayout(activity);
+        String[] modIds = getModIdsForPage(page);
+        com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager modManager =
+                com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(activity);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        for (int i = 0; i < modIds.length; i++) {
+            final String modId = modIds[i];
+            String name = getModLabel(modId);
+            LinearLayout row = new LinearLayout(activity);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(spacing,0,spacing,0);
-            row.setBackground(shape(0xff131217,spacing));
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,0,1);
-            params.bottomMargin=i==4 ? 0 : spacing;
-            panel.addView(row,params);
-            row.addView(text(name,spacing*1.65f),new LinearLayout.LayoutParams(0,-2,1));
-            Switch toggle=new TestSwitch();
+            row.setPadding(spacing, spacing, spacing, spacing);
+            row.setBackground(shape(0xff131217, spacing));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = i == modIds.length - 1 ? 0 : spacing;
+            list.addView(row, params);
+            row.addView(text(name, spacing * 1.45f), new LinearLayout.LayoutParams(0, -2, 1));
+            Switch toggle = new TestSwitch();
             toggle.setContentDescription(name);
-            android.content.SharedPreferences prefs=activity.getSharedPreferences("test_menu",0);
-            toggle.setChecked(prefs.getBoolean(key,false));
-            toggle.setOnCheckedChangeListener((button,checked)->prefs.edit().putBoolean(key,checked).apply());
-            row.addView(toggle, new LinearLayout.LayoutParams(spacing*6, spacing*4));
-            row.setOnClickListener(v->toggle.toggle());
+            toggle.setChecked(modManager.isModAdded(modId));
+            toggle.setOnCheckedChangeListener((button, checked) -> {
+                InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
+                if (manager != null && modManager.isModAdded(modId) != checked) {
+                    manager.toggleMod(modId);
+                } else if (checked) {
+                    modManager.addMod(modId);
+                    modManager.applyAllPatches();
+                } else {
+                    modManager.removeMod(modId);
+                    modManager.applyAllPatches();
+                }
+            });
+            row.addView(toggle, new LinearLayout.LayoutParams(spacing * 6, spacing * 4));
+            row.setOnClickListener(v -> toggle.toggle());
+        }
+    }
+
+    private String[] getModIdsForPage(int tabPage) {
+        switch (tabPage) {
+            case 0: // Combat
+                return new String[]{
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.QUICK_DROP,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.CPS_DISPLAY,
+                };
+            case 1: // Motion
+                return new String[]{
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.AUTO_SPRINT,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.ZOOM,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.CAMERA_PERSPECTIVE,
+                };
+            case 2: // World (fallback when not on modern runtime)
+                return new String[]{
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.QUICK_DROP,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.CAMERA_PERSPECTIVE,
+                };
+            case 3: // Visual
+                return new String[]{
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.FPS_DISPLAY,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.TOGGLE_HUD,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.THIRD_PERSON_NAMETAG,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.MOTION_BLUR,
+                };
+            case 4: // Misc
+            default:
+                return new String[]{
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_ONE,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_TWO,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_THREE,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_FOUR,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_FIVE,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_SIX,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_SEVEN,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_EIGHT,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_NINE,
+                };
+        }
+    }
+
+    private String getModLabel(String modId) {
+        switch (modId) {
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.QUICK_DROP:
+                return activity.getString(R.string.inbuilt_mod_quick_drop);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.CPS_DISPLAY:
+                return activity.getString(R.string.inbuilt_mod_cps_display);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.AUTO_SPRINT:
+                return activity.getString(R.string.inbuilt_mod_autosprint);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.ZOOM:
+                return activity.getString(R.string.inbuilt_mod_zoom);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.CAMERA_PERSPECTIVE:
+                return activity.getString(R.string.inbuilt_mod_camera);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.FPS_DISPLAY:
+                return activity.getString(R.string.inbuilt_mod_fps_display);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.TOGGLE_HUD:
+                return activity.getString(R.string.inbuilt_mod_hud);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.THIRD_PERSON_NAMETAG:
+                return activity.getString(R.string.inbuilt_mod_nametag);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.MOTION_BLUR:
+                return activity.getString(R.string.inbuilt_mod_motion_blur);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_ONE:
+                return activity.getString(R.string.inbuilt_mod_hotbarone);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_TWO:
+                return activity.getString(R.string.inbuilt_mod_hotbartwo);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_THREE:
+                return activity.getString(R.string.inbuilt_mod_hotbarthree);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_FOUR:
+                return activity.getString(R.string.inbuilt_mod_hotbarfour);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_FIVE:
+                return activity.getString(R.string.inbuilt_mod_hotbarfive);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_SIX:
+                return activity.getString(R.string.inbuilt_mod_hotbarsix);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_SEVEN:
+                return activity.getString(R.string.inbuilt_mod_hotbarseven);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_EIGHT:
+                return activity.getString(R.string.inbuilt_mod_hotbareight);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_NINE:
+                return activity.getString(R.string.inbuilt_mod_hotbarnine);
+            default:
+                return modId;
         }
     }
 
