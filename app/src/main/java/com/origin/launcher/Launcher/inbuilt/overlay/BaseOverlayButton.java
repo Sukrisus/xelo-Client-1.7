@@ -55,7 +55,9 @@ public abstract class BaseOverlayButton {
 
     protected boolean isHudClear() {
         if (activity instanceof MainActivity game && game.usesModernGameRuntime()) {
-            return "hud_screen".equals(game.MC_GetActiveScreen());
+            String screen = game.MC_GetActiveScreen();
+            // Retail builds disable test infrastructure and return an empty screen name.
+            return screen == null || screen.isEmpty() || "hud_screen".equals(screen);
         }
         return XeloCore.isHudClear();
     }
