@@ -239,6 +239,7 @@ public class ModMenuDialog {
                     com.origin.launcher.Launcher.inbuilt.model.ModIds.AUTO_SPRINT,
                     com.origin.launcher.Launcher.inbuilt.model.ModIds.ZOOM,
                     com.origin.launcher.Launcher.inbuilt.model.ModIds.CAMERA_PERSPECTIVE,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.FREELOOK,
                 };
             case 2: // World (fallback when not on modern runtime)
                 return new String[]{
@@ -288,6 +289,8 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_nametag);
             case com.origin.launcher.Launcher.inbuilt.model.ModIds.MOTION_BLUR:
                 return activity.getString(R.string.inbuilt_mod_motion_blur);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.FREELOOK:
+                return activity.getString(R.string.inbuilt_mod_freelook);
             case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_ONE:
                 return activity.getString(R.string.inbuilt_mod_hotbarone);
             case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_TWO:

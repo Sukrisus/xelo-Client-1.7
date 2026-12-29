@@ -17,6 +17,7 @@ import com.origin.launcher.Launcher.inbuilt.overlay.HotbarOneOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ToggleHudOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ZoomOverlay;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -309,6 +310,10 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             }
         }
         modManager.applyAllPatches();
+        if (targetEnabled && ModIds.FREELOOK.equals(modId) && !FreeLookMod.setEnabled(true)) {
+            android.widget.Toast.makeText(activity, "FreeLook needs Minecraft 1.26.71 (64-bit).",
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
         showEnabledOverlays();
     }
 
@@ -344,7 +349,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         String[] allIds = {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR,
+            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.FREELOOK,
             ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,
@@ -361,7 +366,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         String[] allIds = {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR,
+            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.FREELOOK,
             ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,

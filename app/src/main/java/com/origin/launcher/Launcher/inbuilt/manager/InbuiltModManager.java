@@ -9,6 +9,7 @@ import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -196,6 +197,13 @@ public class InbuiltModManager {
                 false,
                 addedMods.contains(ModIds.MOTION_BLUR)
         ));
+        mods.add(new InbuiltMod(
+                ModIds.FREELOOK,
+                context.getString(R.string.inbuilt_mod_freelook),
+                context.getString(R.string.inbuilt_mod_freelook_desc),
+                false,
+                addedMods.contains(ModIds.FREELOOK)
+        ));
         return mods;
     }
 
@@ -232,6 +240,7 @@ public class InbuiltModManager {
     }
 
     public void applyAllPatches() {
+        FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
         if (addedMods.contains(ModIds.THIRD_PERSON_NAMETAG)) {
             NameTagMod.patch();
         }
@@ -243,6 +252,7 @@ public class InbuiltModManager {
     }
 
     public void removeAllPatches() {
+        FreeLookMod.setEnabled(false);
         NameTagMod.unpatch();
         MotionBlurMod.disable();
     }
