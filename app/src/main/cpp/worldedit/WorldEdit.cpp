@@ -150,7 +150,7 @@ int64_t serverTime{};
 using Tick=uintptr_t(*)(void*);
 Tick localOriginal{}, serverOriginal{};
 uint64_t playerId(void* player) {
-    return reinterpret_cast<uint64_t(*)(void*)>(g_libraryBase+0xF5662B8)(player);
+    return reinterpret_cast<uint64_t(*)(void*)>(g_libraryBase+0xF58C50C)(player);
 }
 bool worldEditHost(void* player) {
     std::lock_guard lock(hostMutex);
@@ -184,10 +184,11 @@ void render(void* renderer,void* context,void* arg) {
     if(g_weHasPos1 || g_weHasPos2)
         selectionframe::render(renderer,context,true,g_weHasPos1?g_wePos1:g_wePos2,g_weHasPos2?g_wePos2:g_wePos1);
 }
-// All offsets and layouts above belong to this exact arm64 engine.
+// Minecraft 1.26.71 ARM64: fe42af0577971740c92ff18cd32978ef4287d824.
+// Addresses and layouts ported from the local WorldEdit 1.26.71 project.
 int locate(dl_phdr_info* info,size_t,void*) {
     if(!std::string_view(info->dlpi_name).ends_with("/libminecraftpe.so"))return 0;
-    constexpr unsigned char id[]={0xc4,0x9c,0xfa,0x3e,0x05,0x86,0x91,0x04,0xc8,0x91,0x54,0x06,0xb8,0x86,0x59,0x45,0xb9,0xd9,0xc8,0xa7};
+    constexpr unsigned char id[]={0xfe,0x42,0xaf,0x05,0x77,0x97,0x17,0x40,0xc9,0x2f,0xf1,0x8c,0xd3,0x29,0x78,0xef,0x42,0x87,0xd8,0x24};
     for(int i=0;i<info->dlpi_phnum;i++) {
         const auto& ph=info->dlpi_phdr[i];
         if(ph.p_type!=PT_NOTE)continue;
@@ -208,11 +209,30 @@ int locate(dl_phdr_info* info,size_t,void*) {
 bool initialize() {
     dl_iterate_phdr(locate,nullptr);
     if(!g_libraryBase)return false;
+    // Validate the complete profile before installing any hook.
+    const std::pair<uintptr_t, const char*> checks[] = {
+        {0xfcc5b6c, "\xff\x03\x01\xd1\xfd\x7b\x01\xa9\xf6\x57\x02\xa9\xf4\x4f\x03\xa9"},
+        {0xad69980, "\xff\x83\x07\xd1\xee\xab\x00\xfd\xed\xb3\x15\x6d\xeb\xab\x16\x6d"},
+        {0xf58c50c, "\xfd\x7b\xbf\xa9\xfd\x03\x00\x91\x09\x08\x40\xf9\xaa\x76\x97\x52"},
+        {0xa4f8d0c, "\xe8\x0f\x19\xfc\xfd\x7b\x01\xa9\xfc\x6f\x02\xa9\xfa\x67\x03\xa9"},
+        {0xed02078, "\xff\xc3\x03\xd1\xfd\x7b\x0a\xa9\xf9\x5b\x00\xf9\xf8\x5f\x0c\xa9"},
+        {0x10010420, "\xff\x43\x01\xd1\xfd\x7b\x02\xa9\xf5\x1b\x00\xf9\xf4\x4f\x04\xa9"},
+        {0xc369670, "\x1f\xc0\x05\x71\x08\x01\x00\x54\xe9\x03\x00\x2a\xca\x0f\xfb\xb0"},
+        {0xfcc7ea0, "\x09\x00\x40\xf9\x23\x08\x40\xb9\x28\x08\x40\x29\x24\xe1\x40\xf9"},
+        {0xf9c2b40, "\xff\x83\x01\xd1\xfd\x7b\x01\xa9\xf9\x13\x00\xf9\xf8\x5f\x03\xa9"},
+        {0xf9c6d88, "\x08\x20\x43\x39\x68\x01\x00\x34\xe8\x49\x02\x90\x08\x21\x7f\x39"},
+        {0xf9c3d94, "\x08\x00\x40\xf9\x1f\x40\x00\xb9\xe4\x03\x1f\x2a\x05\x1d\x40\xf9"},
+        {0xf9c6f30, "\x08\x20\x43\x39\x68\x01\x00\x34\xe8\x49\x02\x90\x08\x21\x7f\x39"},
+    };
+    for (auto [rva, expected] : checks) {
+        auto address = reinterpret_cast<void*>(g_libraryBase + rva);
+        if (!pladdr::readable(address, 16) || std::memcmp(address, expected, 16)) return false;
+    }
     GlossInit(false);
-    g_getBlock=reinterpret_cast<GetBlock>(g_libraryBase+0xFC9F8C4);
-    return installHook(0xA4D327C,localTick,localOriginal) &&
-           installHook(0xECDBE48,serverTick,serverOriginal) &&
-           installHook(0xAD43EC4,render,renderOriginal) && we::install();
+    g_getBlock=reinterpret_cast<GetBlock>(g_libraryBase+0xFCC5B6C);
+    return installHook(0xA4F8D0C,localTick,localOriginal) &&
+           installHook(0xED02078,serverTick,serverOriginal) &&
+           installHook(0xAD69980,render,renderOriginal) && we::install();
 }
 }
 #define WORLD_JNI(name) Java_com_origin_launcher_dialogs_WorldEdit_##name

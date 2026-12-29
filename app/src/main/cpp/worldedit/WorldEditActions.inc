@@ -58,7 +58,7 @@ std::string heldName(void* p, bool requireBlock = false) {
         else return {};
         if(view.empty()||view.size()>128||!pladdr::readable(view.data(),view.size()))return {};
         name.assign(view);
-    }else name=reinterpret_cast<std::string(*)(void*)>(g_libraryBase+0xFFEA178)(s);
+    }else name=reinterpret_cast<std::string(*)(void*)>(g_libraryBase+0x10010420)(s);
     if(name.empty()||name.size()>128||name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_:.-")!=std::string::npos)return {};
     return name.find(':')==std::string::npos?"minecraft:"+name:name;
 }
@@ -67,7 +67,7 @@ bool command(void* p, const std::string& cmd) {
     void* sender = ReadMem<void*>(p,2008);
     auto send = slot<void(*)(void*,void*)>(sender,3);
     if (!send) return false;
-    auto packet = reinterpret_cast<CreatePacketFunction>(g_libraryBase+0xC343BB0)(77);
+    auto packet = reinterpret_cast<CreatePacketFunction>(g_libraryBase+0xC369670)(77);
     if (!packet) return false;
     // Factory initializes a player-origin CommandRequest with its ordinary defaults.
     *reinterpret_cast<std::string*>(static_cast<char*>(packet.get())+48) = cmd;
@@ -110,9 +110,9 @@ template<class T> bool hook(uintptr_t rva,T detour,T& original) {
     return installHook(rva, detour, original);
 }
 bool install() {
-    g_isSolidBlockingBlock = reinterpret_cast<BlockSourceIsSolidBlockingFunction>(g_libraryBase+0xFCA1BF8);
-    return hook(0xF99C8EC,mineHook<0>,originalMine<0>) && hook(0xF9A0B34,mineHook<1>,originalMine<1>) &&
-           hook(0xF99DB40,placeHook<0>,originalPlace<0>) && hook(0xF9A0CDC,placeHook<1>,originalPlace<1>);
+    g_isSolidBlockingBlock = reinterpret_cast<BlockSourceIsSolidBlockingFunction>(g_libraryBase+0xFCC7EA0);
+    return hook(0xF9C2B40,mineHook<0>,originalMine<0>) && hook(0xF9C6D88,mineHook<1>,originalMine<1>) &&
+           hook(0xF9C3D94,placeHook<0>,originalPlace<0>) && hook(0xF9C6F30,placeHook<1>,originalPlace<1>);
 }
 std::string nameAt(void* source,const BlockPos& p) {
     auto* b=g_getBlock(source,&p,0);
@@ -217,7 +217,7 @@ void tick(void* p) {
     }
     if(!on || !localMode(mode) || !pladdr::readable(dim,216))return;
     auto vt=ReadMem<uintptr_t>(mode,0);
-    if(vt!=g_libraryBase+0x13E1ECA0 && vt!=g_libraryBase+0x13E1EDD0)return;
+    if(vt!=g_libraryBase+0x13E45E28 && vt!=g_libraryBase+0x13E45F58)return;
     auto region=slot<void*(*)(void*)>(dim,14);
     auto source=region?region(dim):nullptr;if(!pladdr::readable(source,8))return;
     int action=request.exchange(0);

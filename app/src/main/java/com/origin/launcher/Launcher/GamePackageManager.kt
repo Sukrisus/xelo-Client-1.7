@@ -39,7 +39,8 @@ class GamePackageManager private constructor(private val context: Context, priva
     private val modernGameLibs = arrayOf("libfmod.so", "libPlayFabMultiplayer.so",
         "libMediaDecoders_Android.so", "libminecraftpe.so")
 
-    fun usesRuntimeBootstrap() = version?.versionCode == "1.26.70.3"
+    private var runtimeVersion: String? = version?.versionCode
+    fun usesRuntimeBootstrap() = RuntimeCompatibility.usesRuntimeBootstrap(runtimeVersion)
 
     private val systemLoadedLibs = arrayOf(
         "libpairipcore.so",
@@ -56,6 +57,10 @@ class GamePackageManager private constructor(private val context: Context, priva
             0
         )
 
+        if (version == null || version.isInstalled) {
+            runtimeVersion = context.packageManager.getPackageInfo(packageName, 0).versionName
+                ?: runtimeVersion
+        }
         if (version != null && !version.isInstalled) {
             applicationInfo = MinecraftLauncher(context).createFakeApplicationInfo(version, MinecraftLauncher.MC_PACKAGE_NAME)
             nativeLibDir = applicationInfo.nativeLibraryDir
@@ -333,8 +338,15 @@ class GamePackageManager private constructor(private val context: Context, priva
     }
 
     private external fun linkRuntime(libraryPath: String)
+    private external fun redirectAllocator(libraryName: String)
 
     fun loadModernRuntime() {
+        val protectedLib = File(nativeLibDir, "libpairipcore.so")
+        if (protectedLib.isFile) {
+            throw IllegalStateException(
+                "This installed Minecraft build includes libpairipcore.so protection and cannot be launched directly by Xelo Client."
+            )
+        }
         System.loadLibrary("runtimebootstrap")
         // Load libMallocRedirect.so globally before any library that pulls in libc++_shared.so
         // (such as libPlayFabMultiplayer.so -> libHttpClient.Android.so -> libc++_shared.so),
@@ -342,6 +354,10 @@ class GamePackageManager private constructor(private val context: Context, priva
         linkRuntime("libMallocRedirect.so")
         for (lib in modernGameLibs.dropLast(1)) {
             System.load(File(nativeLibDir, lib).absolutePath)
+            // Because these libraries are loaded by absolute path before libminecraftpe.so,
+            // Bionic resolves their allocator GOT slots against libc.so (Scudo) instead of
+            // libMallocRedirect.so. Redirect them before the game registers its allocator.
+            redirectAllocator(lib)
         }
         val minecraftPath = File(nativeLibDir, "libminecraftpe.so").absolutePath
         linkRuntime(minecraftPath)
