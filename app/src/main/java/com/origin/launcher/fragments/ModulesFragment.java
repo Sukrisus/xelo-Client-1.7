@@ -375,6 +375,10 @@ public class ModulesFragment extends BaseThemedFragment {
                 module.isEnabled() ? adjustAlpha(primaryColor, 0.5f) : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)
         ));
         moduleSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (restoringModuleSwitch) {
+                module.setEnabled(isChecked);
+                return;
+            }
             if (!hasStoragePermission()) {
                 showToggleWarningDialog(module, isChecked, moduleSwitch);
                 return;
@@ -386,7 +390,7 @@ public class ModulesFragment extends BaseThemedFragment {
             moduleSwitch.setTrackTintList(android.content.res.ColorStateList.valueOf(
                     isChecked ? adjustAlpha(primaryColor, 0.5f) : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)
             ));
-            onModuleToggle(module, isChecked);
+            onModuleToggle(module, isChecked, moduleSwitch, primaryColor);
         });
     }
 
