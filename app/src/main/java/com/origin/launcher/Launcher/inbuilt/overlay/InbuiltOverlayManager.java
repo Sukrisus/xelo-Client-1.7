@@ -315,7 +315,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
                     android.widget.Toast.LENGTH_LONG).show();
         }
         if (targetEnabled && ModIds.SKIN_LAYERS.equals(modId) && !modManager.applySkinLayers()) {
-            android.widget.Toast.makeText(activity, "3D Skin Layers needs Minecraft 1.26.66.1 (64-bit).",
+            android.widget.Toast.makeText(activity, "3D Skin Layers needs Minecraft 1.26.66.1, 1.26.70.3 or 1.26.71.1 (64-bit).",
                     android.widget.Toast.LENGTH_LONG).show();
         }
         showEnabledOverlays();

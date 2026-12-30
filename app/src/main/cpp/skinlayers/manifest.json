@@ -1,0 +1,8 @@
+{
+  "type": "preload-native",
+  "name": "3D Skin Layers",
+  "author": "3DSkinLayers Bedrock port (algorithm by tr7zw)",
+  "version": "1.8.0",
+  "entry": "libskinlayers3d.so",
+  "minecraft_versions": ["1.26.66.1", "1.26.70.3", "1.26.71.1"]
+}
