@@ -582,6 +582,9 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
     @Override
     public void show() {
         super.show();
+        if (!showBackground) {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN

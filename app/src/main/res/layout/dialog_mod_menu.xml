@@ -40,6 +40,17 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/btn_edit"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="4dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Double tap to edit module positions"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_edit" />
+
+        <ImageButton
             android:id="@+id/btn_close"
             android:layout_width="48dp"
             android:layout_height="48dp"

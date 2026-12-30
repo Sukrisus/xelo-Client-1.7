@@ -7,9 +7,11 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
@@ -22,6 +24,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -55,6 +58,7 @@ public class ModMenuDialog {
 
     private final Activity activity;
     private Dialog dialog;
+    private InbuiltModsCustomizeDialog customizeDialog;
     private LinearLayout panel;
     private FrameLayout categoryContent;
     private LinearLayout categoryTabs;
@@ -70,7 +74,9 @@ public class ModMenuDialog {
     private int tabAnimationGeneration;
     private boolean hasAnimated;
     private boolean isClosing;
+    private boolean isEditing;
     private boolean tabTransitionRunning;
+    private long lastEditTapTime;
 
     public ModMenuDialog(Activity activity) {
         this.activity = activity;
@@ -108,8 +114,9 @@ public class ModMenuDialog {
     }
 
     public void show() {
-        if (isShowing()) return;
+        if (isShowing() || isEditing) return;
         isClosing = false;
+        lastEditTapTime = 0;
         hasAnimated = false;
         tabTransitionRunning = false;
         tabAnimationGeneration++;
@@ -132,8 +139,12 @@ public class ModMenuDialog {
             isClosing = false;
             tabTransitionRunning = false;
             tabAnimationGeneration++;
-            InbuiltOverlayManager m = InbuiltOverlayManager.getInstance();
-            if (m != null) m.showAfterModMenu();
+            // Opening the editor dismisses this window without leaving gameplay.
+            // Keep overlays hidden until the editor and mod menu are both closed.
+            if (!isEditing) {
+                InbuiltOverlayManager m = InbuiltOverlayManager.getInstance();
+                if (m != null) m.showAfterModMenu();
+            }
         });
 
         FrameLayout root = new FrameLayout(activity);
@@ -178,6 +189,18 @@ public class ModMenuDialog {
         visualSettingsContainer.setOrientation(LinearLayout.VERTICAL);
         visualSettingsContainer.setPadding(dp(2), dp(2), dp(2), dp(2));
         modGrid = panel.findViewById(R.id.mod_grid);
+        ImageButton editButton = panel.findViewById(R.id.btn_edit);
+        editButton.setOnClickListener(v -> {
+            long now = SystemClock.uptimeMillis();
+            if (now - lastEditTapTime <= ViewConfiguration.getDoubleTapTimeout()) {
+                lastEditTapTime = 0;
+                openCustomizeEditor();
+            } else {
+                lastEditTapTime = now;
+                Toast.makeText(activity, "Double tap to edit module positions",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
         ImageButton closeButton = panel.findViewById(R.id.btn_close);
         closeButton.setOnClickListener(v -> hide());
 
@@ -188,6 +211,30 @@ public class ModMenuDialog {
 
         buildCategoryTabs();
         render();
+    }
+
+    private void openCustomizeEditor() {
+        if (!isShowing() || isClosing || customizeDialog != null) return;
+
+        isEditing = true;
+        tabTransitionRunning = false;
+        tabAnimationGeneration++;
+        if (categoryContent != null) categoryContent.animate().cancel();
+        if (panel != null) panel.animate().cancel();
+
+        // Dismiss only the menu window. Its dismiss listener keeps modMenuOpen true,
+        // so gameplay overlays stay hidden throughout the in-game editing session.
+        if (dialog != null) dialog.dismiss();
+
+        customizeDialog = new InbuiltModsCustomizeDialog(activity, false);
+        customizeDialog.setOnDismissListener(d -> {
+            customizeDialog = null;
+            if (!isEditing || isClosing || activity.isFinishing() || activity.isDestroyed()) return;
+            isEditing = false;
+            // Done and Back both return to the same mod menu; Done has already saved.
+            show();
+        });
+        customizeDialog.show();
     }
 
     private void updatePanelSize(int width, int height) {
@@ -649,6 +696,15 @@ public class ModMenuDialog {
     }
 
     public void hide() {
+        if (customizeDialog != null) {
+            // External menu dismissal also closes the editor instead of leaving it orphaned.
+            isClosing = true;
+            isEditing = false;
+            customizeDialog.dismiss();
+            InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
+            if (manager != null) manager.showAfterModMenu();
+            return;
+        }
         if (!isShowing() || isClosing) return;
         if (panel == null) {
             dialog.dismiss();
