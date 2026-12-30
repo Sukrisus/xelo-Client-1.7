@@ -9,6 +9,8 @@ import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NoFogMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.SkinLayersMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ViaMod;
@@ -208,6 +210,27 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.MOTION_BLUR)
         ));
         mods.add(new InbuiltMod(
+                ModIds.NO_FOG,
+                context.getString(R.string.inbuilt_mod_no_fog),
+                context.getString(R.string.inbuilt_mod_no_fog_desc),
+                false,
+                addedMods.contains(ModIds.NO_FOG)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.FULLBRIGHT,
+                context.getString(R.string.inbuilt_mod_fullbright),
+                context.getString(R.string.inbuilt_mod_fullbright_desc),
+                false,
+                addedMods.contains(ModIds.FULLBRIGHT)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.KEYSTROKES,
+                context.getString(R.string.inbuilt_mod_keystrokes),
+                context.getString(R.string.inbuilt_mod_keystrokes_desc),
+                false,
+                addedMods.contains(ModIds.KEYSTROKES)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.FREELOOK,
                 context.getString(R.string.inbuilt_mod_freelook),
                 context.getString(R.string.inbuilt_mod_freelook_desc),
@@ -263,6 +286,18 @@ public class InbuiltModManager {
         savePrefs();
     }
 
+    /** Changes one mod and restores the previous state if its native patch fails. */
+    public boolean setModEnabled(String modId, boolean enabled) {
+        final boolean previous = addedMods.contains(modId);
+        if (enabled) addMod(modId);
+        else removeMod(modId);
+        if (applyModPatch(modId)) return true;
+        if (previous) addMod(modId);
+        else removeMod(modId);
+        applyModPatch(modId);
+        return false;
+    }
+
     public boolean applySkinLayers() {
         return SkinLayersMod.setEnabled(appContext, addedMods.contains(ModIds.SKIN_LAYERS));
     }
@@ -279,18 +314,33 @@ public class InbuiltModManager {
         applyAllPatches(appContext);
     }
 
+    /** Applies only the native side of one mod, without disturbing other modules. */
+    public boolean applyModPatch(String modId) {
+        final boolean enabled = addedMods.contains(modId);
+        switch (modId) {
+            case ModIds.THIRD_PERSON_NAMETAG:
+                return enabled ? NameTagMod.patch() : NameTagMod.unpatch();
+            case ModIds.MOTION_BLUR:
+                return MotionBlurMod.setEnabled(enabled);
+            case ModIds.NO_FOG:
+                return NoFogMod.setEnabled(enabled);
+            case ModIds.FULLBRIGHT:
+                return FullbrightMod.setEnabled(enabled);
+            default:
+                // Java overlays and the existing Java modules are managed by their
+                // own overlay/lifecycle code.
+                return true;
+        }
+    }
+
     public void applyAllPatches(Context context) {
         applySkinLayers();
         applyVia(context);
         FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
-        if (addedMods.contains(ModIds.THIRD_PERSON_NAMETAG)) {
-            NameTagMod.patch();
-        }
-        if (addedMods.contains(ModIds.MOTION_BLUR)) {
-            MotionBlurMod.enable();
-        } else {
-            MotionBlurMod.disable();
-        }
+        applyModPatch(ModIds.THIRD_PERSON_NAMETAG);
+        applyModPatch(ModIds.MOTION_BLUR);
+        applyModPatch(ModIds.NO_FOG);
+        applyModPatch(ModIds.FULLBRIGHT);
     }
 
     public void removeAllPatches() {
@@ -303,6 +353,8 @@ public class InbuiltModManager {
         SkinLayersMod.setEnabled(appContext, false);
         NameTagMod.unpatch();
         MotionBlurMod.disable();
+        if (NoFogMod.isEnabled()) NoFogMod.setEnabled(false);
+        if (FullbrightMod.isEnabled()) FullbrightMod.setEnabled(false);
     }
 
     public boolean isModAdded(String modId) {
@@ -319,7 +371,7 @@ public class InbuiltModManager {
 
     public int getZoomLevel() {
         try {
-            return prefs.getInt(KEY_ZOOM_LEVEL, DEFAULT_ZOOM_LEVEL);
+            return Math.max(0, Math.min(100, prefs.getInt(KEY_ZOOM_LEVEL, DEFAULT_ZOOM_LEVEL)));
         } catch (ClassCastException e) {
             prefs.edit().remove(KEY_ZOOM_LEVEL).apply();
             return DEFAULT_ZOOM_LEVEL;
@@ -327,7 +379,7 @@ public class InbuiltModManager {
     }
 
     public void setZoomLevel(int level) {
-        prefs.edit().putInt(KEY_ZOOM_LEVEL, Math.max(10, Math.min(100, level))).apply();
+        prefs.edit().putInt(KEY_ZOOM_LEVEL, Math.max(0, Math.min(100, level))).apply();
     }
 
     public int getZoomKeybind() {

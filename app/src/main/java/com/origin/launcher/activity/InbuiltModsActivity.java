@@ -13,6 +13,8 @@ import com.origin.launcher.R;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModSizeStore;
 import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
+import com.origin.launcher.Launcher.inbuilt.model.ModIds;
+import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Adapter.InbuiltModsAdapter;
 import com.origin.launcher.animation.DynamicAnim;
 import android.content.Intent;
@@ -48,10 +50,9 @@ public class InbuiltModsActivity extends BaseThemedActivity {
         closeButton.setOnClickListener(v -> finish());
         DynamicAnim.applyPressScale(closeButton);
         ImageButton customiseButton = findViewById(R.id.customise_inbuilt_mod_button);
-        customiseButton.setOnClickListener(v -> {
-            Intent intent = new Intent(this, InbuiltModsCustomizeActivity.class);
-            startActivityForResult(intent, REQ_CUSTOMIZE_INBUILT);
-        });
+        customiseButton.setOnClickListener(v -> Toast.makeText(this,
+                "Open the in-game Mod Menu and double-tap Edit to move modules.",
+                Toast.LENGTH_LONG).show());
         DynamicAnim.applyPressScale(customiseButton);
 
         recyclerView = findViewById(R.id.inbuilt_mods_recycler);
@@ -61,17 +62,24 @@ public class InbuiltModsActivity extends BaseThemedActivity {
 
         adapter = new InbuiltModsAdapter(modManager);
         adapter.setOnToggleClickListener((mod, enable) -> {
-            if (enable) {
-                modManager.addMod(mod.getId());
-                Toast.makeText(this,
-                        getString(R.string.inbuilt_mod_added, mod.getName()),
-                        Toast.LENGTH_SHORT).show();
-            } else {
-                modManager.removeMod(mod.getId());
-                Toast.makeText(this,
-                        getString(R.string.inbuilt_mod_removed, mod.getName()),
-                        Toast.LENGTH_SHORT).show();
+            if (!modManager.setModEnabled(mod.getId(), enable)) {
+                Toast.makeText(this, mod.getName() + " is not available for this game version",
+                        Toast.LENGTH_LONG).show();
+                loadMods();
+                return;
             }
+            Toast.makeText(this,
+                    getString(enable ? R.string.inbuilt_mod_added : R.string.inbuilt_mod_removed,
+                            mod.getName()),
+                    Toast.LENGTH_SHORT).show();
+            if (!ModIds.THIRD_PERSON_NAMETAG.equals(mod.getId())
+                    && !ModIds.MOTION_BLUR.equals(mod.getId())
+                    && !ModIds.NO_FOG.equals(mod.getId())
+                    && !ModIds.FULLBRIGHT.equals(mod.getId())) {
+                modManager.applyAllPatches(this);
+            }
+            InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
+            if (overlays != null) overlays.showEnabledOverlays();
             loadMods();
         });
         recyclerView.setAdapter(adapter);

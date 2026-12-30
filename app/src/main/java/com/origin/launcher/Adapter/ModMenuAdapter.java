@@ -235,9 +235,15 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
             case ModIds.CPS_DISPLAY:
                 return R.drawable.ic_cps;
             case ModIds.THIRD_PERSON_NAMETAG:
-                return R.drawable.ic_inbuilt_mods;
+                return R.drawable.ic_nametag;
             case ModIds.MOTION_BLUR:
-                return R.drawable.ic_menu_motion;
+                return R.drawable.ic_motion_blur;
+            case ModIds.NO_FOG:
+                return R.drawable.ic_no_fog;
+            case ModIds.FULLBRIGHT:
+                return R.drawable.ic_fullbright;
+            case ModIds.KEYSTROKES:
+                return R.drawable.ic_keystrokes;
             case ModIds.SKIN_LAYERS:
                 return R.drawable.ic_palette;
             case ModIds.FREELOOK:

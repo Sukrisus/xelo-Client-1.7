@@ -33,7 +33,7 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:textColor="#E8E6EF"
-            android:textSize="18sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
     </LinearLayout>
 

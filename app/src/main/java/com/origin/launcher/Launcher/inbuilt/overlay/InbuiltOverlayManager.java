@@ -16,11 +16,14 @@ import com.origin.launcher.Launcher.inbuilt.overlay.QuickDropOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.HotbarOneOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ToggleHudOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ZoomOverlay;
-import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
+import com.origin.launcher.Launcher.inbuilt.overlay.KeystrokesOverlay;
+import com.origin.launcher.Launcher.inbuilt.overlay.EffectModOverlay;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class InbuiltOverlayManager {
     private static volatile InbuiltOverlayManager instance;
@@ -45,8 +48,11 @@ public class InbuiltOverlayManager {
     private ZoomOverlay zoomOverlay;
     private FpsDisplayOverlay fpsDisplayOverlay;
     private CpsDisplayOverlay cpsDisplayOverlay;
+    private KeystrokesOverlay keystrokesOverlay;
+    private final Map<String, EffectModOverlay> effectOverlays = new HashMap<>();
     private ModMenuOverlay modMenuOverlay;
     private boolean modMenuOpen = false;
+    private boolean customizeOpen = false;
 
     public InbuiltOverlayManager(Activity activity) {
         this.activity = activity;
@@ -55,6 +61,11 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleKeyEvent(int keyCode, int action) {
+        if (!isGameplayInputEnabled()) return false;
+        if (keystrokesOverlay != null) {
+            // Keystrokes is an observer; never consume the game's key event.
+            keystrokesOverlay.handleKeyEvent(keyCode, action);
+        }
         boolean zoomEnabled = modManager.isModAdded(ModIds.ZOOM);
         if (!zoomEnabled || zoomOverlay == null) {
             return false;
@@ -73,6 +84,7 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleScrollEvent(float scrollDelta) {
+        if (!isGameplayInputEnabled()) return false;
         if (zoomOverlay != null && zoomOverlay.isZooming()) {
             zoomOverlay.onScroll(scrollDelta);
             return true;
@@ -81,6 +93,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleTouchEvent(MotionEvent event) {
+        if (!isGameplayInputEnabled()) return false;
+        if (keystrokesOverlay != null) keystrokesOverlay.handleTouchEvent(event);
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleTouchEvent(event);
         }
@@ -88,6 +102,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleMouseEvent(MotionEvent event) {
+        if (!isGameplayInputEnabled()) return false;
+        if (keystrokesOverlay != null) keystrokesOverlay.handleMouseEvent(event);
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleMouseEvent(event);
         }
@@ -116,7 +132,7 @@ public class InbuiltOverlayManager {
     }
 
     public void showEnabledOverlays() {
-        if (modMenuOpen) {
+        if (modMenuOpen || customizeOpen) {
             hideAllOverlays();
             return;
         }
@@ -257,6 +273,30 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             overlays.add(cpsDisplayOverlay);
             nextY += SPACING;
         }
+        if (modManager.isModAdded(ModIds.KEYSTROKES)) {
+            int[] pos = getStartPosition(ModIds.KEYSTROKES, START_X, nextY);
+            if (keystrokesOverlay == null) keystrokesOverlay = new KeystrokesOverlay(activity);
+            keystrokesOverlay.showImmediate(pos[0], pos[1]);
+            overlays.add(keystrokesOverlay);
+            nextY += SPACING;
+        }
+
+        String[] effectIds = {
+                ModIds.THIRD_PERSON_NAMETAG, ModIds.NO_FOG,
+                ModIds.FULLBRIGHT, ModIds.MOTION_BLUR
+        };
+        for (String id : effectIds) {
+            if (!modManager.isModAdded(id)) continue;
+            int[] pos = getStartPosition(id, START_X, nextY);
+            EffectModOverlay overlay = effectOverlays.get(id);
+            if (overlay == null) {
+                overlay = new EffectModOverlay(activity, id);
+                effectOverlays.put(id, overlay);
+            }
+            overlay.showImmediate(pos[0], pos[1]);
+            overlays.add(overlay);
+            nextY += SPACING;
+        }
     }
 
     public void hideAllOverlays() {
@@ -280,17 +320,20 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         }
     }
 
+    private boolean isNativeEffectMod(String modId) {
+        return ModIds.THIRD_PERSON_NAMETAG.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
+                || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId);
+    }
+
     public void toggleMod(String modId) {
-        boolean targetEnabled = !modManager.isModAdded(modId);
-        if (targetEnabled) {
-            modManager.addMod(modId);
-        } else {
-            modManager.removeMod(modId);
-            if (ModIds.THIRD_PERSON_NAMETAG.equals(modId)) {
-                NameTagMod.unpatch();
-            }
+        final boolean targetEnabled = !modManager.isModAdded(modId);
+        if (!modManager.setModEnabled(modId, targetEnabled)) {
+            android.widget.Toast.makeText(activity, modId + " is not available for this game version",
+                    android.widget.Toast.LENGTH_LONG).show();
+            showEnabledOverlays();
+            return;
         }
-        modManager.applyAllPatches(activity);
+        if (!isNativeEffectMod(modId)) modManager.applyAllPatches(activity);
         if (targetEnabled && ModIds.FREELOOK.equals(modId) && !FreeLookMod.setEnabled(true)) {
             android.widget.Toast.makeText(activity, "FreeLook needs Minecraft 1.26.71 (64-bit).",
                     android.widget.Toast.LENGTH_LONG).show();
@@ -313,28 +356,38 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
 
     public void showAfterModMenu() {
         modMenuOpen = false;
-        showEnabledOverlays();
+        if (customizeOpen) hideAllOverlays();
+        else showEnabledOverlays();
     }
 
     public void hideForCustomize() {
+        customizeOpen = true;
         hideAllOverlays();
     }
 
     public void showAfterCustomize() {
-        showEnabledOverlays();
+        customizeOpen = false;
+        if (modMenuOpen) hideAllOverlays();
+        else showEnabledOverlays();
+    }
+
+    public boolean isGameplayInputEnabled() {
+        return !modMenuOpen && !customizeOpen;
     }
 
     public void updatePosition(String modId, float x, float y) {
+        // Position writes are editor commits only. Do not rebuild live overlays or
+        // interrupt a gameplay tap/hold while a position is being changed.
         InbuiltModSizeStore.getInstance().setPositionX(modId, x);
         InbuiltModSizeStore.getInstance().setPositionY(modId, y);
-        refreshPositions();
     }
 
     public void enableAllMods() {
         String[] allIds = {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
+            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
+            ModIds.FULLBRIGHT, ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
             ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,
@@ -351,7 +404,8 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         String[] allIds = {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
+            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
+            ModIds.FULLBRIGHT, ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
             ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,

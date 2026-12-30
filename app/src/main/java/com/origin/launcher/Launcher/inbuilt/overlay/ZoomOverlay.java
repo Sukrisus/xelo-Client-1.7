@@ -21,6 +21,7 @@ public class ZoomOverlay extends BaseOverlayButton {
 
     private boolean isZooming = false;
     private boolean initialized = false;
+    private boolean initializationScheduled = false;
     private boolean isHolding = false;
     private boolean lastInWorldState = false;
 
@@ -81,8 +82,18 @@ public class ZoomOverlay extends BaseOverlayButton {
         }
     }
 
+    @Override
+    public void showImmediate(int startX, int startY) {
+        initializeForKeyboard();
+        super.showImmediate(startX, startY);
+    }
+
     private void initializeNative() {
+        if (initialized || initializationScheduled) return;
+        initializationScheduled = true;
         handler.postDelayed(() -> {
+            initializationScheduled = false;
+            if (initialized || overlayView == null) return;
             if (ZoomMod.init()) {
                 initialized = true;
                 applyZoomLevel();
@@ -95,9 +106,9 @@ public class ZoomOverlay extends BaseOverlayButton {
 
     private void applyZoomLevel() {
         int zoomPercent = InbuiltModManager.getInstance(activity).getZoomLevel();
-        long normalFov = 5360000000L;
-        long maxZoomFov = 5310000000L;
-        long zoomLevel = normalFov - (long) ((normalFov - maxZoomFov) * zoomPercent / 100.0);
+        float normalFov = 70.0f;
+        float minimumFov = 20.58f;
+        float zoomLevel = normalFov - (normalFov - minimumFov) * zoomPercent / 100.0f;
         ZoomMod.nativeSetZoomLevel(zoomLevel);
     }
 
@@ -265,6 +276,8 @@ public class ZoomOverlay extends BaseOverlayButton {
 
     @Override
     public void hide() {
+        handler.removeCallbacks(worldPoller);
+        handler.removeCallbacks(holdRunnable);
         if (isZooming && initialized) {
             ZoomMod.nativeOnKeyUp();
             isZooming = false;

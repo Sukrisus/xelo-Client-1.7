@@ -16,6 +16,8 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.origin.launcher.R;
+import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Launcher.inbuilt.overlay.ModMenuOverlay;
@@ -118,7 +120,7 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
     public void onBindViewHolder(@NonNull VH h, int position) {
         Item item = items.get(position);
 
-        h.title.setText(item.id);
+        h.title.setText(labelFor(item.id, h.itemView.getContext()));
         h.icon.setImageResource(item.iconRes);
 
         h.sizeSeek.setOnSeekBarChangeListener(null);
@@ -200,7 +202,8 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
 
         if (item.id.equals(ModIds.ZOOM)) {
             h.zoomContainer.setVisibility(View.VISIBLE);
-            int currentZoom = callback.getZoomLevel(item.id);
+            int currentZoom = Math.max(0, Math.min(100, callback.getZoomLevel(item.id)));
+            h.zoomSeek.setMax(100);
             h.zoomSeek.setProgress(currentZoom);
             h.zoomText.setText(currentZoom + "%");
 
@@ -241,6 +244,13 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
             h.tvKeybind.setVisibility(View.GONE);
             h.btnChangeKeybind.setVisibility(View.GONE);
         }
+    }
+
+    private String labelFor(String id, android.content.Context context) {
+        for (InbuiltMod mod : InbuiltModManager.getInstance(context).getAllMods(context)) {
+            if (mod.getId().equals(id)) return mod.getName();
+        }
+        return id;
     }
 
     private void updateStyleButtons(VH h, boolean usePng) {

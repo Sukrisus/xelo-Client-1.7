@@ -283,6 +283,11 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         if (gridManager.isModAdded(ModIds.HOTBAR_NINE)) addModButton(grid, getInitialIconForMod(ModIds.HOTBAR_NINE), ModIds.HOTBAR_NINE);
         if (gridManager.isModAdded(ModIds.CAMERA_PERSPECTIVE)) addModButton(grid, getInitialIconForMod(ModIds.CAMERA_PERSPECTIVE), ModIds.CAMERA_PERSPECTIVE);
         if (gridManager.isModAdded(ModIds.ZOOM)) addModButton(grid, getInitialIconForMod(ModIds.ZOOM), ModIds.ZOOM);
+        if (gridManager.isModAdded(ModIds.KEYSTROKES)) addModButton(grid, getInitialIconForMod(ModIds.KEYSTROKES), ModIds.KEYSTROKES);
+        if (gridManager.isModAdded(ModIds.THIRD_PERSON_NAMETAG)) addModButton(grid, getInitialIconForMod(ModIds.THIRD_PERSON_NAMETAG), ModIds.THIRD_PERSON_NAMETAG);
+        if (gridManager.isModAdded(ModIds.NO_FOG)) addModButton(grid, getInitialIconForMod(ModIds.NO_FOG), ModIds.NO_FOG);
+        if (gridManager.isModAdded(ModIds.FULLBRIGHT)) addModButton(grid, getInitialIconForMod(ModIds.FULLBRIGHT), ModIds.FULLBRIGHT);
+        if (gridManager.isModAdded(ModIds.MOTION_BLUR)) addModButton(grid, getInitialIconForMod(ModIds.MOTION_BLUR), ModIds.MOTION_BLUR);
 
         InbuiltModSizeStore sizeStore = InbuiltModSizeStore.getInstance();
         for (Map.Entry<String, View> e : modButtons.entrySet()) {
@@ -406,6 +411,11 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             modZoomLevels.put(ModIds.ZOOM, savedZoom > 0 ? savedZoom : 50);
             modZoomKeybinds.put(ModIds.ZOOM, savedKeybind > 0 ? savedKeybind : KeyEvent.KEYCODE_C);
         }
+        if (manager.isModAdded(ModIds.KEYSTROKES)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.KEYSTROKES, getInitialIconForMod(ModIds.KEYSTROKES)));
+        if (manager.isModAdded(ModIds.THIRD_PERSON_NAMETAG)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.THIRD_PERSON_NAMETAG, getInitialIconForMod(ModIds.THIRD_PERSON_NAMETAG)));
+        if (manager.isModAdded(ModIds.NO_FOG)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.NO_FOG, getInitialIconForMod(ModIds.NO_FOG)));
+        if (manager.isModAdded(ModIds.FULLBRIGHT)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.FULLBRIGHT, getInitialIconForMod(ModIds.FULLBRIGHT)));
+        if (manager.isModAdded(ModIds.MOTION_BLUR)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.MOTION_BLUR, getInitialIconForMod(ModIds.MOTION_BLUR)));
         return list;
     }
 
@@ -425,8 +435,8 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             btn.setPaddingRelative(0, 0, 0, 0);
             int px = dpToPx(clamped);
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) btn.getLayoutParams();
-            flp.width = px;
-            flp.height = px;
+            flp.width = ModIds.KEYSTROKES.equals(id) ? px * 2 : px;
+            flp.height = ModIds.KEYSTROKES.equals(id) ? px * 3 : px;
             flp.leftMargin = 0;
             flp.topMargin = 0;
             flp.rightMargin = 0;
@@ -510,6 +520,11 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             case ModIds.TOGGLE_HUD: return R.drawable.f1_unpress;
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.f5_unpress;
             case ModIds.ZOOM: return R.drawable.zoom_unpress;
+            case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
+            case ModIds.THIRD_PERSON_NAMETAG: return R.drawable.ic_nametag;
+            case ModIds.NO_FOG: return R.drawable.ic_no_fog;
+            case ModIds.FULLBRIGHT: return R.drawable.ic_fullbright;
+            case ModIds.MOTION_BLUR: return R.drawable.ic_motion_blur;
             case ModIds.HOTBAR_ONE: return R.drawable.h1_unpress;
             case ModIds.HOTBAR_TWO: return R.drawable.h2_unpress;
             case ModIds.HOTBAR_THREE: return R.drawable.h3_unpress;
@@ -530,6 +545,11 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             case ModIds.TOGGLE_HUD: return R.drawable.ic_hud;
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.ic_camera;
             case ModIds.ZOOM: return R.drawable.ic_zoom;
+            case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
+            case ModIds.THIRD_PERSON_NAMETAG: return R.drawable.ic_nametag;
+            case ModIds.NO_FOG: return R.drawable.ic_no_fog;
+            case ModIds.FULLBRIGHT: return R.drawable.ic_fullbright;
+            case ModIds.MOTION_BLUR: return R.drawable.ic_motion_blur;
             case ModIds.HOTBAR_ONE: return R.drawable.h1_unpress;
             case ModIds.HOTBAR_TWO:return R.drawable.h2_unpress;
             case ModIds.HOTBAR_THREE: return R.drawable.h3_unpress;
@@ -620,10 +640,23 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
     }
 
     private void addModButton(FrameLayout grid, int iconResId, String id) {
-        ImageButton btn = new ImageButton(getContext());
-        btn.setImageResource(iconResId);
-        Bitmap themedBitmap = ThemeManager.getInstance().getOverlayButtonBitmap(id);
-        if (themedBitmap != null) btn.setImageBitmap(themedBitmap);
+        final View btn;
+        if (ModIds.KEYSTROKES.equals(id)) {
+            TextView preview = new TextView(getContext());
+            preview.setText("W\nA  S  D\nSPACE\nSHIFT CTRL\nLMB  RMB");
+            preview.setTextSize(9);
+            preview.setTextColor(Color.WHITE);
+            preview.setGravity(Gravity.CENTER);
+            preview.setTypeface(android.graphics.Typeface.MONOSPACE);
+            btn = preview;
+        } else {
+            ImageButton imageButton = new ImageButton(getContext());
+            imageButton.setImageResource(iconResId);
+            Bitmap themedBitmap = ThemeManager.getInstance().getOverlayButtonBitmap(id);
+            if (themedBitmap != null) imageButton.setImageBitmap(themedBitmap);
+            imageButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            btn = imageButton;
+        }
         btn.setBackgroundResource(getButtonBgRes(id));
         btn.setPadding(0, 0, 0, 0);
         btn.setPaddingRelative(0, 0, 0, 0);
@@ -635,8 +668,9 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         int savedOpacity = clampOpacity(manager.getOverlayButtonOpacity(id) <= 0 ? DEFAULT_OPACITY : manager.getOverlayButtonOpacity(id));
 
         int sizePx = dpToPx(savedSizeDp);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(sizePx, sizePx);
-        btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int previewWidth = ModIds.KEYSTROKES.equals(id) ? sizePx * 2 : sizePx;
+        int previewHeight = ModIds.KEYSTROKES.equals(id) ? sizePx * 3 : sizePx;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(previewWidth, previewHeight);
         btn.setLayoutParams(lp);
 
         modSizes.put(id, savedSizeDp);
@@ -703,14 +737,14 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             String id = e.getKey();
             InbuiltModSizeStore.getInstance().setLocked(id, false);
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) c.getLayoutParams();
-            flp.width = defaultSizePx;
-            flp.height = defaultSizePx;
+            flp.width = ModIds.KEYSTROKES.equals(id) ? defaultSizePx * 2 : defaultSizePx;
+            flp.height = ModIds.KEYSTROKES.equals(id) ? defaultSizePx * 3 : defaultSizePx;
             flp.leftMargin = flp.topMargin = flp.rightMargin = flp.bottomMargin = 0;
             c.setLayoutParams(flp);
             c.setBackgroundResource(getButtonBgRes(id));
             c.setMinimumWidth(0);
             c.setMinimumHeight(0);
-            ((ImageButton) c).setScaleType(ImageView.ScaleType.FIT_CENTER);
+            if (c instanceof ImageButton) ((ImageButton) c).setScaleType(ImageView.ScaleType.FIT_CENTER);
             c.setX(0f);
             c.setY(0f);
             c.setAlpha(DEFAULT_OPACITY / 100f);

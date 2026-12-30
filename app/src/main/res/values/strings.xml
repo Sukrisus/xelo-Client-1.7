@@ -131,6 +131,12 @@ main menu first</string>
 <!-- Motion Blur-->
 <string name="inbuilt_mod_motion_blur">Motion Blur</string>
 <string name="inbuilt_mod_motion_blur_desc">Applies motion blur effect</string>
+<string name="inbuilt_mod_no_fog">No Fog</string>
+<string name="inbuilt_mod_no_fog_desc">Removes fog to improve visibility</string>
+<string name="inbuilt_mod_fullbright">Fullbright</string>
+<string name="inbuilt_mod_fullbright_desc">Makes dark areas fully visible</string>
+<string name="inbuilt_mod_keystrokes">Keystrokes</string>
+<string name="inbuilt_mod_keystrokes_desc">Shows pressed keys and mouse buttons</string>
 
     <string name="inbuilt_mod_freelook">FreeLook</string>
     <string name="inbuilt_mod_freelook_desc">Look around without turning your player. Active as soon as it is enabled (Minecraft 1.26.71).</string>
