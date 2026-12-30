@@ -6,6 +6,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -17,7 +19,9 @@ import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.R;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Displays the mods in the active in-game menu as touch-friendly cards. */
 public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHolder> {
@@ -44,6 +48,8 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     private final List<ModEntry> mods;
     private final InbuiltModManager modManager;
     private final OnModToggleListener toggleListener;
+    private final Set<ViewHolder> boundHolders = new HashSet<>();
+    private int cardOpacity = 100;
 
     public ModMenuAdapter(List<ModEntry> mods, InbuiltModManager modManager,
                           OnModToggleListener toggleListener) {
@@ -62,6 +68,13 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
+        boundHolders.add(holder);
+        holder.itemView.animate().cancel();
+        holder.modStatus.animate().cancel();
+        holder.modSwitch.animate().cancel();
+        resetCardAnimation(holder);
+        applyCardBackground(holder.itemView);
+
         ModEntry entry = mods.get(position);
         holder.modName.setText(entry.modName);
         holder.modIcon.setImageResource(iconForMod(entry.modId));
@@ -78,17 +91,100 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         holder.modSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
             applySwitchTheme(holder.modSwitch, checked);
             updateStatus(holder, checked);
+            animateToggle(holder);
             if (toggleListener != null) {
                 toggleListener.onModToggle(entry.modId, checked);
             }
         });
+        animateCardEntrance(holder.itemView, position);
     }
 
     @Override
     public void onViewRecycled(@NonNull ViewHolder holder) {
+        boundHolders.remove(holder);
+        holder.itemView.animate().cancel();
+        holder.modStatus.animate().cancel();
+        holder.modSwitch.animate().cancel();
+        resetCardAnimation(holder);
         holder.modSwitch.setOnCheckedChangeListener(null);
         holder.itemView.setOnClickListener(null);
         super.onViewRecycled(holder);
+    }
+
+    /** Updates visible cards immediately and is used by subsequently bound cards too. */
+    public void setCardOpacity(int opacity) {
+        cardOpacity = Math.max(20, Math.min(100, opacity));
+        for (ViewHolder holder : boundHolders) {
+            applyCardBackground(holder.itemView);
+        }
+    }
+
+    private void applyCardBackground(View view) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(withAlpha(CARD_COLOR, cardOpacity / 100f));
+        background.setCornerRadius(dp(view, 14));
+        view.setBackground(background);
+    }
+
+    private void animateCardEntrance(View view, int position) {
+        view.setAlpha(0f);
+        view.setTranslationY(dp(view, 10));
+        view.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(Math.min(position, 8) * 35L)
+                .setDuration(220)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
+    }
+
+    private void animateToggle(ViewHolder holder) {
+        holder.itemView.animate().cancel();
+        holder.modStatus.animate().cancel();
+        holder.modSwitch.animate().cancel();
+
+        holder.itemView.setAlpha(1f);
+        holder.itemView.setTranslationY(0f);
+        holder.itemView.setScaleX(0.96f);
+        holder.itemView.setScaleY(0.96f);
+        holder.itemView.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .setStartDelay(0)
+                .setDuration(220)
+                .setInterpolator(new OvershootInterpolator(1.2f))
+                .start();
+
+        holder.modStatus.setAlpha(0.2f);
+        holder.modStatus.setTranslationY(dp(holder.modStatus, 4));
+        holder.modStatus.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(0)
+                .setDuration(180)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
+
+        holder.modSwitch.setScaleX(0.82f);
+        holder.modSwitch.setScaleY(0.82f);
+        holder.modSwitch.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .setStartDelay(0)
+                .setDuration(200)
+                .setInterpolator(new OvershootInterpolator(1.4f))
+                .start();
+    }
+
+    private void resetCardAnimation(ViewHolder holder) {
+        holder.itemView.setAlpha(1f);
+        holder.itemView.setTranslationY(0f);
+        holder.itemView.setScaleX(1f);
+        holder.itemView.setScaleY(1f);
+        holder.modStatus.setAlpha(1f);
+        holder.modStatus.setTranslationY(0f);
+        holder.modSwitch.setScaleX(1f);
+        holder.modSwitch.setScaleY(1f);
     }
 
     private void updateStatus(ViewHolder holder, boolean enabled) {

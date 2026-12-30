@@ -13,13 +13,16 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -52,14 +55,22 @@ public class ModMenuDialog {
     private final Activity activity;
     private Dialog dialog;
     private LinearLayout panel;
+    private FrameLayout categoryContent;
     private LinearLayout categoryTabs;
+    private LinearLayout modPageContainer;
+    private LinearLayout visualSettingsContainer;
     private RecyclerView modGrid;
     private GridLayoutManager gridLayoutManager;
+    private ModMenuAdapter modAdapter;
     private ScrollView worldEditScroll;
     private LinearLayout worldEditContainer;
     private TextView worldEditStatus;
     private int page = 1;
+    private int panelOpacity = 100;
+    private int cardOpacity = 100;
+    private int tabAnimationGeneration;
     private boolean hasAnimated;
+    private boolean isClosing;
 
     private final Runnable worldEditStatusUpdater = new Runnable() {
         @Override
@@ -83,6 +94,16 @@ public class ModMenuDialog {
         return drawable;
     }
 
+    private GradientDrawable cardShape(int radius) {
+        return shape(withAlpha(CARD_COLOR, cardOpacity / 100f), radius);
+    }
+
+    private void applyPanelBackground() {
+        if (panel != null) {
+            panel.setBackground(shape(withAlpha(PANEL_COLOR, panelOpacity / 100f), dp(20)));
+        }
+    }
+
     private int dp(int value) {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
@@ -99,12 +120,26 @@ public class ModMenuDialog {
 
     public void show() {
         if (isShowing()) return;
+        isClosing = false;
+        hasAnimated = false;
+        tabAnimationGeneration++;
+
         InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
         if (manager != null) manager.hideForModMenu();
+        InbuiltModManager modManager = InbuiltModManager.getInstance(activity);
+        panelOpacity = Math.max(20, Math.min(100, modManager.getModMenuPanelOpacity()));
+        cardOpacity = Math.max(20, Math.min(100, modManager.getModMenuCardOpacity()));
 
-        dialog = new Dialog(activity);
+        dialog = new Dialog(activity) {
+            @Override
+            public void onBackPressed() {
+                ModMenuDialog.this.hide();
+            }
+        };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setOnDismissListener(d -> {
+            isClosing = false;
+            tabAnimationGeneration++;
             stopWorldEditStatusUpdates();
             InbuiltOverlayManager m = InbuiltOverlayManager.getInstance();
             if (m != null) m.showAfterModMenu();
@@ -125,7 +160,7 @@ public class ModMenuDialog {
 
         panel = (LinearLayout) LayoutInflater.from(activity)
                 .inflate(R.layout.dialog_mod_menu, root, false);
-        panel.setBackground(shape(PANEL_COLOR, dp(20)));
+        applyPanelBackground();
         // The panel consumes clicks; only the transparent area outside it dismisses.
         panel.setOnClickListener(v -> { });
         root.addView(panel, new FrameLayout.LayoutParams(
@@ -145,7 +180,10 @@ public class ModMenuDialog {
     }
 
     private void bindViews() {
+        categoryContent = panel.findViewById(R.id.category_content);
         categoryTabs = panel.findViewById(R.id.category_tabs);
+        modPageContainer = panel.findViewById(R.id.mod_page_container);
+        visualSettingsContainer = panel.findViewById(R.id.visual_settings_container);
         modGrid = panel.findViewById(R.id.mod_grid);
         worldEditScroll = panel.findViewById(R.id.world_edit_scroll);
         worldEditContainer = panel.findViewById(R.id.world_edit_container);
@@ -166,7 +204,11 @@ public class ModMenuDialog {
         int verticalMargin = Math.max(dp(8), Math.round(height * 0.05f));
         int availableWidth = Math.max(1, width - horizontalMargin * 2);
         int availableHeight = Math.max(1, height - verticalMargin * 2);
-        int panelWidth = Math.min(availableWidth, dp(1100));
+
+        // Keep the height unchanged, but avoid a near-full-width desktop-style panel.
+        int preferredWidth = Math.min(Math.round(width * 0.84f), Math.max(1, dp(720)));
+        int minimumWidth = Math.min(availableWidth, Math.max(1, dp(300)));
+        int panelWidth = Math.max(minimumWidth, Math.min(availableWidth, preferredWidth));
 
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) panel.getLayoutParams();
         params.width = panelWidth;
@@ -183,7 +225,8 @@ public class ModMenuDialog {
             // Use the pending layout width too; getWidth() still contains the old size
             // while a rotation/layout change is being dispatched.
             available = panel.getLayoutParams().width
-                    - panel.getPaddingLeft() - panel.getPaddingRight();
+                    - panel.getPaddingLeft() - panel.getPaddingRight()
+                    - modGrid.getPaddingLeft() - modGrid.getPaddingRight();
         }
         if (available <= 0) available = modGrid.getWidth();
         if (available <= 0) available = dp(320);
@@ -194,16 +237,32 @@ public class ModMenuDialog {
     }
 
     private void maybeAnimateOpen() {
-        if (hasAnimated || panel == null || !isShowing()) return;
+        if (hasAnimated || isClosing || panel == null || !isShowing()) return;
         hasAnimated = true;
+        float distance = panel.getHeight() > 0 ? panel.getHeight() * 0.35f : dp(80);
         panel.setAlpha(0f);
-        panel.setTranslationY(dp(12));
+        panel.setTranslationY(distance);
         panel.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(200)
+                .setStartDelay(0)
+                .setDuration(320)
                 .setInterpolator(new DecelerateInterpolator())
                 .start();
+
+        if (categoryContent != null) {
+            categoryContent.animate().cancel();
+            categoryContent.setTranslationX(0f);
+            categoryContent.setAlpha(0f);
+            categoryContent.setTranslationY(dp(16));
+            categoryContent.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(80)
+                    .setDuration(260)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .start();
+        }
     }
 
     private void buildCategoryTabs() {
@@ -223,9 +282,10 @@ public class ModMenuDialog {
             tab.setBackground(shape(selected ? SELECTED_COLOR : CARD_COLOR, dp(12)));
             tab.setOnClickListener(v -> {
                 if (page != index) {
+                    int direction = index > page ? 1 : -1;
                     page = index;
                     buildCategoryTabs();
-                    render();
+                    animateTabChange(direction);
                 }
             });
 
@@ -247,7 +307,53 @@ public class ModMenuDialog {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (i < PAGES.length - 1) tabParams.rightMargin = dp(6);
             categoryTabs.addView(tab, tabParams);
+
+            if (selected) {
+                tab.setScaleX(0.9f);
+                tab.setScaleY(0.9f);
+                tab.setAlpha(0.65f);
+                tab.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setStartDelay(40)
+                        .setDuration(180)
+                        .setInterpolator(new OvershootInterpolator(1.2f))
+                        .start();
+            }
         }
+    }
+
+    private void animateTabChange(final int direction) {
+        if (categoryContent == null) {
+            render();
+            return;
+        }
+        final int generation = ++tabAnimationGeneration;
+        categoryContent.animate().cancel();
+        categoryContent.setTranslationY(0f);
+        float width = categoryContent.getWidth() > 0 ? categoryContent.getWidth() : dp(320);
+        categoryContent.animate()
+                .translationX(-direction * width)
+                .alpha(0f)
+                .setStartDelay(0)
+                .setDuration(150)
+                .setInterpolator(new AccelerateInterpolator())
+                .withEndAction(() -> {
+                    if (generation != tabAnimationGeneration || !isShowing()) return;
+                    render();
+                    categoryContent.setTranslationY(0f);
+                    categoryContent.setTranslationX(direction * width);
+                    categoryContent.setAlpha(0f);
+                    categoryContent.animate()
+                            .translationX(0f)
+                            .alpha(1f)
+                            .setStartDelay(0)
+                            .setDuration(240)
+                            .setInterpolator(new DecelerateInterpolator())
+                            .start();
+                })
+                .start();
     }
 
     private void render() {
@@ -261,16 +367,27 @@ public class ModMenuDialog {
 
     private void renderModGrid() {
         stopWorldEditStatusUpdates();
-        worldEditScroll.setVisibility(View.GONE);
+        modPageContainer.setVisibility(View.VISIBLE);
         modGrid.setVisibility(View.VISIBLE);
+        worldEditScroll.setVisibility(View.GONE);
 
         List<ModMenuAdapter.ModEntry> entries = new ArrayList<>();
         for (String modId : getModIdsForPage(page)) {
             entries.add(new ModMenuAdapter.ModEntry(modId, getModLabel(modId)));
         }
-        modGrid.setAdapter(new ModMenuAdapter(entries,
-                InbuiltModManager.getInstance(activity), this::onModToggleChanged));
+        modAdapter = new ModMenuAdapter(entries,
+                InbuiltModManager.getInstance(activity), this::onModToggleChanged);
+        modAdapter.setCardOpacity(cardOpacity);
+        modGrid.setAdapter(modAdapter);
         modGrid.scrollToPosition(0);
+
+        visualSettingsContainer.removeAllViews();
+        if (page == 3) {
+            visualSettingsContainer.setVisibility(View.VISIBLE);
+            buildVisualSettings();
+        } else {
+            visualSettingsContainer.setVisibility(View.GONE);
+        }
         updateGridColumns();
     }
 
@@ -358,7 +475,7 @@ public class ModMenuDialog {
 
     private void renderWorldEdit() {
         stopWorldEditStatusUpdates();
-        modGrid.setVisibility(View.GONE);
+        modPageContainer.setVisibility(View.GONE);
         worldEditScroll.setVisibility(View.VISIBLE);
         worldEditContainer.removeAllViews();
 
@@ -366,7 +483,7 @@ public class ModMenuDialog {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(14), dp(12), dp(14), dp(12));
-        header.setBackground(shape(CARD_COLOR, dp(12)));
+        header.setBackground(cardShape(dp(12)));
         header.setClickable(true);
 
         TextView title = text("WorldEdit", 18);
@@ -397,6 +514,7 @@ public class ModMenuDialog {
             InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
             if (manager != null) manager.showEnabledOverlays();
             render();
+            animateWorldEditRefresh();
         });
         header.setOnClickListener(v -> toggle.toggle());
         worldEditContainer.addView(header, new LinearLayout.LayoutParams(
@@ -405,7 +523,7 @@ public class ModMenuDialog {
         TextView status = text("", 13);
         status.setTextColor(TEXT_SECONDARY);
         status.setPadding(dp(14), dp(12), dp(14), dp(12));
-        status.setBackground(shape(CARD_COLOR, dp(12)));
+        status.setBackground(cardShape(dp(12)));
         status.setMinHeight(dp(48));
         worldEditStatus = status;
         worldEditContainer.addView(status, new LinearLayout.LayoutParams(
@@ -422,7 +540,7 @@ public class ModMenuDialog {
             control.setAllCaps(false);
             control.setPadding(dp(14), dp(10), dp(14), dp(10));
             control.setMinHeight(dp(48));
-            control.setBackground(shape(CARD_COLOR, dp(12)));
+            control.setBackground(cardShape(dp(12)));
             control.setBackgroundTintList(null);
             control.setStateListAnimator(null);
             control.setEnabled(WorldEdit.active());
@@ -433,6 +551,104 @@ public class ModMenuDialog {
             params.setMargins(0, dp(8), 0, 0);
             worldEditContainer.addView(control, params);
         }
+    }
+
+    private void animateWorldEditRefresh() {
+        if (worldEditContainer == null) return;
+        worldEditContainer.animate().cancel();
+        worldEditContainer.setAlpha(0.35f);
+        worldEditContainer.setTranslationY(dp(8));
+        worldEditContainer.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(0)
+                .setDuration(220)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
+    }
+
+    private void buildVisualSettings() {
+        TextView title = text("Background opacity", 14);
+        title.setTextColor(TEXT_SECONDARY);
+        title.setPadding(dp(4), dp(2), dp(4), dp(6));
+        visualSettingsContainer.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addOpacitySlider("Menu background", panelOpacity, true);
+        addOpacitySlider("Mod cards", cardOpacity, false);
+    }
+
+    private void addOpacitySlider(String label, int initialValue, boolean panelBackground) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(4), dp(10), dp(4));
+        row.setBackground(cardShape(dp(10)));
+
+        TextView labelView = text(label, 11);
+        labelView.setTextColor(TEXT_SECONDARY);
+        labelView.setMaxLines(2);
+        row.addView(labelView, new LinearLayout.LayoutParams(
+                dp(100), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        SeekBar seekBar = new SeekBar(activity);
+        seekBar.setMin(20);
+        seekBar.setMax(100);
+        seekBar.setProgress(initialValue);
+        seekBar.setMinHeight(dp(48));
+        seekBar.setThumbTintList(ColorStateList.valueOf(TEXT_PRIMARY));
+        seekBar.setProgressTintList(ColorStateList.valueOf(TEXT_SECONDARY));
+        seekBar.setContentDescription(label + " opacity");
+        row.addView(seekBar, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView percent = text(initialValue + "%", 11);
+        percent.setGravity(Gravity.CENTER);
+        row.addView(percent, new LinearLayout.LayoutParams(
+                dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                percent.setText(progress + "%");
+                if (panelBackground) {
+                    panelOpacity = progress;
+                    applyPanelBackground();
+                } else {
+                    cardOpacity = progress;
+                    if (modAdapter != null) modAdapter.setCardOpacity(progress);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                bar.animate().alpha(0.65f).setDuration(100).start();
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                bar.animate().alpha(1f).setDuration(140).start();
+                InbuiltModManager manager = InbuiltModManager.getInstance(activity);
+                if (panelBackground) {
+                    manager.setModMenuPanelOpacity(panelOpacity);
+                } else {
+                    manager.setModMenuCardOpacity(cardOpacity);
+                }
+            }
+        });
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowParams.setMargins(0, 0, 0, dp(6));
+        visualSettingsContainer.addView(row, rowParams);
+        row.setAlpha(0f);
+        row.setTranslationX(dp(12));
+        row.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setStartDelay(panelBackground ? 60 : 120)
+                .setDuration(200)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
     }
 
     private void applySwitchTheme(Switch switchView, boolean checked) {
@@ -458,6 +674,27 @@ public class ModMenuDialog {
     }
 
     public void hide() {
-        if (isShowing()) dialog.dismiss();
+        if (!isShowing() || isClosing) return;
+        if (panel == null) {
+            dialog.dismiss();
+            return;
+        }
+
+        isClosing = true;
+        tabAnimationGeneration++;
+        if (categoryContent != null) categoryContent.animate().cancel();
+        panel.animate().cancel();
+        final Dialog closingDialog = dialog;
+        float distance = panel.getHeight() > 0 ? panel.getHeight() * 0.35f : dp(80);
+        panel.animate()
+                .alpha(0f)
+                .translationY(distance)
+                .setStartDelay(0)
+                .setDuration(220)
+                .setInterpolator(new AccelerateInterpolator())
+                .withEndAction(() -> {
+                    if (closingDialog.isShowing()) closingDialog.dismiss();
+                })
+                .start();
     }
 }

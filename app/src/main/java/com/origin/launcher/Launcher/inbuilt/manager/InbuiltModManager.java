@@ -30,10 +30,14 @@ public class InbuiltModManager {
     private static final String KEY_ZOOM_HOLD_MODE = "zoom_hold_mode";
     private static final String KEY_MOD_MENU_MIGRATED = "mod_menu_migrated";
     private static final String KEY_MOD_MENU_OPACITY = "mod_menu_opacity";
+    private static final String KEY_MOD_MENU_PANEL_OPACITY = "mod_menu_panel_opacity";
+    private static final String KEY_MOD_MENU_CARD_OPACITY = "mod_menu_card_opacity";
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
     private static final int DEFAULT_OVERLAY_BUTTON_OPACITY = 100;
     private static final int DEFAULT_ZOOM_LEVEL = 50;
     private static final int DEFAULT_MOD_MENU_OPACITY = 100;
+    private static final int DEFAULT_MOD_MENU_PANEL_OPACITY = 100;
+    private static final int DEFAULT_MOD_MENU_CARD_OPACITY = 100;
 
     private static volatile InbuiltModManager instance;
     private final SharedPreferences prefs;
@@ -346,6 +350,24 @@ public class InbuiltModManager {
 
     public void setModMenuOpacity(int opacity) {
         prefs.edit().putInt(KEY_MOD_MENU_OPACITY, Math.max(20, Math.min(100, opacity))).apply();
+    }
+
+    public int getModMenuPanelOpacity() {
+        return prefs.getInt(KEY_MOD_MENU_PANEL_OPACITY, DEFAULT_MOD_MENU_PANEL_OPACITY);
+    }
+
+    public void setModMenuPanelOpacity(int opacity) {
+        prefs.edit().putInt(KEY_MOD_MENU_PANEL_OPACITY,
+                Math.max(20, Math.min(100, opacity))).apply();
+    }
+
+    public int getModMenuCardOpacity() {
+        return prefs.getInt(KEY_MOD_MENU_CARD_OPACITY, DEFAULT_MOD_MENU_CARD_OPACITY);
+    }
+
+    public void setModMenuCardOpacity(int opacity) {
+        prefs.edit().putInt(KEY_MOD_MENU_CARD_OPACITY,
+                Math.max(20, Math.min(100, opacity))).apply();
     }
 
     public int getOverlayButtonSize() {
