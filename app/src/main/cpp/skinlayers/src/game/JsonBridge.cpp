@@ -8,8 +8,16 @@ namespace {
 
 template <typename Fn>
 Fn pick(void* handle, const char* symbol, std::uintptr_t expected, std::string& error) {
-    void* viaDlsym = handle ? dlsym(handle, symbol) : nullptr;
-    if (viaDlsym && reinterpret_cast<std::uintptr_t>(viaDlsym) != expected) {
+    if (!handle) {
+        error = "game module handle unavailable";
+        return nullptr;
+    }
+    void* viaDlsym = dlsym(handle, symbol);
+    if (!viaDlsym) {
+        error = std::string("exported symbol not found: ") + symbol;
+        return nullptr;
+    }
+    if (reinterpret_cast<std::uintptr_t>(viaDlsym) != expected) {
         error = std::string("exported symbol mismatch: ") + symbol;
         return nullptr;
     }
@@ -46,12 +54,20 @@ std::string readGameString(const void* str, std::size_t maxLen) {
 
 bool JsonBridge::init(const GameModule& mod, std::string& error) {
     mReady = false;
+    error.clear();
     if (!mod.supported()) {
         error = "unsupported game build";
         return false;
     }
     const GameLayout& l = *mod.layout;
-    void* handle = dlopen("libminecraftpe.so", RTLD_NOW | RTLD_NOLOAD);
+    // The launcher can load libminecraftpe.so by absolute path. Looking it up by
+    // its bare SONAME can return null even though GameModule::detect found it.
+    const char* path = mod.path.empty() ? "libminecraftpe.so" : mod.path.c_str();
+    void* handle = dlopen(path, RTLD_NOW | RTLD_NOLOAD);
+    if (!handle) {
+        error = std::string("game module handle unavailable: ") + path;
+        return false;
+    }
     mValueCtor = pick<ValueCtorFn>(handle, "_ZN4Json5ValueC1ENS_9ValueTypeE", mod.addr(l.jsonValueCtorType), error);
     mValueDtor = pick<ValueDtorFn>(handle, "_ZN4Json5ValueD1Ev", mod.addr(l.jsonValueDtor), error);
     mToStyled = pick<ToStyledFn>(handle, "_ZNK4Json5Value14toStyledStringEv", mod.addr(l.jsonToStyledString), error);
@@ -59,7 +75,7 @@ bool JsonBridge::init(const GameModule& mod, std::string& error) {
     mReaderDtor = pick<ReaderDtorFn>(handle, "_ZN4Json6ReaderD1Ev", mod.addr(l.jsonReaderDtor), error);
     mReaderParse = pick<ReaderParseFn>(handle, "_ZN4Json6Reader5parseEPKcS2_RNS_5ValueEb",
                                        mod.addr(l.jsonReaderParseRange), error);
-    if (handle) dlclose(handle);
+    dlclose(handle);
     mGameDeleteSlot = reinterpret_cast<const DeleteFn*>(mod.addr(l.gotOperatorDelete));
     mReady = error.empty() && mValueCtor && mValueDtor && mToStyled && mReaderCtor && mReaderDtor && mReaderParse &&
              mGameDeleteSlot && *mGameDeleteSlot;

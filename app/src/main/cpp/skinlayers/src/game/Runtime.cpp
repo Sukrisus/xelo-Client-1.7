@@ -427,7 +427,8 @@ bool Runtime::install(LogFn log) {
     auto resolve = [&](const sigs::Target& t) -> std::uintptr_t {
         const std::uintptr_t expected = I.mod.addr(t.rva);
         if (matchesAt(expected, t.signature)) return expected;
-        const std::uintptr_t found = pl::memory::resolveSignature(t.signature, "libminecraftpe.so");
+        const char* modulePath = I.mod.path.empty() ? "libminecraftpe.so" : I.mod.path.c_str();
+        const std::uintptr_t found = pl::memory::resolveSignature(t.signature, modulePath);
         if (found != expected) {
             I.say(2, "signature " + std::string(t.id) + " did not resolve to its verified address; refusing hook");
             return 0;
