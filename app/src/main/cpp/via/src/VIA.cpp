@@ -79,7 +79,8 @@ using JsonValueAsCStringFn = const char* (*)(const void* json);
 // ---------------------------------------------------------------------------
 // Globals (reference addresses noted alongside).
 // ---------------------------------------------------------------------------
-std::atomic<std::shared_ptr<const via::RuleSet>> g_rules; // @0x411290
+std::shared_ptr<const via::RuleSet> g_rules; // @0x411290
+std::mutex g_rulesMutex;
 std::atomic<std::uint32_t> g_ruleCacheGeneration{0};       // @0x47538
 
 std::string g_configFile;  // @0x412a0
@@ -279,12 +280,18 @@ via::DataView customNameOf(const void* itemStack) {
     return {};
 }
 
+void storeRules(std::shared_ptr<const via::RuleSet> rules) {
+    std::lock_guard<std::mutex> lock(g_rulesMutex);
+    g_rules = std::move(rules);
+}
+
 std::shared_ptr<const via::RuleSet> currentRules() {
-    return g_rules.load(std::memory_order_acquire);
+    std::lock_guard<std::mutex> lock(g_rulesMutex);
+    return g_rules;
 }
 
 void installEmptyRules() { // @0x1574c
-    g_rules.store(via::makeEmptyRuleSet(), std::memory_order_release);
+    storeRules(via::makeEmptyRuleSet());
 }
 
 // Overwrites the std::string member at the start of a game object with
@@ -404,7 +411,7 @@ bool resourceReadHook(void* self, const std::string* path, std::string* out) { /
                 std::shared_ptr<const via::RuleSet> parsed;
                 std::string error;
                 if (via::parseRuleSetJson(text, parsed, error)) {
-                    g_rules.store(parsed, std::memory_order_release);
+                    storeRules(parsed);
                 } else {
                     installEmptyRules();
                     logDiagnostic(std::string("VIA rules rejected: ") + error);
