@@ -20,10 +20,10 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -57,12 +57,10 @@ public class ModMenuDialog {
     private final Activity activity;
     private Dialog dialog;
     private LinearLayout panel;
-    private View menuShadow;
-    private View menuShadowSoft;
+    private MenuShadowView menuShadow;
     private FrameLayout categoryContent;
     private LinearLayout categoryTabs;
     private LinearLayout modPageContainer;
-    private ScrollView visualSettingsScroll;
     private LinearLayout visualSettingsContainer;
     private RecyclerView modGrid;
     private GridLayoutManager gridLayoutManager;
@@ -98,8 +96,8 @@ public class ModMenuDialog {
         }
     }
 
-    private View createShadowView() {
-        View shadow = new View(activity);
+    private MenuShadowView createShadowView() {
+        MenuShadowView shadow = new MenuShadowView(activity);
         shadow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         shadow.setClickable(false);
         shadow.setFocusable(false);
@@ -107,19 +105,11 @@ public class ModMenuDialog {
     }
 
     private void applyShadowOpacity() {
-        if (menuShadow != null) {
-            menuShadow.setBackground(shape(withAlpha(Color.BLACK, 0.22f), dp(20)));
-            menuShadow.setAlpha(shadowOpacity / 100f);
-        }
-        if (menuShadowSoft != null) {
-            menuShadowSoft.setBackground(shape(withAlpha(Color.BLACK, 0.10f), dp(28)));
-            menuShadowSoft.setAlpha(shadowOpacity / 100f);
-        }
+        if (menuShadow != null) menuShadow.setShadowOpacity(shadowOpacity);
     }
 
     private void updateShadowViews(int panelWidth, int panelHeight) {
-        updateShadowView(menuShadowSoft, panelWidth, panelHeight, dp(18));
-        updateShadowView(menuShadow, panelWidth, panelHeight, dp(9));
+        updateShadowView(menuShadow, panelWidth, panelHeight, dp(MenuShadowView.INSET_DP));
     }
 
     private void updateShadowView(View shadow, int panelWidth, int panelHeight, int spread) {
@@ -132,19 +122,17 @@ public class ModMenuDialog {
         shadow.setTranslationY(dp(6));
     }
 
-    private void animateShadows(float from, float to, long duration,
-                                android.view.animation.Interpolator interpolator) {
-        for (View shadow : new View[]{menuShadowSoft, menuShadow}) {
-            if (shadow == null) continue;
-            shadow.animate().cancel();
-            shadow.setTranslationY(from);
-            shadow.animate()
-                    .translationY(to)
-                    .setStartDelay(0)
-                    .setDuration(duration)
-                    .setInterpolator(interpolator)
-                    .start();
-        }
+    private void animateShadow(float from, float to, long duration,
+                               android.view.animation.Interpolator interpolator) {
+        if (menuShadow == null) return;
+        menuShadow.animate().cancel();
+        menuShadow.setTranslationY(from);
+        menuShadow.animate()
+                .translationY(to)
+                .setStartDelay(0)
+                .setDuration(duration)
+                .setInterpolator(interpolator)
+                .start();
     }
 
     private int dp(int value) {
@@ -204,11 +192,8 @@ public class ModMenuDialog {
                     ViewGroup.LayoutParams.MATCH_PARENT);
         }
 
-        // Shadow views are added first so the panel always draws above them.
-        menuShadowSoft = createShadowView();
+        // The blurred shadow is added first so the panel always draws above it.
         menuShadow = createShadowView();
-        root.addView(menuShadowSoft, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(menuShadow, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         applyShadowOpacity();
@@ -238,8 +223,9 @@ public class ModMenuDialog {
         categoryContent = panel.findViewById(R.id.category_content);
         categoryTabs = panel.findViewById(R.id.category_tabs);
         modPageContainer = panel.findViewById(R.id.mod_page_container);
-        visualSettingsScroll = panel.findViewById(R.id.visual_settings_scroll);
-        visualSettingsContainer = panel.findViewById(R.id.visual_settings_container);
+        visualSettingsContainer = new LinearLayout(activity);
+        visualSettingsContainer.setOrientation(LinearLayout.VERTICAL);
+        visualSettingsContainer.setPadding(dp(2), dp(2), dp(2), dp(2));
         modGrid = panel.findViewById(R.id.mod_grid);
         ImageButton closeButton = panel.findViewById(R.id.btn_close);
         closeButton.setOnClickListener(v -> hide());
@@ -247,6 +233,7 @@ public class ModMenuDialog {
         gridLayoutManager = new GridLayoutManager(activity, 2);
         modGrid.setLayoutManager(gridLayoutManager);
         modGrid.setHasFixedSize(false);
+        modGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
         buildCategoryTabs();
         render();
@@ -304,7 +291,7 @@ public class ModMenuDialog {
                 .setDuration(320)
                 .setInterpolator(new DecelerateInterpolator())
                 .start();
-        animateShadows(dp(6) + distance, dp(6), 320, new DecelerateInterpolator());
+        animateShadow(dp(6) + distance, dp(6), 320, new DecelerateInterpolator());
 
         if (categoryContent != null && !tabTransitionRunning) {
             categoryContent.animate().cancel();
@@ -440,20 +427,85 @@ public class ModMenuDialog {
         for (String modId : getModIdsForPage(page)) {
             entries.add(new ModMenuAdapter.ModEntry(modId, getModLabel(modId)));
         }
+
+        final boolean showVisualSettings = page == 2;
+        visualSettingsContainer.removeAllViews();
+        if (showVisualSettings) {
+            visualSettingsContainer.setVisibility(View.VISIBLE);
+            buildVisualSettings();
+        } else {
+            visualSettingsContainer.setVisibility(View.GONE);
+        }
+
         modAdapter = new ModMenuAdapter(entries,
                 InbuiltModManager.getInstance(activity), this::onModToggleChanged);
         modAdapter.setCardOpacity(cardOpacity);
-        modGrid.setAdapter(modAdapter);
-        modGrid.scrollToPosition(0);
 
-        visualSettingsContainer.removeAllViews();
-        if (page == 2) {
-            visualSettingsScroll.setVisibility(View.VISIBLE);
-            buildVisualSettings();
-        } else {
-            visualSettingsScroll.setVisibility(View.GONE);
+        final int cardCount = entries.size();
+        gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override
+            public int getSpanSize(int position) {
+                if (showVisualSettings && position >= cardCount) {
+                    return gridLayoutManager.getSpanCount();
+                }
+                return 1;
+            }
+        });
+
+        RecyclerView.Adapter<?> adapter = modAdapter;
+        if (showVisualSettings) {
+            adapter = new ConcatAdapter(modAdapter, new VisualSettingsAdapter());
         }
+        modGrid.setAdapter(adapter);
+        modGrid.scrollToPosition(0);
         updateGridColumns();
+    }
+
+    private static final class FooterViewHolder extends RecyclerView.ViewHolder {
+        FooterViewHolder(View itemView) {
+            super(itemView);
+        }
+    }
+
+    /** A full-width footer in the same RecyclerView as the module cards. */
+    private final class VisualSettingsAdapter extends RecyclerView.Adapter<FooterViewHolder> {
+        @Override
+        public FooterViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            FrameLayout container = new FrameLayout(parent.getContext());
+            container.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            container.setPadding(0, dp(8), 0, dp(2));
+            return new FooterViewHolder(container);
+        }
+
+        @Override
+        public void onBindViewHolder(FooterViewHolder holder, int position) {
+            if (visualSettingsContainer.getParent() instanceof ViewGroup) {
+                ((ViewGroup) visualSettingsContainer.getParent()).removeView(visualSettingsContainer);
+            }
+            FrameLayout container = (FrameLayout) holder.itemView;
+            container.removeAllViews();
+            container.addView(visualSettingsContainer, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return 1;
+        }
+
+        @Override
+        public int getItemCount() {
+            return 1;
+        }
+
+        @Override
+        public void onViewRecycled(FooterViewHolder holder) {
+            ((FrameLayout) holder.itemView).removeAllViews();
+            super.onViewRecycled(holder);
+        }
     }
 
     private void onModToggleChanged(String modId, boolean checked) {
@@ -669,7 +721,7 @@ public class ModMenuDialog {
         panel.animate().cancel();
         final Dialog closingDialog = dialog;
         float distance = panel.getHeight() > 0 ? panel.getHeight() * 0.35f : dp(80);
-        animateShadows(dp(6), dp(6) + distance, 220, new AccelerateInterpolator());
+        animateShadow(dp(6), dp(6) + distance, 220, new AccelerateInterpolator());
         panel.animate()
                 .alpha(0f)
                 .translationY(distance)
