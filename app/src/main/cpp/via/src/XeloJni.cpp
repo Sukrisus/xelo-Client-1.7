@@ -35,10 +35,10 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ViaMod_nativeSet
         }
         return via::bridge::enable() ? JNI_TRUE : JNI_FALSE;
     } catch (const std::exception& error) {
-        __android_log_print(ANDROID_LOG_ERROR, "VIA", "JNI bridge exception: %s", error.what());
+        __android_log_print(ANDROID_LOG_ERROR, "CIT", "JNI bridge exception: %s", error.what());
         return JNI_FALSE;
     } catch (...) {
-        __android_log_print(ANDROID_LOG_ERROR, "VIA", "Unknown JNI bridge exception");
+        __android_log_print(ANDROID_LOG_ERROR, "CIT", "Unknown JNI bridge exception");
         return JNI_FALSE;
     }
 }

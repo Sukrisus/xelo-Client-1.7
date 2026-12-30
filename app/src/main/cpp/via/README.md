@@ -1,107 +1,94 @@
-# VIA — Variable Item Appearances
+# CIT item appearances for Xelo
 
-`libVIA.so` is a PL-loader mod for Minecraft Bedrock ("Variable Item
-Appearances", module id `via.main`). It gives
-custom-named items (exact item identifier + exact custom name) replacement
-textures driven by `textures/item_textures_via.json` in a resource pack.
+`libvia.so` retains Xelo's existing library and JNI names, but its native
+implementation is now limited to **CIT item textures and custom-name
+predicates** from the supplied Java&Coffee 2.1.0 source.
 
-## Xelo integration
+This is not a Java&Coffee or VIA pack converter. It does not integrate CTM,
+Java block models, terrain rendering, or the rest of Java&Coffee. The existing
+Xelo disabled-launch guard and skin-layer changes are independent of this
+module and are preserved.
 
-Xelo builds the same sources as `libvia.so` and keeps its existing
-`ViaMod.java` JNI toggle and disabled-launch guard. The PL registration export
-is retained for PL-loader builds; Xelo's adapter does not create a duplicate
-mod-menu entry.
+## What a pack needs
 
-## Layout
+Apply a normal Bedrock resource pack (folder, ZIP, or MCPACK) in Minecraft.
+The native loader reads these files below the resolved game files directory:
 
-| File | What it is |
-|---|---|
-| `ANALYSIS.md` | Technical notes: lifecycle, the 16-signature table, hook map, detour behaviour, globals |
-| `signature_table.md` | The 16 signature blobs + read-back masks (human-readable) |
-| `src/Rules.hpp` / `src/Rules.cpp` | `via::RuleSet`, `hashIdentifierAndName`, `parseRuleSetJson`, `injectRulesIntoAtlas`, including every validation limit and error string |
-| `src/VIA.cpp` | The mod entry point: config load/save, worker thread, signature resolution/verification, all 8 detours, name propagation, shutdown |
-| `src/signatures.inc.hpp` | The 16 signature strings and expected first-16-bytes masks |
-| `include/pl/pl.hpp` | Minimal declarations of the host loader API the mod imports (`pl::memory::resolveSignatures/hook/unhook/readBytes`, `pl::modmenu`, `pl::mod::ModContext`). Replace with the real PL SDK headers for a production build |
-| `CMakeLists.txt` | Android/ARM64 shared-library build (see below) |
-| `resource_pack/` | Example VIA resource pack: manifest, `textures/item_textures_via.json` rules, placeholder appearance textures, and its own README |
-
-## Rule file format (`textures/item_textures_via.json`)
-
-```json
-{
-  "format_version": 1,
-  "rules": [
-    {
-      "item_id": "minecraft:netherite_sword",
-      "custom_name": "Ember Brand",
-      "atlas_key": "via_ember_brand_01",
-      "image_path": "textures/items/via/ember_brand"
-    },
-    {
-      "item_id": "minecraft:elytra",
-      "custom_name": "Skybound Cloak",
-      "atlas_key": "via_skybound_cloak_01",
-      "image_path": "textures/items/via/skybound_cloak"
-    }
-  ]
-}
+```
+<game files>/resource_packs/
+<game files>/minecraftpe/global_resource_packs.json
 ```
 
-- `item_id`: exact item identifier (1–128 chars, no `/`, `\`, control bytes).
-- `custom_name`: exact custom (anvil) name (1–512 chars, no `/` or NUL).
-- `atlas_key`: atlas key — `via_` + 1–18 chars of `[A-Za-z0-9._-]`, unique.
-- `image_path`: normalized `textures/...` path (10–240 chars, no segment
-  ``, `.` or `..`, no `.png` suffix).
+Only packs whose header UUID occurs in `global_resource_packs.json` are
+loaded. The legacy `<game files>/global_resource_packs.json` location is also
+accepted. Disabled packs are ignored. The example in `resource_pack/` is
+documentation only; it is not installed automatically.
 
-Older packs using `item` / `name` / `key` / `texture` as field names are
-still accepted as aliases.
+CIT rules are read from files below `assets/` whose paths contain
+`/optifine/cit/` or `/mcpatcher/cit/`. Only `type=item` rules with a usable
+PNG `texture` (or `texture.*` layer) are loaded. Model-only rules are skipped
+because Java model conversion is outside this change. CTM paths are skipped
+explicitly.
 
-At most 256 rules; duplicate `(item_id, custom_name)` pairs and duplicate
-keys are rejected. On a match the texture is injected into the item atlas
-as `texture_data["via_ember_brand_01"] = {"textures":
-"textures/items/via/ember_brand"}` and the runtime hooks swap it in for
-matching items.
+Example:
 
-A ready-to-edit example pack lives in `resource_pack/`.
+```properties
+# assets/minecraft/optifine/cit/items/ember.properties
+type=item
+items=minecraft:diamond_sword
+texture=./ember.png
+nbt.display.Name=Ember Brand
+weight=5
+```
 
-## Config (`<configDir>/config.json`)
+Put `ember.png` beside that properties file. The parser supports CIT item,
+custom-name (`nbt.display.Name` and `components.custom_name`), damage,
+stack-size, enchantment, potion, lore, and custom-model-data predicates.
+Exact, `pattern:`, `ipattern:`, `regex:`, and `iregex:` name forms are
+supported. Advanced predicates need their corresponding game NBT signatures;
+the basic item/custom-name path requires the core item and NBT signatures.
 
-`{"version": 1, "enabled": true}` — created on first run; the mod-menu
-toggle ("Variable Item Appearances") flips `enabled` and persists it.
-Runtime diagnostics go to `<configDir>/logs/runtime.error`.
+## Runtime behavior
+
+The module injects deterministic `cit_*` entries into the real
+`textures/item_texture.json` response. Atlas texture paths are virtual
+`textures/items/cit_*` paths. The resource hook serves the original PNG bytes
+from the active pack for those paths; it does not write a converted pack or
+rewrite the user's files.
+
+The item hooks use the fixed-size icon and render-key records and
+`std::string_view` resource paths from the supplied CIT implementation. Core
+signatures target the MCPE 1.26.70/1.26.71 layouts. Missing or ambiguous core
+signatures leave vanilla rendering active. An unknown or unsupported build ID
+also disables item hooks rather than guessing at an ABI. Optional
+name-transport hooks are installed only when all of their signatures and JSON
+helpers resolve.
+
+Diagnostics are written to:
+
+```
+<configDir>/logs/runtime.error
+```
+
+For Xelo's normal launch this is below `games/com.mojang/via/logs`; isolated
+launches use the activity's resolved game directory.
+
+## Validation status
+
+Host tests cover `.properties` parsing, exact/pattern custom-name matching,
+active-pack filtering, folder and ZIP/MCPACK reads, atlas injection, virtual
+texture reads, and preservation of failed resource reads. Android CI builds
+the native module.
+
+No device, logcat, or in-game validation has been performed in this change.
+The reported rename behavior must therefore be checked on the device; this
+change does not claim that the issue is fixed without that evidence.
 
 ## Building
 
-Requires the NDK and the PL loader SDK (for the `pl::` headers), plus
-nlohmann/json 3.11.3:
+The Android target is `app/src/main/cpp/via/CMakeLists.txt`. It builds
+`VIA.cpp`, the CIT parser/runtime, the active-pack reader, the preloader
+adapter, and the existing JNI bridge. zlib is used only to read ZIP/MCPACK
+entries.
 
-```bash
-cmake -S . -B build \
-  -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
-  -DNLOHMANN_JSON_INCLUDE_DIR=/path/to/json/single_include \
-  -DPL_SDK_INCLUDE_DIR=/path/to/pl-sdk/include
-cmake --build build
-# -> build/libVIA.so, exporting PLGetModRegistration
-```
-
-Without `PL_SDK_INCLUDE_DIR`, the bundled stub header in `include/pl/`
-is used (enough to syntax-check / unit-test `Rules.cpp` on a host
-compiler; the `pl::` functions then need stub implementations to link).
-
-Host syntax check:
-
-```bash
-g++ -std=c++20 -fsyntax-only -I<json-include> -Iinclude -Isrc \
-    src/Rules.cpp src/VIA.cpp
-```
-
-## Notes
-
-- The 16 Minecraft signatures are version-specific AArch64 byte
-  patterns; when the game updates, replace the strings in
-  `src/signatures.inc.hpp` (and their read-back masks) — see
-  `ANALYSIS.md` §3 for the signature table.
-- Game objects are treated as opaque `void*`; the few hard offsets
-  (NBT compound at `+0x10`, identifier string at `***+0xf0`, render-key
-  fields at `+4`/`+0x10`) are documented in `ANALYSIS.md` §4.
+The old `textures/item_textures_via.json` rule format is no longer used.

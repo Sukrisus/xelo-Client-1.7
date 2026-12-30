@@ -4,7 +4,7 @@ import android.content.Context;
 
 import java.io.File;
 
-/** Xelo-owned lifecycle for the inbuilt Variable Item Appearances module. */
+/** Xelo-owned lifecycle for the inbuilt CIT item-appearance module. */
 public class ViaMod {
 
     private static boolean loaded = false;

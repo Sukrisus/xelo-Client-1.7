@@ -63,8 +63,8 @@ namespace modmenu {
 
 struct ModuleInfo {
     std::string id;          // "via.main" (unregisterModule/toggle key)
-    std::string title;       // "Variable Item Appearances"
-    std::string description; // "Exact item identifier and custom-name ..."
+    std::string title;       // "CIT Item Appearances"
+    std::string description; // "CIT item textures and custom-name predicates"
     std::function<void(std::string_view name, bool enabled)> onToggle;
 };
 
