@@ -60,7 +60,15 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest --stacktrace > /tmp/xelo-test.log 2>&1
+          status=$?
+          grep -E -A3 -B2 'error:|FAILURE:|Could not|Exception|Compilation' /tmp/xelo-test.log | head -200 || true
+          if [ "$status" -ne 0 ]; then
+            grep -E 'error:|FAILURE:|Could not|Exception|Compilation' /tmp/xelo-test.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit "$status"
+          fi
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
