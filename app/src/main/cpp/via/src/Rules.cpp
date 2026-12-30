@@ -28,15 +28,18 @@ using Json = nlohmann::json;
 Json parseStrict(const std::string& text) {
     std::map<int, std::unordered_set<std::string>> seenByDepth;
     auto callback = [&](int depth, Json::parse_event_t event, Json& parsed) -> bool {
+        // Object keys are reported one depth deeper than object_start/end.
+        // Keep each object's key set at that key depth so sibling objects do
+        // not share (and falsely reject) their keys.
         if (event == Json::parse_event_t::object_start) {
-            seenByDepth[depth].clear();
+            seenByDepth[depth + 1].clear();
         } else if (event == Json::parse_event_t::key) {
             std::string key = parsed.get<std::string>();
             if (!seenByDepth[depth].insert(std::move(key)).second) {
                 throw std::runtime_error("duplicate JSON object key");
             }
         } else if (event == Json::parse_event_t::object_end) {
-            seenByDepth.erase(depth);
+            seenByDepth.erase(depth + 1);
         }
         return true;
     };

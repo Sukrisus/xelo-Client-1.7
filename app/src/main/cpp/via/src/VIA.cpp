@@ -1,10 +1,12 @@
 // VIA -- Variable Item Appearances (mod entry point).
 //
 // Structure:
-//   * Xelo's JNI bridge owns load/enable/disable; no PL mod registration is exported.
+//   * PLGetModRegistration @0x13400 exports PL load/enable/disable/unload;
+//     Xelo's JNI bridge uses the same implementation for its inbuilt toggle.
 //   * (anonymous namespace)::ViaMod singleton @0x41388 (instance @0x134ec).
 //   * load @0x136dc: config.json (64 KiB cap) + logs/runtime.error setup.
-//   * enable @0x143ec: publish empty rules and start the worker thread.
+//   * enable @0x143ec: publish empty rules, register the mod-menu module
+//     ("via.main" / "Variable Item Appearances"), start the worker thread.
 //   * worker @0x15924: wait for libminecraftpe.so, resolve + verify 16
 //     signatures in three stages, install core hooks, then attach the
 //     optional UI name-propagation hooks, then drain the error ring.
@@ -12,11 +14,11 @@
 //     renderFrameKeyAddress @0x17bac, blockItemIconAddress @0x17e00, setBindingsAddress
 //     @0x18788, collectionProducerAddress @0x189d4, hudBindAddress @0x18d40,
 //     inventoryUpdateAddress @0x19168.
-//   * shutdown @0x19834 (called by Xelo's JNI disable path).
+//   * shutdown @0x19834 (called by PL disable/unload and Xelo's JNI disable path).
 //
 // Game objects are opaque (void*) throughout: the mod only ever calls
 // resolved game functions and pokes well-known string members at fixed
-// offsets. The supplied archive did not include its referenced ANALYSIS.md.
+// offsets. See ANALYSIS.md for the offset map.
 
 #include "Rules.hpp"
 #include "ViaBridge.hpp"
@@ -79,6 +81,9 @@ using JsonValueAsCStringFn = const char* (*)(const void* json);
 // ---------------------------------------------------------------------------
 // Globals (reference addresses noted alongside).
 // ---------------------------------------------------------------------------
+// Xelo's Android libc++ build does not provide the atomic shared_ptr
+// free-function operations used by the standalone PL build. Keep the
+// same synchronized access pattern in the inbuilt module.
 std::shared_ptr<const via::RuleSet> g_rules; // @0x411290
 std::mutex g_rulesMutex;
 std::atomic<std::uint32_t> g_ruleCacheGeneration{0};       // @0x47538
@@ -208,7 +213,7 @@ void logDiagnostic(const char* message) {
         }
     }
 #if defined(__ANDROID__)
-    __android_log_print(ANDROID_LOG_ERROR, "VIA", "%s", message);
+    __android_log_print(ANDROID_LOG_ERROR, "via.main", "%s", message);
 #else
     std::fprintf(stderr, "[via] %s\n", message);
 #endif
@@ -280,18 +285,18 @@ via::DataView customNameOf(const void* itemStack) {
     return {};
 }
 
-void storeRules(std::shared_ptr<const via::RuleSet> rules) {
-    std::lock_guard<std::mutex> lock(g_rulesMutex);
-    g_rules = std::move(rules);
-}
-
 std::shared_ptr<const via::RuleSet> currentRules() {
     std::lock_guard<std::mutex> lock(g_rulesMutex);
     return g_rules;
 }
 
+void publishRules(std::shared_ptr<const via::RuleSet> rules) {
+    std::lock_guard<std::mutex> lock(g_rulesMutex);
+    g_rules = std::move(rules);
+}
+
 void installEmptyRules() { // @0x1574c
-    storeRules(via::makeEmptyRuleSet());
+    publishRules(via::makeEmptyRuleSet());
 }
 
 // Overwrites the std::string member at the start of a game object with
@@ -383,6 +388,17 @@ void persistConfigLocked() {
     }
 }
 
+void handleMenuToggle(std::string_view name, bool enabled) { // @0x15844
+    try {
+        if (name != "via.main") return;
+        std::lock_guard<std::mutex> lock(g_configMutex);
+        g_enabled.store(enabled);
+        persistConfigLocked();
+    } catch (...) {
+        logDiagnostic("VIA Mod Menu toggle failed safely");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Detours.
 // ---------------------------------------------------------------------------
@@ -411,7 +427,7 @@ bool resourceReadHook(void* self, const std::string* path, std::string* out) { /
                 std::shared_ptr<const via::RuleSet> parsed;
                 std::string error;
                 if (via::parseRuleSetJson(text, parsed, error)) {
-                    storeRules(parsed);
+                    publishRules(parsed);
                 } else {
                     installEmptyRules();
                     logDiagnostic(std::string("VIA rules rejected: ") + error);
@@ -658,6 +674,7 @@ public:
 
     ~ViaMod() { shutdown(); }
 
+    bool load(pl::mod::ModContext& context);
     bool load(const std::string& configDir);
     bool enable();
     void shutdown();
@@ -672,6 +689,7 @@ private:
     std::thread thread_;
     // Keep the engine mapping alive while any detour may reference it.
     void* engineHandle_ = nullptr;
+    bool menuRegistered_ = false;
 
     enum HookSlot : std::size_t {
         kIconHook = 0,
@@ -761,6 +779,10 @@ bool ViaMod::load(const std::string& configDir) { // @0x136dc
     return true;
 }
 
+bool ViaMod::load(pl::mod::ModContext& context) {
+    return load(context.configDir());
+}
+
 bool ViaMod::enable() { // @0x143ec
     try {
         // Xelo can apply all patches more than once. Never assign a new
@@ -777,6 +799,21 @@ bool ViaMod::enable() { // @0x143ec
         g_enabled.store(true, std::memory_order_release);
         stopRequested_.store(false, std::memory_order_release);
         g_nativeActive.store(false, std::memory_order_release);
+
+        if (!menuRegistered_) {
+            pl::modmenu::ModuleInfo info;
+            info.id = "via.main";
+            info.title = "Variable Item Appearances";
+            info.description =
+                "Exact item identifier and custom-name texture rules from "
+                "textures/item_textures_via.json.";
+            info.onToggle = &handleMenuToggle;
+            menuRegistered_ = pl::modmenu::registerModule(std::move(info));
+            if (!menuRegistered_) {
+                logDiagnostic("VIA Mod Menu registration failed; native loading continues");
+            }
+        }
+
         workerRunning_.store(true, std::memory_order_release);
         thread_ = std::thread([this] { worker(); });
     } catch (const std::exception& e) {
@@ -1122,12 +1159,17 @@ void ViaMod::shutdown() { // @0x19834
 
     installEmptyRules();
     flushDiagnostics();
+
+    if (menuRegistered_) {
+        pl::modmenu::unregisterModule("via.main");
+        menuRegistered_ = false;
+    }
 }
 
 } // namespace
 
-// Xelo's JNI bridge calls these functions directly. There is intentionally no
-// PLGetModRegistration export and no LeviLauncher/Preloader mod-menu entry.
+// Xelo's inbuilt-module toggle uses this small bridge. The PL registration
+// below remains available to a PL loader as well.
 namespace via::bridge {
 
 bool load(const std::string& configDir) {
@@ -1144,3 +1186,53 @@ bool disable() {
 }
 
 } // namespace via::bridge
+
+// ---------------------------------------------------------------------------
+// Loader registration. PLGetModRegistration @0x13400 is the PL-facing
+// export; the real PL SDK provides the Registration struct and the
+// detail::load<T>/enable<T>/disable<T>/unload<T> adaptors used here.
+// disable and unload both simply run shutdown() and report success.
+// ---------------------------------------------------------------------------
+namespace pl::mod {
+
+std::string ModContext::configDir() const {
+    return (std::filesystem::path(baseDir_) / "config").string();
+}
+
+} // namespace pl::mod
+
+namespace pl::mod::detail {
+bool loadVia(void* self, pl::mod::ModContext& context) {
+    (void)self;
+    return ViaMod::instance().load(context);
+}
+bool enableVia(void* self, pl::mod::ModContext& context) {
+    (void)self;
+    (void)context;
+    return ViaMod::instance().enable();
+}
+bool disableVia(void* self, pl::mod::ModContext& context) {
+    (void)self;
+    (void)context;
+    ViaMod::instance().shutdown();
+    return true;
+}
+} // namespace pl::mod::detail
+
+struct PLModRegistration {
+    bool (*load)(void*, pl::mod::ModContext&);
+    bool (*enable)(void*, pl::mod::ModContext&);
+    bool (*disable)(void*, pl::mod::ModContext&);
+    bool (*unload)(void*, pl::mod::ModContext&);
+};
+
+extern "C" __attribute__((visibility("default"))) PLModRegistration*
+PLGetModRegistration() {
+    static PLModRegistration registration{
+        &pl::mod::detail::loadVia,
+        &pl::mod::detail::enableVia,
+        &pl::mod::detail::disableVia,
+        &pl::mod::detail::disableVia,
+    };
+    return &registration;
+}

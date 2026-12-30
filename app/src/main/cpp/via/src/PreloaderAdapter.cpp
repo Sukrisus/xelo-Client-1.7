@@ -1,5 +1,7 @@
 #include <pl/pl.hpp>
 
+#include "pl/Hook.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -221,3 +223,16 @@ std::unordered_map<std::string, std::uintptr_t> resolveSignatures(
 }
 
 }  // namespace pl::memory
+
+// Xelo owns the inbuilt mod-menu toggle through ViaMod.java. The standalone
+// PL registration API is still exported, but this adapter does not register a
+// second menu entry or duplicate the existing Xelo overlay.
+namespace pl::modmenu {
+
+bool registerModule(const ModuleInfo&) {
+    return true;
+}
+
+void unregisterModule(std::string_view) {}
+
+}  // namespace pl::modmenu
