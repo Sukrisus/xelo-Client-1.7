@@ -216,10 +216,10 @@ public class ModMenuDialog {
                     manager.toggleMod(modId);
                 } else if (checked) {
                     modManager.addMod(modId);
-                    modManager.applyAllPatches();
+                    modManager.applyAllPatches(activity);
                 } else {
                     modManager.removeMod(modId);
-                    modManager.applyAllPatches();
+                    modManager.applyAllPatches(activity);
                 }
             });
             row.addView(toggle, new LinearLayout.LayoutParams(spacing * 6, spacing * 4));

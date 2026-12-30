@@ -83,11 +83,11 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         holder.modSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
             if (checked) {
                 modManager.addMod(entry.modId);
-                modManager.applyAllPatches();
+                modManager.applyAllPatches(holder.itemView.getContext());
             } else {
-                modManager.removeAllPatches();
+                modManager.removeAllPatches(holder.itemView.getContext());
                 modManager.removeMod(entry.modId);
-                modManager.applyAllPatches();
+                modManager.applyAllPatches(holder.itemView.getContext());
             }
             applySwitchTheme(holder.modSwitch, checked);
             InbuiltOverlayManager overlayManager = InbuiltOverlayManager.getInstance();

@@ -80,13 +80,13 @@ open class MinecraftActivity : MainActivity() {
 
     private fun startInbuiltModServices() {
         com.origin.launcher.manager.ThemeManager.getInstance(this)
-        com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(this).applyAllPatches()
+        com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(this).applyAllPatches(this)
         overlayManager = InbuiltOverlayManager(this)
         overlayManager?.showEnabledOverlays()
     }
 
     private fun stopInbuiltModServices() {
-        com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(this).removeAllPatches()
+        com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(this).removeAllPatches(this)
         overlayManager?.hideAllOverlays()
         overlayManager = null
     }

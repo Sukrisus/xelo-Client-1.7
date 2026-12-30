@@ -262,12 +262,20 @@ public class InbuiltModManager {
     }
 
     public boolean applyVia() {
-        return ViaMod.setEnabled(appContext, addedMods.contains(ModIds.VIA));
+        return applyVia(appContext);
+    }
+
+    public boolean applyVia(Context context) {
+        return ViaMod.setEnabled(context, addedMods.contains(ModIds.VIA));
     }
 
     public void applyAllPatches() {
+        applyAllPatches(appContext);
+    }
+
+    public void applyAllPatches(Context context) {
         applySkinLayers();
-        applyVia();
+        applyVia(context);
         FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
         if (addedMods.contains(ModIds.THIRD_PERSON_NAMETAG)) {
             NameTagMod.patch();
@@ -280,8 +288,12 @@ public class InbuiltModManager {
     }
 
     public void removeAllPatches() {
+        removeAllPatches(appContext);
+    }
+
+    public void removeAllPatches(Context context) {
         FreeLookMod.setEnabled(false);
-        ViaMod.setEnabled(appContext, false);
+        ViaMod.setEnabled(context, false);
         SkinLayersMod.setEnabled(appContext, false);
         NameTagMod.unpatch();
         MotionBlurMod.disable();

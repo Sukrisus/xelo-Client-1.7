@@ -408,6 +408,16 @@ bool overridesArmed() {
            g_atlasReady.load(std::memory_order_acquire);
 }
 
+bool isAtlasDocument(const std::string& text) {
+    try {
+        const auto root = nlohmann::json::parse(text);
+        return root.is_object() && root.contains("texture_data") &&
+               root.at("texture_data").is_object();
+    } catch (...) {
+        return false;
+    }
+}
+
 bool resourceReadHook(void* self, const std::string* path, std::string* out) { // @0x16d8c
     if (g_prevResourceRead == nullptr) return false;
     bool result = false;
@@ -421,33 +431,61 @@ bool resourceReadHook(void* self, const std::string* path, std::string* out) { /
 
         std::lock_guard<std::mutex> lock(g_resourceMutex);
         if (isRulesFile) {
-            std::string text;
-            if (fetchResourceText(self, g_prevResourceRead,
-                                     "textures/item_textures_via.json", text)) {
-                std::shared_ptr<const via::RuleSet> parsed;
-                std::string error;
-                if (via::parseRuleSetJson(text, parsed, error)) {
-                    publishRules(parsed);
-                } else {
-                    installEmptyRules();
-                    logDiagnostic(std::string("VIA rules rejected: ") + error);
+            // The original response usually contains the rules document. Use
+            // it directly instead of requiring a second, identical read.
+            if (!result || out->empty()) {
+                if (!fetchResourceText(self, g_prevResourceRead,
+                                       "textures/item_textures_via.json", *out)) {
+                    g_atlasReady.store(false);
+                    logDiagnostic("VIA rules file unavailable; overrides remain inactive");
+                    return result;
                 }
-                g_ruleCacheGeneration.fetch_add(1, std::memory_order_acq_rel);
-                g_rulesNeedReload.store(false);
-                g_atlasReady.store(false);
+                // A successful extension-less retry is a successful read too.
+                result = true;
             }
+            const std::string& text = *out;
+
+            std::shared_ptr<const via::RuleSet> parsed;
+            std::string error;
+            if (!via::parseRuleSetJson(text, parsed, error)) {
+                installEmptyRules();
+                g_atlasReady.store(false);
+                logDiagnostic(std::string("VIA rules rejected: ") + error);
+                return result;
+            }
+            publishRules(parsed);
+            g_ruleCacheGeneration.fetch_add(1, std::memory_order_acq_rel);
+            g_rulesNeedReload.store(false);
+            g_atlasReady.store(true);
+            logDiagnostic("VIA loaded " + std::to_string(parsed->rules().size()) +
+                          " item appearance rule(s)");
+
+            // A rules document and an atlas have different schemas. Leave a
+            // normal rules response untouched; only inject when the response
+            // is already an atlas or when the old empty-response fallback is
+            // needed. The terrain atlas is injected below.
+            if (out->empty() || isAtlasDocument(*out)) {
+                const auto rules = currentRules();
+                std::string atlas = out->empty()
+                    ? R"({"resource_pack_name":"vanilla","texture_name":"atlas.items","texture_data":{}})"
+                    : *out;
+                std::string injected;
+                if (rules != nullptr &&
+                    via::injectRulesIntoAtlas(atlas, *rules, injected, error)) {
+                    *out = std::move(injected);
+                } else {
+                    logDiagnostic(std::string("VIA atlas injection skipped: ") + error);
+                }
+            }
+            return result;
         }
 
-        if (isRulesFile && out->empty()) {
-            *out = R"({"resource_pack_name":"vanilla","texture_name":"atlas.items","texture_data":{}})";
-        }
         const auto rules = currentRules();
-        if (rules != nullptr && (isRulesFile || g_atlasReady.load())) {
+        if (result && rules != nullptr && g_atlasReady.load()) {
             std::string injected;
             std::string error;
             if (via::injectRulesIntoAtlas(*out, *rules, injected, error)) {
                 *out = std::move(injected);
-                if (isRulesFile) g_atlasReady.store(true);
             } else {
                 logDiagnostic(std::string("VIA atlas injection skipped: ") + error);
             }
@@ -726,6 +764,7 @@ bool ViaMod::load(const std::string& configDir) { // @0x136dc
                 logDiagnostic("VIA could not initialize runtime.error");
             }
         }
+        logDiagnostic("VIA config directory: " + dir);
 
         bool shouldSave = false;
         {
@@ -927,6 +966,7 @@ void ViaMod::worker() { // @0x15924
             flushDiagnostics();
             return;
         }
+        logDiagnostic("VIA engine module loaded; resolving signatures");
 
         // 2. Core signatures (7). Resolution failure is fatal for this
         //    attach attempt; the block-item icon is the only optional one.
@@ -958,6 +998,7 @@ void ViaMod::worker() { // @0x15924
             flushDiagnostics();
             return;
         }
+        logDiagnostic("VIA core signatures resolved");
         if (addresses.blockItemIconAddress != 0 &&
             !checkSignaturePrefix(addresses.blockItemIconAddress, sig::kMask6, "block-item icon getter")) {
             addresses.blockItemIconAddress = 0; // optional: block items stay unchanged
@@ -1122,6 +1163,7 @@ void ViaMod::worker() { // @0x15924
 
         // 8. Optional UI name-propagation hooks.
         attachNamePropagation(addresses);
+        logDiagnostic("VIA item appearance hooks installed");
 
         // 9. Drain the error ring until shutdown.
         g_nativeActive.store(true, std::memory_order_release);

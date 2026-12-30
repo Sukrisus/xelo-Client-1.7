@@ -309,7 +309,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
                 NameTagMod.unpatch();
             }
         }
-        modManager.applyAllPatches();
+        modManager.applyAllPatches(activity);
         if (targetEnabled && ModIds.FREELOOK.equals(modId) && !FreeLookMod.setEnabled(true)) {
             android.widget.Toast.makeText(activity, "FreeLook needs Minecraft 1.26.71 (64-bit).",
                     android.widget.Toast.LENGTH_LONG).show();
@@ -361,12 +361,12 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         for (String id : allIds) {
             modManager.addMod(id);
         }
-        modManager.applyAllPatches();
+        modManager.applyAllPatches(activity);
         showEnabledOverlays();
     }
 
     public void disableAllMods() {
-        modManager.removeAllPatches();
+        modManager.removeAllPatches(activity);
         String[] allIds = {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
