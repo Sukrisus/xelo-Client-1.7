@@ -45,7 +45,6 @@ public class ModMenuDialog {
     private static final int OPACITY_PANEL = 0;
     private static final int OPACITY_CARD = 1;
     private static final int OPACITY_TAB = 2;
-    private static final int OPACITY_SHADOW = 3;
 
     // These are the existing menu colors, rather than the reference image's palette.
     private static final int PANEL_COLOR = 0xff201f25;
@@ -57,7 +56,6 @@ public class ModMenuDialog {
     private final Activity activity;
     private Dialog dialog;
     private LinearLayout panel;
-    private MenuShadowView menuShadow;
     private FrameLayout categoryContent;
     private LinearLayout categoryTabs;
     private LinearLayout modPageContainer;
@@ -69,7 +67,6 @@ public class ModMenuDialog {
     private int panelOpacity = 100;
     private int cardOpacity = 100;
     private int tabOpacity = 100;
-    private int shadowOpacity = 100;
     private int tabAnimationGeneration;
     private boolean hasAnimated;
     private boolean isClosing;
@@ -94,45 +91,6 @@ public class ModMenuDialog {
         if (panel != null) {
             panel.setBackground(shape(withAlpha(PANEL_COLOR, panelOpacity / 100f), dp(20)));
         }
-    }
-
-    private MenuShadowView createShadowView() {
-        MenuShadowView shadow = new MenuShadowView(activity);
-        shadow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        shadow.setClickable(false);
-        shadow.setFocusable(false);
-        return shadow;
-    }
-
-    private void applyShadowOpacity() {
-        if (menuShadow != null) menuShadow.setShadowOpacity(shadowOpacity);
-    }
-
-    private void updateShadowViews(int panelWidth, int panelHeight) {
-        updateShadowView(menuShadow, panelWidth, panelHeight, dp(MenuShadowView.INSET_DP));
-    }
-
-    private void updateShadowView(View shadow, int panelWidth, int panelHeight, int spread) {
-        if (shadow == null) return;
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) shadow.getLayoutParams();
-        params.width = panelWidth + spread * 2;
-        params.height = panelHeight + spread * 2;
-        params.gravity = Gravity.CENTER;
-        shadow.setLayoutParams(params);
-        shadow.setTranslationY(dp(6));
-    }
-
-    private void animateShadow(float from, float to, long duration,
-                               android.view.animation.Interpolator interpolator) {
-        if (menuShadow == null) return;
-        menuShadow.animate().cancel();
-        menuShadow.setTranslationY(from);
-        menuShadow.animate()
-                .translationY(to)
-                .setStartDelay(0)
-                .setDuration(duration)
-                .setInterpolator(interpolator)
-                .start();
     }
 
     private int dp(int value) {
@@ -162,7 +120,6 @@ public class ModMenuDialog {
         panelOpacity = Math.max(20, Math.min(100, modManager.getModMenuPanelOpacity()));
         cardOpacity = Math.max(20, Math.min(100, modManager.getModMenuCardOpacity()));
         tabOpacity = Math.max(20, Math.min(100, modManager.getModMenuTabOpacity()));
-        shadowOpacity = Math.max(0, Math.min(100, modManager.getModMenuShadowOpacity()));
 
         dialog = new Dialog(activity) {
             @Override
@@ -191,12 +148,6 @@ public class ModMenuDialog {
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT);
         }
-
-        // The blurred shadow is added first so the panel always draws above it.
-        menuShadow = createShadowView();
-        root.addView(menuShadow, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        applyShadowOpacity();
 
         panel = (LinearLayout) LayoutInflater.from(activity)
                 .inflate(R.layout.dialog_mod_menu, root, false);
@@ -256,7 +207,6 @@ public class ModMenuDialog {
         params.height = availableHeight;
         params.gravity = Gravity.CENTER;
         panel.setLayoutParams(params);
-        updateShadowViews(panelWidth, availableHeight);
     }
 
     private void updateGridColumns() {
@@ -291,7 +241,6 @@ public class ModMenuDialog {
                 .setDuration(320)
                 .setInterpolator(new DecelerateInterpolator())
                 .start();
-        animateShadow(dp(6) + distance, dp(6), 320, new DecelerateInterpolator());
 
         if (categoryContent != null && !tabTransitionRunning) {
             categoryContent.animate().cancel();
@@ -597,7 +546,6 @@ public class ModMenuDialog {
         addOpacitySlider("Menu background", panelOpacity, OPACITY_PANEL);
         addOpacitySlider("Mod cards", cardOpacity, OPACITY_CARD);
         addOpacitySlider("Tab cards", tabOpacity, OPACITY_TAB);
-        addOpacitySlider("Menu shadow", shadowOpacity, OPACITY_SHADOW);
     }
 
     private void addOpacitySlider(String label, int initialValue, int target) {
@@ -614,7 +562,7 @@ public class ModMenuDialog {
                 dp(100), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         SeekBar seekBar = new SeekBar(activity);
-        seekBar.setMin(target == OPACITY_SHADOW ? 0 : 20);
+        seekBar.setMin(20);
         seekBar.setMax(100);
         seekBar.setProgress(initialValue);
         seekBar.setMinHeight(dp(48));
@@ -646,10 +594,6 @@ public class ModMenuDialog {
                         tabOpacity = progress;
                         applyTabBackgrounds();
                         break;
-                    case OPACITY_SHADOW:
-                        shadowOpacity = progress;
-                        applyShadowOpacity();
-                        break;
                     default:
                         break;
                 }
@@ -673,9 +617,6 @@ public class ModMenuDialog {
                         break;
                     case OPACITY_TAB:
                         manager.setModMenuTabOpacity(tabOpacity);
-                        break;
-                    case OPACITY_SHADOW:
-                        manager.setModMenuShadowOpacity(shadowOpacity);
                         break;
                     default:
                         break;
@@ -721,7 +662,6 @@ public class ModMenuDialog {
         panel.animate().cancel();
         final Dialog closingDialog = dialog;
         float distance = panel.getHeight() > 0 ? panel.getHeight() * 0.35f : dp(80);
-        animateShadow(dp(6), dp(6) + distance, 220, new AccelerateInterpolator());
         panel.animate()
                 .alpha(0f)
                 .translationY(distance)

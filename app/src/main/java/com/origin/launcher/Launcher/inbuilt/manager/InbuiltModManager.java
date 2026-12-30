@@ -33,7 +33,6 @@ public class InbuiltModManager {
     private static final String KEY_MOD_MENU_PANEL_OPACITY = "mod_menu_panel_opacity";
     private static final String KEY_MOD_MENU_CARD_OPACITY = "mod_menu_card_opacity";
     private static final String KEY_MOD_MENU_TAB_OPACITY = "mod_menu_tab_opacity";
-    private static final String KEY_MOD_MENU_SHADOW_OPACITY = "mod_menu_shadow_opacity";
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
     private static final int DEFAULT_OVERLAY_BUTTON_OPACITY = 100;
     private static final int DEFAULT_ZOOM_LEVEL = 50;
@@ -41,7 +40,6 @@ public class InbuiltModManager {
     private static final int DEFAULT_MOD_MENU_PANEL_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_CARD_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_TAB_OPACITY = 100;
-    private static final int DEFAULT_MOD_MENU_SHADOW_OPACITY = 100;
 
     private static volatile InbuiltModManager instance;
     private final SharedPreferences prefs;
@@ -381,15 +379,6 @@ public class InbuiltModManager {
     public void setModMenuTabOpacity(int opacity) {
         prefs.edit().putInt(KEY_MOD_MENU_TAB_OPACITY,
                 Math.max(20, Math.min(100, opacity))).apply();
-    }
-
-    public int getModMenuShadowOpacity() {
-        return prefs.getInt(KEY_MOD_MENU_SHADOW_OPACITY, DEFAULT_MOD_MENU_SHADOW_OPACITY);
-    }
-
-    public void setModMenuShadowOpacity(int opacity) {
-        prefs.edit().putInt(KEY_MOD_MENU_SHADOW_OPACITY,
-                Math.max(0, Math.min(100, opacity))).apply();
     }
 
     public int getOverlayButtonSize() {
