@@ -71,6 +71,7 @@ public class ModMenuDialog {
     private int tabAnimationGeneration;
     private boolean hasAnimated;
     private boolean isClosing;
+    private boolean tabTransitionRunning;
 
     private final Runnable worldEditStatusUpdater = new Runnable() {
         @Override
@@ -122,6 +123,7 @@ public class ModMenuDialog {
         if (isShowing()) return;
         isClosing = false;
         hasAnimated = false;
+        tabTransitionRunning = false;
         tabAnimationGeneration++;
 
         InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
@@ -139,6 +141,7 @@ public class ModMenuDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setOnDismissListener(d -> {
             isClosing = false;
+            tabTransitionRunning = false;
             tabAnimationGeneration++;
             stopWorldEditStatusUpdates();
             InbuiltOverlayManager m = InbuiltOverlayManager.getInstance();
@@ -250,7 +253,7 @@ public class ModMenuDialog {
                 .setInterpolator(new DecelerateInterpolator())
                 .start();
 
-        if (categoryContent != null) {
+        if (categoryContent != null && !tabTransitionRunning) {
             categoryContent.animate().cancel();
             categoryContent.setTranslationX(0f);
             categoryContent.setAlpha(0f);
@@ -326,10 +329,12 @@ public class ModMenuDialog {
 
     private void animateTabChange(final int direction) {
         if (categoryContent == null) {
+            tabTransitionRunning = false;
             render();
             return;
         }
         final int generation = ++tabAnimationGeneration;
+        tabTransitionRunning = true;
         categoryContent.animate().cancel();
         categoryContent.setTranslationY(0f);
         float width = categoryContent.getWidth() > 0 ? categoryContent.getWidth() : dp(320);
@@ -351,6 +356,11 @@ public class ModMenuDialog {
                             .setStartDelay(0)
                             .setDuration(240)
                             .setInterpolator(new DecelerateInterpolator())
+                            .withEndAction(() -> {
+                                if (generation == tabAnimationGeneration) {
+                                    tabTransitionRunning = false;
+                                }
+                            })
                             .start();
                 })
                 .start();
@@ -681,6 +691,7 @@ public class ModMenuDialog {
         }
 
         isClosing = true;
+        tabTransitionRunning = false;
         tabAnimationGeneration++;
         if (categoryContent != null) categoryContent.animate().cancel();
         panel.animate().cancel();
