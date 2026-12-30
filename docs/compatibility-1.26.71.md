@@ -19,3 +19,13 @@ The inbuilt `skinlayers3d` library now uses the v1.8.0 game layout and signature
 The 1.26.70.3/1.26.71.1 tables include the moved hook, jsoncpp, paper-doll, and operator-delete addresses. Xelo's JNI entry point and launcher toggle are retained; the upstream LeviLauncher-only mod-menu entry is not registered by this integration. Unsupported build IDs leave vanilla rendering active.
 
 Validation: the downloaded archive matched the published v1.8.0 SHA-256 (`83f72208…cde0efb`); the upstream host suite passed with 694 checks and no failures, including layout/signature consistency, and the game runtime/JNI bridge passed C++20 syntax checks with lightweight preloader/JNI stubs. Device testing on the exact 1.26.70.3 and 1.26.71.1 packages is still required.
+
+## Inbuilt Variable Item Appearances (VIA)
+
+The user-supplied `VIA.zip` (MD5 `405600f54542d8ff36de774c7627e649`) is built as `libvia.so` and exposed as the **Variable Item Appearances** entry in Xelo's Modules screen. It is not registered with `pl::modmenu`, does not export `PLGetModRegistration`, and is not added to the in-game Mod Menu pages.
+
+Xelo's `ViaMod` Java class owns the JNI lifecycle and passes a `filesDir/via` configuration directory to the native bridge. The bridge calls VIA's load/enable/shutdown routines directly and uses Xelo's pinned Preloader `pl_hook`/`pl_unhook` API. The supplied PL registration/menu adapter was intentionally not carried over.
+
+VIA's supplied signatures are resolved only in readable executable mappings of `libminecraftpe.so`; ambiguous matches and failed 16-byte readback checks do not install the required hooks. No matching reference ELF or APK was available in this workspace, so the archive's signatures and object offsets have not been independently validated against a particular Minecraft build. If required signatures cannot be resolved or verified, VIA leaves the required-hook path inactive; this is not a build-ID compatibility guarantee.
+
+Host validation completed: C++20 syntax checks, synthetic shared-library signature/readback tests (including wildcard and ambiguity cases), rule parser/atlas tests, and repeated-enable/disable lifecycle tests under ASan/UBSan. Android/APK compilation and in-game testing remain pending.

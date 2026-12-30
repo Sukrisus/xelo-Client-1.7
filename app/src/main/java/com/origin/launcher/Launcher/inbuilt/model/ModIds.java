@@ -20,6 +20,7 @@ public final class ModIds {
     public static final String THIRD_PERSON_NAMETAG = "third_person_nametag";
     public static final String MOTION_BLUR = "motion_blur";
     public static final String SKIN_LAYERS = "skin_layers_3d";
+    public static final String VIA = "via";
     public static final String FREELOOK = "freelook";
     public static final String MOD_MENU = "mod_menu";
 

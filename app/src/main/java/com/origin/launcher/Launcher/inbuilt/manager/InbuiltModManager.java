@@ -11,6 +11,7 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.SkinLayersMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ViaMod;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -214,6 +215,13 @@ public class InbuiltModManager {
                 false,
                 addedMods.contains(ModIds.SKIN_LAYERS)
         ));
+        mods.add(new InbuiltMod(
+                ModIds.VIA,
+                context.getString(R.string.inbuilt_mod_via),
+                context.getString(R.string.inbuilt_mod_via_desc),
+                false,
+                addedMods.contains(ModIds.VIA)
+        ));
         return mods;
     }
 
@@ -253,8 +261,13 @@ public class InbuiltModManager {
         return SkinLayersMod.setEnabled(appContext, addedMods.contains(ModIds.SKIN_LAYERS));
     }
 
+    public boolean applyVia() {
+        return ViaMod.setEnabled(appContext, addedMods.contains(ModIds.VIA));
+    }
+
     public void applyAllPatches() {
         applySkinLayers();
+        applyVia();
         FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
         if (addedMods.contains(ModIds.THIRD_PERSON_NAMETAG)) {
             NameTagMod.patch();
@@ -268,6 +281,7 @@ public class InbuiltModManager {
 
     public void removeAllPatches() {
         FreeLookMod.setEnabled(false);
+        ViaMod.setEnabled(appContext, false);
         SkinLayersMod.setEnabled(appContext, false);
         NameTagMod.unpatch();
         MotionBlurMod.disable();

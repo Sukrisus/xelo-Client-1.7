@@ -135,5 +135,7 @@ main menu first</string>
     <string name="inbuilt_mod_freelook">FreeLook</string>
     <string name="inbuilt_mod_freelook_desc">Look around without turning your player. Active as soon as it is enabled (Minecraft 1.26.71).</string>
     <string name="inbuilt_mod_skin_layers">3D Skin Layers</string>
-    <string name="inbuilt_mod_skin_layers_desc">Makes hats, jackets, sleeves and pants 3D (Minecraft 1.26.66.1).</string>
+    <string name="inbuilt_mod_skin_layers_desc">Makes hats, jackets, sleeves and pants 3D (Minecraft 1.26.66.1, 1.26.70.3 or 1.26.71.1).</string>
+    <string name="inbuilt_mod_via">Variable Item Appearances</string>
+    <string name="inbuilt_mod_via_desc">Applies exact item and custom-name texture rules. Inbuilt only; not in Mod Menu.</string>
 </resources>
