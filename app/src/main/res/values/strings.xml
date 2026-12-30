@@ -134,4 +134,6 @@ main menu first</string>
 
     <string name="inbuilt_mod_freelook">FreeLook</string>
     <string name="inbuilt_mod_freelook_desc">Look around without turning your player. Active as soon as it is enabled (Minecraft 1.26.71).</string>
+    <string name="inbuilt_mod_skin_layers">3D Skin Layers</string>
+    <string name="inbuilt_mod_skin_layers_desc">Makes hats, jackets, sleeves and pants 3D (Minecraft 1.26.66.1).</string>
 </resources>

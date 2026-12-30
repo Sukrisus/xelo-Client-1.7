@@ -10,6 +10,7 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.SkinLayersMod;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -35,9 +36,11 @@ public class InbuiltModManager {
 
     private static volatile InbuiltModManager instance;
     private final SharedPreferences prefs;
+    private final Context appContext;
     private final Set<String> addedMods;
 
     private InbuiltModManager(Context context) {
+        appContext = context;
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         addedMods = new HashSet<>(prefs.getStringSet(KEY_ADDED_MODS, new HashSet<>()));
         migrateModMenu();
@@ -204,6 +207,13 @@ public class InbuiltModManager {
                 false,
                 addedMods.contains(ModIds.FREELOOK)
         ));
+        mods.add(new InbuiltMod(
+                ModIds.SKIN_LAYERS,
+                context.getString(R.string.inbuilt_mod_skin_layers),
+                context.getString(R.string.inbuilt_mod_skin_layers_desc),
+                false,
+                addedMods.contains(ModIds.SKIN_LAYERS)
+        ));
         return mods;
     }
 
@@ -239,7 +249,12 @@ public class InbuiltModManager {
         savePrefs();
     }
 
+    public boolean applySkinLayers() {
+        return SkinLayersMod.setEnabled(appContext, addedMods.contains(ModIds.SKIN_LAYERS));
+    }
+
     public void applyAllPatches() {
+        applySkinLayers();
         FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
         if (addedMods.contains(ModIds.THIRD_PERSON_NAMETAG)) {
             NameTagMod.patch();
@@ -253,6 +268,7 @@ public class InbuiltModManager {
 
     public void removeAllPatches() {
         FreeLookMod.setEnabled(false);
+        SkinLayersMod.setEnabled(appContext, false);
         NameTagMod.unpatch();
         MotionBlurMod.disable();
     }

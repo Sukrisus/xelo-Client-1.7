@@ -73,6 +73,7 @@ open class MinecraftActivity : MainActivity() {
             finish()
             return
         }
+        com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(this).applySkinLayers()
         super.onCreate(savedInstanceState)
         MinecraftActivityState.onCreated(this)
     }

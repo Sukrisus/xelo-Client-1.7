@@ -252,6 +252,7 @@ public class ModMenuDialog {
                     com.origin.launcher.Launcher.inbuilt.model.ModIds.TOGGLE_HUD,
                     com.origin.launcher.Launcher.inbuilt.model.ModIds.THIRD_PERSON_NAMETAG,
                     com.origin.launcher.Launcher.inbuilt.model.ModIds.MOTION_BLUR,
+                    com.origin.launcher.Launcher.inbuilt.model.ModIds.SKIN_LAYERS,
                 };
             case 4: // Misc
             default:
@@ -289,6 +290,8 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_nametag);
             case com.origin.launcher.Launcher.inbuilt.model.ModIds.MOTION_BLUR:
                 return activity.getString(R.string.inbuilt_mod_motion_blur);
+            case com.origin.launcher.Launcher.inbuilt.model.ModIds.SKIN_LAYERS:
+                return activity.getString(R.string.inbuilt_mod_skin_layers);
             case com.origin.launcher.Launcher.inbuilt.model.ModIds.FREELOOK:
                 return activity.getString(R.string.inbuilt_mod_freelook);
             case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_ONE:
