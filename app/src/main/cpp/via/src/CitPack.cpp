@@ -594,7 +594,8 @@ std::string fingerprint(const std::string& gameFilesDir) {
         if (fs::is_regular_file(root, ec) && !ec) {
             const auto size = fs::file_size(root, ec);
             const auto time = fs::last_write_time(root, ec);
-            mix(std::to_string(size)); mix(std::to_string(time.time_since_epoch().count()));
+            mix(std::to_string(static_cast<unsigned long long>(size)));
+            mix(std::to_string(static_cast<long long>(time.time_since_epoch().count())));
             continue;
         }
         std::vector<fs::path> files;
@@ -618,13 +619,16 @@ std::string fingerprint(const std::string& gameFilesDir) {
         for (const fs::path& file : files) {
             mix("file:"); mix(file.generic_string());
             const auto size = fs::file_size(file, ec);
-            if (!ec) mix(std::to_string(size));
+            if (!ec) mix(std::to_string(static_cast<unsigned long long>(size)));
             const auto time = fs::last_write_time(file, ec);
-            if (!ec) mix(std::to_string(time.time_since_epoch().count()));
+            if (!ec) {
+                mix(std::to_string(static_cast<long long>(time.time_since_epoch().count())));
+            }
         }
     }
     if (unstable) {
-        mix(std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        mix(std::to_string(static_cast<long long>(
+            std::chrono::steady_clock::now().time_since_epoch().count())));
     }
     char buffer[17]{};
     std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(hash));
