@@ -316,7 +316,6 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         doneButton.setOnClickListener(v -> {
             Intent result = new Intent();
             InbuiltModManager manager = InbuiltModManager.getInstance(this);
-            InbuiltModSizeStore sizeStore = InbuiltModSizeStore.getInstance();
             int[] gridLocation = new int[2];
             grid.getLocationOnScreen(gridLocation);
             for (Map.Entry<String, Integer> e : modSizes.entrySet()) {
