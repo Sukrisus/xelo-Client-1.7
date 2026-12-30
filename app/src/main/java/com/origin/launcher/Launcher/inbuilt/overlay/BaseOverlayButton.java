@@ -36,8 +36,8 @@ public abstract class BaseOverlayButton {
     protected WindowManager windowManager;
     protected WindowManager.LayoutParams wmParams;
 
-    private float initialX, initialY;
     private float initialTouchX, initialTouchY;
+    // Tracks movement for tap cancellation; gameplay positions are never changed.
     private boolean isDragging = false;
     private long touchDownTime = 0;
 
@@ -208,8 +208,6 @@ public abstract class BaseOverlayButton {
     private boolean handleTouch(View v, MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                initialX = wmParams.x;
-                initialY = wmParams.y;
                 initialTouchX = event.getRawX();
                 initialTouchY = event.getRawY();
                 isDragging = false;
@@ -218,29 +216,17 @@ public abstract class BaseOverlayButton {
                 onTouchDown(event);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (InbuiltModSizeStore.getInstance().isLocked(getModId())) {
-                    return true;
-                }
                 float dx = event.getRawX() - initialTouchX;
                 float dy = event.getRawY() - initialTouchY;
-                if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
-                    if (!isDragging) {
-                        isDragging = true;
-                        onDragStarted();
-                    }
-                }
-                if (isDragging && windowManager != null && overlayView != null) {
-                    wmParams.x = (int) (initialX + dx);
-                    wmParams.y = (int) (initialY + dy);
-                    windowManager.updateViewLayout(overlayView, wmParams);
+                if ((Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) && !isDragging) {
+                    isDragging = true;
+                    // Cancel holds without moving or persisting the gameplay button.
+                    onDragStarted();
                 }
                 return true;
             case MotionEvent.ACTION_UP:
                 long elapsed = SystemClock.uptimeMillis() - touchDownTime;
                 if (isDragging) {
-                    InbuiltModSizeStore store = InbuiltModSizeStore.getInstance();
-                    store.setPositionX(getModId(), wmParams.x);
-                    store.setPositionY(getModId(), wmParams.y);
                     onTouchUp(event, true);
                 } else if (elapsed < TAP_TIMEOUT) {
                     onTouchUp(event, false);
@@ -262,11 +248,8 @@ public abstract class BaseOverlayButton {
     }
 
     private boolean handleTouchFallback(View v, MotionEvent event) {
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) overlayView.getLayoutParams();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                initialX = params.leftMargin;
-                initialY = params.topMargin;
                 initialTouchX = event.getRawX();
                 initialTouchY = event.getRawY();
                 isDragging = false;
@@ -275,29 +258,16 @@ public abstract class BaseOverlayButton {
                 onTouchDown(event);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (InbuiltModSizeStore.getInstance().isLocked(getModId())) {
-                    return true;
-                }
                 float dx = event.getRawX() - initialTouchX;
                 float dy = event.getRawY() - initialTouchY;
-                if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
-                    if (!isDragging) {
-                        isDragging = true;
-                        onDragStarted();
-                    }
-                }
-                if (isDragging) {
-                    params.leftMargin = (int) (initialX + dx);
-                    params.topMargin = (int) (initialY + dy);
-                    overlayView.setLayoutParams(params);
+                if ((Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) && !isDragging) {
+                    isDragging = true;
+                    onDragStarted();
                 }
                 return true;
             case MotionEvent.ACTION_UP:
                 long elapsed = SystemClock.uptimeMillis() - touchDownTime;
                 if (isDragging) {
-                    InbuiltModSizeStore store = InbuiltModSizeStore.getInstance();
-                    store.setPositionX(getModId(), params.leftMargin);
-                    store.setPositionY(getModId(), params.topMargin);
                     onTouchUp(event, true);
                 } else if (elapsed < TAP_TIMEOUT) {
                     onTouchUp(event, false);

@@ -29,6 +29,7 @@ import com.google.android.material.button.MaterialButton;
 import com.origin.launcher.Adapter.InbuiltCustomizeAdapter;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModSizeStore;
+import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.dialogs.ButtonStyleDialog;
 import com.origin.launcher.manager.ThemeManager;
@@ -256,8 +257,12 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
             float sx = sizeStore.getPositionX(id);
             float sy = sizeStore.getPositionY(id);
             if (sx >= 0f && sy >= 0f) {
-                btn.setX(sx);
-                btn.setY(sy);
+                grid.post(() -> {
+                    int[] gridLocation = new int[2];
+                    grid.getLocationOnScreen(gridLocation);
+                    btn.setX(sx - gridLocation[0]);
+                    btn.setY(sy - gridLocation[1]);
+                });
             }
         }
 
@@ -311,6 +316,9 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         doneButton.setOnClickListener(v -> {
             Intent result = new Intent();
             InbuiltModManager manager = InbuiltModManager.getInstance(this);
+            InbuiltModSizeStore sizeStore = InbuiltModSizeStore.getInstance();
+            int[] gridLocation = new int[2];
+            grid.getLocationOnScreen(gridLocation);
             for (Map.Entry<String, Integer> e : modSizes.entrySet()) {
                 String id = e.getKey();
                 int sizeDp = e.getValue();
@@ -318,8 +326,12 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
                 result.putExtra("size_" + id, sizeDp);
                 View btn = modButtons.get(id);
                 if (btn != null) {
-                    result.putExtra("posx_" + id, btn.getX());
-                    result.putExtra("posy_" + id, btn.getY());
+                    float screenX = btn.getX() + gridLocation[0];
+                    float screenY = btn.getY() + gridLocation[1];
+                    sizeStore.setPositionX(id, screenX);
+                    sizeStore.setPositionY(id, screenY);
+                    result.putExtra("posx_" + id, screenX);
+                    result.putExtra("posy_" + id, screenY);
                 }
             }
             for (Map.Entry<String, Integer> e : modOpacity.entrySet()) {
@@ -327,6 +339,8 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
             }
             if (modZoomLevels.containsKey(ModIds.ZOOM)) manager.setZoomLevel(modZoomLevels.get(ModIds.ZOOM));
             if (modZoomKeybinds.containsKey(ModIds.ZOOM)) manager.setZoomKeybind(modZoomKeybinds.get(ModIds.ZOOM));
+            InbuiltOverlayManager overlayManager = InbuiltOverlayManager.getInstance();
+            if (overlayManager != null) overlayManager.refreshPositions();
             setResult(RESULT_OK, result);
             finish();
         });
@@ -570,7 +584,7 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         btn.setOnClickListener(v -> selectButton(v, id));
 
         btn.setOnTouchListener(new View.OnTouchListener() {
-            float dX, dY;
+            float dX, dY, startX, startY;
             boolean moved;
 
             @Override
@@ -578,13 +592,20 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         view.bringToFront();
-                        dX = event.getRawX() - view.getX();
-                        dY = event.getRawY() - view.getY();
+                        int[] viewLocation = new int[2];
+                        view.getLocationOnScreen(viewLocation);
+                        dX = event.getRawX() - viewLocation[0];
+                        dY = event.getRawY() - viewLocation[1];
+                        startX = view.getX();
+                        startY = view.getY();
                         moved = false;
                         return true;
                     case MotionEvent.ACTION_MOVE:
-                        float newX = event.getRawX() - dX;
-                        float newY = event.getRawY() - dY;
+                        if (InbuiltModSizeStore.getInstance().isLocked(id)) return true;
+                        int[] gridLocation = new int[2];
+                        grid.getLocationOnScreen(gridLocation);
+                        float newX = event.getRawX() - dX - gridLocation[0];
+                        float newY = event.getRawY() - dY - gridLocation[1];
                         newX = Math.max(0f, Math.min(newX, grid.getWidth() - view.getWidth()));
                         newY = Math.max(0f, Math.min(newY, grid.getHeight() - view.getHeight()));
                         view.setX(newX);
@@ -595,13 +616,12 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) {
-                            view.performClick();
-                        } else {
-                            InbuiltModSizeStore store = InbuiltModSizeStore.getInstance();
-                            store.setPositionX(id, view.getX());
-                            store.setPositionY(id, view.getY());
-                        }
+                        if (!moved) view.performClick();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        view.setX(startX);
+                        view.setY(startY);
+                        moved = false;
                         return true;
                 }
                 return false;
@@ -617,6 +637,7 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         for (Map.Entry<String, View> e : modButtons.entrySet()) {
             View c = e.getValue();
             String id = e.getKey();
+            InbuiltModSizeStore.getInstance().setLocked(id, false);
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) c.getLayoutParams();
             flp.width = defaultSizePx;
             flp.height = defaultSizePx;

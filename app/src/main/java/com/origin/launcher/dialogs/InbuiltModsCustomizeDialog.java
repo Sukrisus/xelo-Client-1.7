@@ -646,7 +646,7 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         btn.setOnClickListener(v -> selectButton(v, id));
 
         btn.setOnTouchListener(new View.OnTouchListener() {
-            float dX, dY;
+            float dX, dY, startX, startY;
             boolean moved;
 
             @Override
@@ -654,13 +654,20 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         view.bringToFront();
-                        dX = event.getRawX() - view.getX();
-                        dY = event.getRawY() - view.getY();
+                        int[] viewLocation = new int[2];
+                        view.getLocationOnScreen(viewLocation);
+                        dX = event.getRawX() - viewLocation[0];
+                        dY = event.getRawY() - viewLocation[1];
+                        startX = view.getX();
+                        startY = view.getY();
                         moved = false;
                         return true;
                     case MotionEvent.ACTION_MOVE:
-                        float newX = event.getRawX() - dX;
-                        float newY = event.getRawY() - dY;
+                        if (InbuiltModSizeStore.getInstance().isLocked(id)) return true;
+                        int[] gridLocation = new int[2];
+                        grid.getLocationOnScreen(gridLocation);
+                        float newX = event.getRawX() - dX - gridLocation[0];
+                        float newY = event.getRawY() - dY - gridLocation[1];
                         newX = Math.max(0f, Math.min(newX, grid.getWidth() - view.getWidth()));
                         newY = Math.max(0f, Math.min(newY, grid.getHeight() - view.getHeight()));
                         view.setX(newX);
@@ -671,14 +678,12 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) {
-                            view.performClick();
-                        } else {
-                            int[] gridLocation = new int[2];
-                            grid.getLocationOnScreen(gridLocation);
-                            InbuiltModSizeStore.getInstance().setPositionX(id, view.getX() + gridLocation[0]);
-                            InbuiltModSizeStore.getInstance().setPositionY(id, view.getY() + gridLocation[1]);
-                        }
+                        if (!moved) view.performClick();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        view.setX(startX);
+                        view.setY(startY);
+                        moved = false;
                         return true;
                 }
                 return false;
@@ -693,6 +698,7 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         for (Map.Entry<String, View> e : modButtons.entrySet()) {
             View c = e.getValue();
             String id = e.getKey();
+            InbuiltModSizeStore.getInstance().setLocked(id, false);
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) c.getLayoutParams();
             flp.width = defaultSizePx;
             flp.height = defaultSizePx;
