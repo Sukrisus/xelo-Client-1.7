@@ -8,8 +8,9 @@ public class SkinLayersMod {
 
     private static boolean loaded = false;
 
-    /** Installs the hooks on first use (even when off, so the toggle works live). */
+    /** Loads on first enable; once loaded, disabling keeps the hooks dormant for live toggles. */
     public static synchronized boolean setEnabled(Context context, boolean enabled) {
+        if (!enabled && !loaded) return true;
         try {
             if (!loaded) {
                 System.loadLibrary("skinlayers3d");
