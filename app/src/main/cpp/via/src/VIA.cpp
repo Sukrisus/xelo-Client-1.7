@@ -423,17 +423,20 @@ bool resourceReadHook(void* self, const std::string* path, std::string* out) { /
         if (isRulesFile) {
             // The original response usually contains the rules document. Use
             // it directly instead of requiring a second, identical read.
-            if (!result || out->empty()) {
+            std::string text;
+            if (result && !out->empty()) {
+                text = *out;
+            } else {
                 if (!fetchResourceText(self, g_prevResourceRead,
-                                       "textures/item_textures_via.json", *out)) {
+                                       "textures/item_textures_via.json", text)) {
                     g_atlasReady.store(false);
                     logDiagnostic("VIA rules file unavailable; overrides remain inactive");
                     return result;
                 }
                 // A successful extension-less retry is a successful read too.
                 result = true;
+                *out = text;
             }
-            const std::string& text = *out;
 
             std::shared_ptr<const via::RuleSet> parsed;
             std::string error;
