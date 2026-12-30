@@ -408,16 +408,6 @@ bool overridesArmed() {
            g_atlasReady.load(std::memory_order_acquire);
 }
 
-bool isAtlasDocument(const std::string& text) {
-    try {
-        const auto root = nlohmann::json::parse(text);
-        return root.is_object() && root.contains("texture_data") &&
-               root.at("texture_data").is_object();
-    } catch (...) {
-        return false;
-    }
-}
-
 bool resourceReadHook(void* self, const std::string* path, std::string* out) { // @0x16d8c
     if (g_prevResourceRead == nullptr) return false;
     bool result = false;
@@ -460,23 +450,8 @@ bool resourceReadHook(void* self, const std::string* path, std::string* out) { /
             logDiagnostic("VIA loaded " + std::to_string(parsed->rules().size()) +
                           " item appearance rule(s)");
 
-            // A rules document and an atlas have different schemas. Leave a
-            // normal rules response untouched; only inject when the response
-            // is already an atlas or when the old empty-response fallback is
-            // needed. The terrain atlas is injected below.
-            if (out->empty() || isAtlasDocument(*out)) {
-                const auto rules = currentRules();
-                std::string atlas = out->empty()
-                    ? R"({"resource_pack_name":"vanilla","texture_name":"atlas.items","texture_data":{}})"
-                    : *out;
-                std::string injected;
-                if (rules != nullptr &&
-                    via::injectRulesIntoAtlas(atlas, *rules, injected, error)) {
-                    *out = std::move(injected);
-                } else {
-                    logDiagnostic(std::string("VIA atlas injection skipped: ") + error);
-                }
-            }
+            // A rules document and an atlas have different schemas. Leave the
+            // rules response untouched; the terrain atlas is injected below.
             return result;
         }
 
