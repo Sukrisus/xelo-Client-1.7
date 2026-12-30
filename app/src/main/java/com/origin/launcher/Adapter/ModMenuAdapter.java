@@ -1,6 +1,5 @@
 package com.origin.launcher.Adapter;
 
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
@@ -8,8 +7,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
+import android.widget.Button;
 import android.widget.ImageView;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -28,7 +27,6 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
 
     private static final int CARD_COLOR = 0xff131217;
     private static final int TEXT_PRIMARY = 0xffe8e6ef;
-    private static final int TEXT_SECONDARY = 0xff9895a4;
     private static final int SELECTED_COLOR = 0xff474354;
 
     public interface OnModToggleListener {
@@ -70,32 +68,21 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         boundHolders.add(holder);
         holder.itemView.animate().cancel();
-        holder.modStatus.animate().cancel();
-        holder.modSwitch.animate().cancel();
+        holder.modToggleButton.animate().cancel();
         resetCardAnimation(holder);
         applyCardBackground(holder.itemView);
 
         ModEntry entry = mods.get(position);
+        holder.modId = entry.modId;
         holder.modName.setText(entry.modName);
         holder.modIcon.setImageResource(iconForMod(entry.modId));
 
-        boolean isChecked = modManager != null && modManager.isModAdded(entry.modId);
-        holder.modSwitch.setOnCheckedChangeListener(null);
-        holder.modSwitch.setChecked(isChecked);
-        holder.modSwitch.setContentDescription(entry.modName);
-        applySwitchTheme(holder.modSwitch, isChecked);
-        updateStatus(holder, isChecked);
+        holder.enabled = modManager != null && modManager.isModAdded(entry.modId);
+        updateToggleButton(holder, holder.enabled);
 
-        // Keep the old row-tap behavior as well as the switch itself.
-        holder.itemView.setOnClickListener(v -> holder.modSwitch.toggle());
-        holder.modSwitch.setOnCheckedChangeListener((buttonView, checked) -> {
-            applySwitchTheme(holder.modSwitch, checked);
-            updateStatus(holder, checked);
-            animateToggle(holder);
-            if (toggleListener != null) {
-                toggleListener.onModToggle(entry.modId, checked);
-            }
-        });
+        // Keep card tapping as an alternative to the single action button.
+        holder.itemView.setOnClickListener(v -> toggleMod(holder));
+        holder.modToggleButton.setOnClickListener(v -> toggleMod(holder));
         animateCardEntrance(holder.itemView, position);
     }
 
@@ -103,12 +90,21 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     public void onViewRecycled(@NonNull ViewHolder holder) {
         boundHolders.remove(holder);
         holder.itemView.animate().cancel();
-        holder.modStatus.animate().cancel();
-        holder.modSwitch.animate().cancel();
+        holder.modToggleButton.animate().cancel();
         resetCardAnimation(holder);
-        holder.modSwitch.setOnCheckedChangeListener(null);
+        holder.modToggleButton.setOnClickListener(null);
         holder.itemView.setOnClickListener(null);
         super.onViewRecycled(holder);
+    }
+
+    private void toggleMod(ViewHolder holder) {
+        boolean enabled = !holder.enabled;
+        holder.enabled = enabled;
+        updateToggleButton(holder, enabled);
+        animateToggle(holder);
+        if (toggleListener != null) {
+            toggleListener.onModToggle(holder.modId, enabled);
+        }
     }
 
     /** Updates visible cards immediately and is used by subsequently bound cards too. */
@@ -140,8 +136,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
 
     private void animateToggle(ViewHolder holder) {
         holder.itemView.animate().cancel();
-        holder.modStatus.animate().cancel();
-        holder.modSwitch.animate().cancel();
+        holder.modToggleButton.animate().cancel();
 
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
@@ -155,23 +150,17 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
                 .setInterpolator(new OvershootInterpolator(1.2f))
                 .start();
 
-        holder.modStatus.setAlpha(0.2f);
-        holder.modStatus.setTranslationY(dp(holder.modStatus, 4));
-        holder.modStatus.animate()
+        holder.modToggleButton.setAlpha(0.2f);
+        holder.modToggleButton.setTranslationY(dp(holder.modToggleButton, 4));
+        holder.modToggleButton.setScaleX(0.82f);
+        holder.modToggleButton.setScaleY(0.82f);
+        holder.modToggleButton.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay(0)
-                .setDuration(180)
-                .setInterpolator(new DecelerateInterpolator())
-                .start();
-
-        holder.modSwitch.setScaleX(0.82f);
-        holder.modSwitch.setScaleY(0.82f);
-        holder.modSwitch.animate()
                 .scaleX(1f)
                 .scaleY(1f)
                 .setStartDelay(0)
-                .setDuration(200)
+                .setDuration(220)
                 .setInterpolator(new OvershootInterpolator(1.4f))
                 .start();
     }
@@ -181,25 +170,23 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         holder.itemView.setTranslationY(0f);
         holder.itemView.setScaleX(1f);
         holder.itemView.setScaleY(1f);
-        holder.modStatus.setAlpha(1f);
-        holder.modStatus.setTranslationY(0f);
-        holder.modSwitch.setScaleX(1f);
-        holder.modSwitch.setScaleY(1f);
+        holder.modToggleButton.setAlpha(1f);
+        holder.modToggleButton.setTranslationY(0f);
+        holder.modToggleButton.setScaleX(1f);
+        holder.modToggleButton.setScaleY(1f);
     }
 
-    private void updateStatus(ViewHolder holder, boolean enabled) {
-        holder.modStatus.setText(enabled ? "ENABLED" : "DISABLED");
+    private void updateToggleButton(ViewHolder holder, boolean enabled) {
+        holder.modToggleButton.setText(enabled ? "Disable" : "Enable");
+        holder.modToggleButton.setContentDescription(
+                (enabled ? "Disable " : "Enable ") + holder.modName.getText());
         GradientDrawable background = new GradientDrawable();
-        background.setColor(enabled ? TEXT_PRIMARY : SELECTED_COLOR);
-        background.setCornerRadius(dp(holder.itemView, 8));
-        holder.modStatus.setBackground(background);
-        holder.modStatus.setTextColor(enabled ? CARD_COLOR : TEXT_PRIMARY);
-    }
-
-    private void applySwitchTheme(Switch switchView, boolean checked) {
-        int color = checked ? TEXT_PRIMARY : TEXT_SECONDARY;
-        switchView.setThumbTintList(ColorStateList.valueOf(color));
-        switchView.setTrackTintList(ColorStateList.valueOf(withAlpha(color, 0.45f)));
+        background.setColor(enabled ? SELECTED_COLOR : TEXT_PRIMARY);
+        background.setCornerRadius(dp(holder.itemView, 10));
+        holder.modToggleButton.setBackground(background);
+        holder.modToggleButton.setBackgroundTintList(null);
+        holder.modToggleButton.setStateListAnimator(null);
+        holder.modToggleButton.setTextColor(enabled ? TEXT_PRIMARY : CARD_COLOR);
     }
 
     private int withAlpha(int color, float factor) {
@@ -270,15 +257,18 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     static class ViewHolder extends RecyclerView.ViewHolder {
         final ImageView modIcon;
         final TextView modName;
-        final TextView modStatus;
-        final Switch modSwitch;
+        final Button modToggleButton;
+        String modId;
+        boolean enabled;
 
         ViewHolder(View view) {
             super(view);
             modIcon = view.findViewById(R.id.mod_icon);
             modName = view.findViewById(R.id.mod_name);
-            modStatus = view.findViewById(R.id.mod_status);
-            modSwitch = view.findViewById(R.id.mod_switch);
+            modToggleButton = view.findViewById(R.id.mod_toggle_button);
+            modToggleButton.setBackgroundTintList(null);
+            modToggleButton.setStateListAnimator(null);
+            modToggleButton.setAllCaps(false);
         }
     }
 }

@@ -147,7 +147,6 @@ open class MinecraftActivity : MainActivity() {
 
     override fun onDestroy() {
         MinecraftActivityState.onDestroyed()
-        com.origin.launcher.dialogs.WorldEdit.stop()
         stopInbuiltModServices()
         super.onDestroy()
 

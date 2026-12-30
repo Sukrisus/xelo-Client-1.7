@@ -46,8 +46,6 @@ public class InbuiltOverlayManager {
     private FpsDisplayOverlay fpsDisplayOverlay;
     private CpsDisplayOverlay cpsDisplayOverlay;
     private ModMenuOverlay modMenuOverlay;
-    private WorldEditActionOverlay worldEditFillOverlay;
-    private WorldEditActionOverlay worldEditDeleteOverlay;
     private boolean modMenuOpen = false;
 
     public InbuiltOverlayManager(Activity activity) {
@@ -257,23 +255,6 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             if (cpsDisplayOverlay == null) cpsDisplayOverlay = new CpsDisplayOverlay(activity);
             cpsDisplayOverlay.show(pos[0], pos[1]);
             overlays.add(cpsDisplayOverlay);
-            nextY += SPACING;
-        }
-        if (com.origin.launcher.dialogs.WorldEdit.active()) {
-            int[] fillPos = getStartPosition("worldedit_fill", START_X, nextY);
-            if (worldEditFillOverlay == null) {
-                worldEditFillOverlay = new WorldEditActionOverlay(activity, "worldedit_fill", "Fill", 1);
-            }
-            worldEditFillOverlay.showImmediate(fillPos[0], fillPos[1]);
-            overlays.add(worldEditFillOverlay);
-            nextY += SPACING;
-
-            int[] deletePos = getStartPosition("worldedit_delete", START_X, nextY);
-            if (worldEditDeleteOverlay == null) {
-                worldEditDeleteOverlay = new WorldEditActionOverlay(activity, "worldedit_delete", "Delete", 2);
-            }
-            worldEditDeleteOverlay.showImmediate(deletePos[0], deletePos[1]);
-            overlays.add(worldEditDeleteOverlay);
             nextY += SPACING;
         }
     }
