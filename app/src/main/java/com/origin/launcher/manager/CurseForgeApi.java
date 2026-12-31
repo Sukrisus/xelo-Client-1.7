@@ -132,6 +132,7 @@ public final class CurseForgeApi {
         public final String summary;
         public final String iconUrl;
         public final String websiteUrl;
+        public final boolean allowModDistribution;
         public final List<FileInfo> latestFiles;
 
         private Project(JSONObject object) {
@@ -140,6 +141,7 @@ public final class CurseForgeApi {
             summary = stringValue(object, "summary");
             JSONObject links = object.optJSONObject("links");
             websiteUrl = links == null ? null : emptyToNull(stringValue(links, "websiteUrl"));
+            allowModDistribution = object.optBoolean("allowModDistribution", true);
             JSONObject logo = object.optJSONObject("logo");
             iconUrl = logo == null ? null : firstNonEmpty(
                     emptyToNull(stringValue(logo, "thumbnailUrl")),
@@ -221,6 +223,9 @@ public final class CurseForgeApi {
      * guessed CDN URL because that can bypass an author's distribution setting.
      */
     public FileInfo findDownload(Project project, ResourceType type) throws IOException {
+        if (!project.allowModDistribution) {
+            throw new IOException("This project does not allow automated downloads. Open its CurseForge page to download it manually.");
+        }
         FileInfo latest = chooseFile(project.latestFiles, type);
         if (latest != null && latest.downloadUrl != null) return latest;
 
