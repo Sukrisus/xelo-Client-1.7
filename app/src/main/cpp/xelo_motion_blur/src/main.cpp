@@ -23,8 +23,8 @@ constexpr char kLogTag[] = "XeloMotionBlur";
 constexpr std::size_t kRendererPlayerOffset = 0x440;
 constexpr std::size_t kCameraPositionOffset = 0x61C;
 constexpr std::size_t kCameraOrientationOffset = 0x30;
-constexpr float kPresentationMinMix = 0.40f;
-constexpr float kMaximumMix = 0.75f;
+// Use the previous maximum only when camera sampling is unavailable.
+constexpr float kFallbackMix = 0.55f;
 
 using RenderLevelFn = void (*)(void*, void*, void*);
 using UpdateCameraFn = void (*)(void*, void*, void*);
@@ -80,12 +80,12 @@ void updateCameraPosition(void* renderer) {
     currentCamera.positionValid = true;
 }
 
-float motionAmount(std::chrono::steady_clock::time_point now) {
+float motionAmount(std::chrono::steady_clock::time_point now, bool useFallback) {
     std::lock_guard<std::mutex> guard(cameraMutex);
     const bool reset = resetRequested.exchange(false, std::memory_order_acq_rel);
     if (!currentCamera.positionValid) {
         havePreviousCamera = false;
-        return 0.0f;
+        return useFallback ? kFallbackMix : 0.0f;
     }
     if (reset || !havePreviousCamera || !previousCamera.positionValid) {
         previousCamera = currentCamera;
@@ -112,7 +112,7 @@ float motionAmount(std::chrono::steady_clock::time_point now) {
     const bool discontinuity = elapsed <= 0.0f || elapsed > 0.20f || distance > 8.0f || angle > 1.2f;
     float amount = 0.0f;
     if (!discontinuity && (distance > 0.001f || angle > 0.0005f)) {
-        amount = std::min(kMaximumMix, 0.20f + distance * 0.075f + angle * 0.55f);
+        amount = std::min(0.55f, 0.10f + distance * 0.055f + angle * 0.42f);
     }
 
     previousCamera = currentCamera;
@@ -431,8 +431,7 @@ void renderWorldBlur() {
     state.prepare();
     const int width = surfaceWidth;
     const int height = surfaceHeight;
-    const float amount = std::max(kPresentationMinMix,
-            motionAmount(std::chrono::steady_clock::now()));
+    const float amount = motionAmount(std::chrono::steady_clock::now(), true);
 
     // Resource creation binds its own FBOs; use the game's saved draw target.
     GLint sourceFramebuffer = state.drawFramebuffer;
@@ -515,8 +514,7 @@ void renderPresentationBlur(EGLDisplay display, EGLSurface surface) {
     }
 
     const bool hadHistory = haveHistory;
-    const float amount = std::max(kPresentationMinMix,
-            motionAmount(std::chrono::steady_clock::now()));
+    const float amount = motionAmount(std::chrono::steady_clock::now(), true);
     const int writeIndex = 1 - readIndex;
 
     // Keep the unblended current frame for the next swap. Blending an already
@@ -539,7 +537,7 @@ void renderPresentationBlur(EGLDisplay display, EGLSurface surface) {
     if (frame % 300 == 0) {
         __android_log_print(ANDROID_LOG_INFO, kLogTag,
                 "Presentation frame %u (%dx%d), mix %.2f, history %d",
-                frame, width, height, amount, hadHistory ? 1 : 0);
+                static_cast<unsigned>(frame), width, height, amount, hadHistory ? 1 : 0);
     }
 }
 
