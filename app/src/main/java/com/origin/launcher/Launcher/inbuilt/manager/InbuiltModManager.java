@@ -15,6 +15,8 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NoFogMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.SkinLayersMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ViaMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NativeModRuntime;
+import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -281,26 +283,56 @@ public class InbuiltModManager {
     public void addMod(String modId) {
         addedMods.add(modId);
         savePrefs();
+        ModStateSync.send(appContext, addedMods);
     }
 
     public void removeMod(String modId) {
         addedMods.remove(modId);
         savePrefs();
+        ModStateSync.send(appContext, addedMods);
+    }
+
+    /** Applies a bulk selection with one preference write and one game-process update. */
+    public void setAllModsEnabled(String[] modIds, boolean enabled) {
+        for (String modId : modIds) {
+            if (enabled) addedMods.add(modId);
+            else addedMods.remove(modId);
+        }
+        savePrefs();
+        ModStateSync.send(appContext, addedMods);
+        if (!NativeModRuntime.isGameProcessReady()) return;
+        if (enabled) applyAllPatches(appContext);
+        else removeAllPatches(appContext);
     }
 
     /** Changes one mod and restores the previous state if its native patch fails. */
     public boolean setModEnabled(String modId, boolean enabled) {
         final boolean previous = addedMods.contains(modId);
-        if (enabled) addMod(modId);
-        else removeMod(modId);
-        if (applyModPatch(modId)) return true;
-        if (previous) addMod(modId);
-        else removeMod(modId);
+        if (enabled) addedMods.add(modId);
+        else addedMods.remove(modId);
+        savePrefs();
+
+        // The settings activity is not necessarily in the game process. Persist
+        // the choice and let the game-side receiver apply it there.
+        if (!NativeModRuntime.isGameProcessReady()) {
+            ModStateSync.send(appContext, addedMods);
+            return true;
+        }
+
+        if (applyModPatch(modId)) {
+            ModStateSync.send(appContext, addedMods);
+            return true;
+        }
+        if (previous) addedMods.add(modId);
+        else addedMods.remove(modId);
+        savePrefs();
         applyModPatch(modId);
+        ModStateSync.send(appContext, addedMods);
         return false;
     }
 
     public boolean applySkinLayers() {
+        if (!NativeModRuntime.isGameProcessReady()) return true;
         return SkinLayersMod.setEnabled(appContext, addedMods.contains(ModIds.SKIN_LAYERS));
     }
 
@@ -309,6 +341,7 @@ public class InbuiltModManager {
     }
 
     public boolean applyVia(Context context) {
+        if (!NativeModRuntime.isGameProcessReady()) return true;
         return ViaMod.setEnabled(context, addedMods.contains(ModIds.VIA));
     }
 
@@ -318,6 +351,7 @@ public class InbuiltModManager {
 
     /** Applies only the native side of one mod, without disturbing other modules. */
     public boolean applyModPatch(String modId) {
+        if (!NativeModRuntime.isGameProcessReady()) return true;
         final boolean enabled = addedMods.contains(modId);
         final boolean result;
         switch (modId) {
@@ -346,6 +380,7 @@ public class InbuiltModManager {
     }
 
     public void applyAllPatches(Context context) {
+        if (!NativeModRuntime.isGameProcessReady()) return;
         applySkinLayers();
         applyVia(context);
         FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
@@ -355,11 +390,23 @@ public class InbuiltModManager {
         applyModPatch(ModIds.FULLBRIGHT);
     }
 
+    /** Applies a selection received from another process without rebroadcasting it. */
+    public void applySyncedMods(Set<String> mods) {
+        if (!NativeModRuntime.isGameProcessReady()) return;
+        addedMods.clear();
+        addedMods.addAll(mods);
+        prefs.edit().putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods)).apply();
+        applyAllPatches(appContext);
+        InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
+        if (overlays != null) overlays.showEnabledOverlays();
+    }
+
     public void removeAllPatches() {
         removeAllPatches(appContext);
     }
 
     public void removeAllPatches(Context context) {
+        if (!NativeModRuntime.isGameProcessReady()) return;
         FreeLookMod.setEnabled(false);
         ViaMod.setEnabled(context, false);
         SkinLayersMod.setEnabled(appContext, false);
@@ -470,7 +517,12 @@ public class InbuiltModManager {
     }
 
     private void savePrefs() {
-        prefs.edit().putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods)).apply();
+        // A synchronous write makes the selection available to a game process
+        // that starts immediately after a settings-activity toggle. The broadcast
+        // carries the full set as well, so no MODE_MULTI_PROCESS flag is needed.
+        if (!prefs.edit().putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods)).commit()) {
+            Log.w(TAG, "Could not persist inbuilt mod selection");
+        }
     }
 
     public void setOverlayButtonLocked(String modId, boolean locked) {

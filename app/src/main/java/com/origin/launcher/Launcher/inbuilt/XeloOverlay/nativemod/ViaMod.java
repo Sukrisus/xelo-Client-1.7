@@ -1,12 +1,13 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
 import android.content.Context;
+import android.util.Log;
 
 import java.io.File;
 
 /** Xelo-owned lifecycle for the inbuilt CIT item-appearance module. */
 public class ViaMod {
-
+    private static final String TAG = "XeloVia";
     private static boolean loaded = false;
 
     private static File gameFilesDir(Context context) {
@@ -22,16 +23,18 @@ public class ViaMod {
     public static synchronized boolean setEnabled(Context context, boolean enabled) {
         // Do not load a native module or start its worker while it is off.
         if (!enabled && !loaded) return true;
+        if (!NativeModRuntime.isGameProcessReady()) return false;
         try {
             if (!loaded) {
-                System.loadLibrary("via");
+                if (!NativeModRuntime.loadLibrary("via")) return false;
                 loaded = true;
             }
             File gameFilesDir = gameFilesDir(context);
             if (gameFilesDir == null) return false;
             String configDir = new File(gameFilesDir, "via").getAbsolutePath();
             return nativeSetEnabled(enabled, configDir);
-        } catch (UnsatisfiedLinkError | SecurityException e) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not change VIA", error);
             return false;
         }
     }

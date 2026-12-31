@@ -9,15 +9,11 @@ public class MotionBlurMod {
     private static boolean enabled = false;
 
     private static synchronized boolean loadLibrary() {
+        if (!NativeModRuntime.isGameProcessReady()) return false;
         if (loaded) return true;
-        try {
-            System.loadLibrary("MotionBlur");
-            loaded = true;
-            return true;
-        } catch (LinkageError | RuntimeException error) {
-            Log.e(TAG, "Could not load MotionBlur", error);
-            return false;
-        }
+        if (!NativeModRuntime.loadLibrary("MotionBlur")) return false;
+        loaded = true;
+        return true;
     }
 
     public static synchronized boolean setEnabled(boolean value) {
@@ -25,6 +21,7 @@ public class MotionBlurMod {
             enabled = false;
             return true;
         }
+        if (!NativeModRuntime.isGameProcessReady()) return false;
         if (!loadLibrary()) return false;
         try {
             boolean result = nativeSetEnabled(value);

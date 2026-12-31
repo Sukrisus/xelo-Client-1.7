@@ -119,7 +119,12 @@ public class InbuiltOverlayManager {
     }
 
     public static InbuiltOverlayManager getInstance() {
-        return instance;
+        InbuiltOverlayManager current = instance;
+        if (current != null && (current.activity.isFinishing() || current.activity.isDestroyed())) {
+            instance = null;
+            return null;
+        }
+        return current;
     }
 
     private int[] getStartPosition(String modId, int defaultX, int defaultY) {
@@ -378,6 +383,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
 
     public void clearInputState() {
         if (keystrokesOverlay != null) keystrokesOverlay.clearInputState();
+        if (zoomOverlay != null) zoomOverlay.clearInputState();
     }
 
     public void updatePosition(String modId, float x, float y) {
@@ -397,15 +403,11 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,
         };
-        for (String id : allIds) {
-            modManager.addMod(id);
-        }
-        modManager.applyAllPatches(activity);
+        modManager.setAllModsEnabled(allIds, true);
         showEnabledOverlays();
     }
 
     public void disableAllMods() {
-        modManager.removeAllPatches(activity);
         String[] allIds = {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
@@ -415,9 +417,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,
         };
-        for (String id : allIds) {
-            modManager.removeMod(id);
-        }
+        modManager.setAllModsEnabled(allIds, false);
         showEnabledOverlays();
     }
 }

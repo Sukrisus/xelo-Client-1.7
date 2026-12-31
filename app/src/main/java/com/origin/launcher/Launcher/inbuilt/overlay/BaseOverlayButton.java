@@ -59,7 +59,7 @@ public abstract class BaseOverlayButton {
             // Retail builds disable test infrastructure and return an empty screen name.
             return screen == null || screen.isEmpty() || "hud_screen".equals(screen);
         }
-        return XeloCore.isHudClear();
+        return XeloCore.isHudClearSafe();
     }
 
     protected boolean isPauseVisible() {
@@ -68,7 +68,7 @@ public abstract class BaseOverlayButton {
             // Retail builds can omit the active screen name. Keep the menu accessible.
             return screen == null || screen.isEmpty() || "pause_screen".equals(screen);
         }
-        return XeloCore.isPauseVisible();
+        return XeloCore.isPauseVisibleSafe();
     }
 
     protected int getButtonSizePx() {

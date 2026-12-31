@@ -1,5 +1,6 @@
 package com.origin.launcher.Launcher
 
+import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.res.AssetManager
 import android.os.Bundle
@@ -10,6 +11,8 @@ import android.view.MotionEvent
 import android.widget.Toast
 import com.mojang.minecraftpe.MainActivity
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NativeModRuntime
+import com.origin.launcher.Launcher.inbuilt.manager.ModStateSync
 import com.origin.launcher.versions.GameVersion
 import com.origin.launcher.utils.FeatureSettings
 import java.io.File
@@ -18,6 +21,7 @@ open class MinecraftActivity : MainActivity() {
 
     private lateinit var gameManager: GamePackageManager
     private var overlayManager: InbuiltOverlayManager? = null
+    private var modStateReceiver: BroadcastReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         try {
@@ -69,13 +73,21 @@ open class MinecraftActivity : MainActivity() {
             if (!gameManager.usesRuntimeBootstrap() && !gameManager.loadLibrary("minecraftpe")) {
                 throw RuntimeException("Failed to load libminecraftpe.so")
             }
+            NativeModRuntime.setGameProcessReady(true)
         } catch (e: Exception) {
+            NativeModRuntime.setGameProcessReady(false)
+            Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        } catch (e: LinkageError) {
+            NativeModRuntime.setGameProcessReady(false)
             Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
             finish()
             return
         }
         com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(this).applySkinLayers()
         super.onCreate(savedInstanceState)
+        modStateReceiver = ModStateSync.register(applicationContext)
         MinecraftActivityState.onCreated(this)
     }
 
@@ -153,9 +165,17 @@ open class MinecraftActivity : MainActivity() {
         super.onPause()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) overlayManager?.clearInputState()
+    }
+
     override fun onDestroy() {
         MinecraftActivityState.onDestroyed()
+        modStateReceiver?.let { ModStateSync.unregister(applicationContext, it) }
+        modStateReceiver = null
         stopInbuiltModServices()
+        NativeModRuntime.setGameProcessReady(false)
         super.onDestroy()
 
         val intent = Intent(applicationContext, com.origin.launcher.activity.MainActivity::class.java)
