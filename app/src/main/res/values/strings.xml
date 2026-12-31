@@ -145,4 +145,31 @@ main menu first</string>
     <string name="inbuilt_mod_skin_layers_desc">Makes hats, jackets, sleeves and pants 3D (Minecraft 1.26.66.1, 1.26.70.3 or 1.26.71.1).</string>
     <string name="inbuilt_mod_via">CIT Item Appearances</string>
     <string name="inbuilt_mod_via_desc">Applies CIT item textures and custom-name rules from active resource packs. Inbuilt only; not in Mod Menu.</string>
+
+    <!-- CurseForge Bedrock resource installer -->
+    <string name="curseforge_bedrock">CurseForge · Bedrock</string>
+    <string name="curseforge_bedrock_subtitle">Minecraft Bedrock texture packs, addons, and maps</string>
+    <string name="curseforge_api_key">API key</string>
+    <string name="curseforge_refresh">Refresh</string>
+    <string name="curseforge_load_more">Load more</string>
+    <string name="curseforge_add_key_message">Add your CurseForge API key to load Bedrock resources.</string>
+    <string name="curseforge_key_dialog_title">CurseForge API key</string>
+    <string name="curseforge_key_dialog_message">Create a key in the CurseForge for Studios console and paste it here. It is stored only in the private preferences of this app.</string>
+    <string name="curseforge_key_hint">Paste API key</string>
+    <string name="curseforge_save">Save</string>
+    <string name="curseforge_remove">Remove</string>
+    <string name="curseforge_key_saved">API key saved. Loading Bedrock resources…</string>
+    <string name="curseforge_key_required">Enter a CurseForge API key first.</string>
+    <string name="curseforge_loading">Loading Bedrock resources…</string>
+    <string name="curseforge_no_results">No Bedrock projects were returned for this category.</string>
+    <string name="curseforge_showing">Showing %1$d of %2$d Bedrock projects</string>
+    <string name="download">Download</string>
+    <string name="downloading">Downloading…</string>
+    <string name="no_resource_description">No description provided.</string>
+    <string name="resource_icon_description">Project icon</string>
+    <string name="curseforge_download_success">Downloaded %1$s. Opening through Xelo…</string>
+    <string name="curseforge_download_error">Could not download resource</string>
+    <string name="curseforge_project_page">Project page</string>
+    <string name="curseforge_manual_download">For a manual download, open the CurseForge page for this project and choose a Bedrock resource file.</string>
+    <string name="curseforge_ok">OK</string>
 </resources>

@@ -12,6 +12,7 @@ import android.util.Log;
 import java.util.List;
 
 import com.origin.launcher.activity.BaseThemedActivity;
+import com.origin.launcher.activity.MainActivity;
 
 public class IntentHandler extends BaseThemedActivity {
     private static final String TAG = "IntentHandler";
@@ -37,12 +38,12 @@ public class IntentHandler extends BaseThemedActivity {
         } else {
 
             if (isMinecraftResourceFile(originalIntent)) {
-                newIntent.setClassName(this, "com.origin.launcher.activity.MainActivity");
+                newIntent.setClass(this, MainActivity.class);
             } else {
                 if (isMcRunning()) {
                     newIntent.setClassName(this, "com.mojang.minecraftpe.Launcher");
                 } else {
-                    newIntent.setClassName(this, "com.origin.launcher.activity.MainActivity");
+                    newIntent.setClass(this, MainActivity.class);
                 }
             }
         }
