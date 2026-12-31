@@ -40,6 +40,8 @@ public class InbuiltModManager {
     private static final String KEY_MOD_MENU_PANEL_OPACITY = "mod_menu_panel_opacity";
     private static final String KEY_MOD_MENU_CARD_OPACITY = "mod_menu_card_opacity";
     private static final String KEY_MOD_MENU_TAB_OPACITY = "mod_menu_tab_opacity";
+    private static final String KEY_MOD_MENU_SLIDE_IN_DURATION = "mod_menu_slide_in_duration";
+    private static final String KEY_MOD_MENU_SLIDE_OUT_DURATION = "mod_menu_slide_out_duration";
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
     private static final int DEFAULT_OVERLAY_BUTTON_OPACITY = 100;
     private static final int DEFAULT_ZOOM_LEVEL = 50;
@@ -48,6 +50,10 @@ public class InbuiltModManager {
     private static final int DEFAULT_MOD_MENU_PANEL_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_CARD_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_TAB_OPACITY = 100;
+    private static final int DEFAULT_MOD_MENU_SLIDE_IN_DURATION = 220;
+    private static final int DEFAULT_MOD_MENU_SLIDE_OUT_DURATION = 180;
+    private static final int MIN_MOD_MENU_ANIMATION_DURATION = 80;
+    private static final int MAX_MOD_MENU_ANIMATION_DURATION = 500;
 
     private static volatile InbuiltModManager instance;
     private final SharedPreferences prefs;
@@ -509,6 +515,31 @@ public class InbuiltModManager {
     public void setModMenuTabOpacity(int opacity) {
         prefs.edit().putInt(KEY_MOD_MENU_TAB_OPACITY,
                 Math.max(20, Math.min(100, opacity))).apply();
+    }
+
+    public int getModMenuSlideInDuration() {
+        return prefs.getInt(KEY_MOD_MENU_SLIDE_IN_DURATION,
+                DEFAULT_MOD_MENU_SLIDE_IN_DURATION);
+    }
+
+    public void setModMenuSlideInDuration(int duration) {
+        prefs.edit().putInt(KEY_MOD_MENU_SLIDE_IN_DURATION,
+                clampAnimationDuration(duration)).apply();
+    }
+
+    public int getModMenuSlideOutDuration() {
+        return prefs.getInt(KEY_MOD_MENU_SLIDE_OUT_DURATION,
+                DEFAULT_MOD_MENU_SLIDE_OUT_DURATION);
+    }
+
+    public void setModMenuSlideOutDuration(int duration) {
+        prefs.edit().putInt(KEY_MOD_MENU_SLIDE_OUT_DURATION,
+                clampAnimationDuration(duration)).apply();
+    }
+
+    private int clampAnimationDuration(int duration) {
+        return Math.max(MIN_MOD_MENU_ANIMATION_DURATION,
+                Math.min(MAX_MOD_MENU_ANIMATION_DURATION, duration));
     }
 
     public int getOverlayButtonSize() {

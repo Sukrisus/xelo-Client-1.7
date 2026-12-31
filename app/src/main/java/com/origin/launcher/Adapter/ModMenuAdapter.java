@@ -5,8 +5,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -29,6 +28,9 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     private static final int CARD_COLOR = 0xff131217;
     private static final int TEXT_PRIMARY = 0xffe8e6ef;
     private static final int SELECTED_COLOR = 0xff474354;
+    private static final long TOGGLE_ANIMATION_DURATION = 180L;
+    private static final PathInterpolator EASE_OUT =
+            new PathInterpolator(0.16f, 1f, 0.3f, 1f);
 
     public interface OnModToggleListener {
         void onModToggle(String modId, boolean enabled);
@@ -150,44 +152,44 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
 
     private void animateCardEntrance(View view, int position) {
         view.setAlpha(0f);
-        view.setTranslationY(dp(view, 10));
+        view.setTranslationY(dp(view, 8));
         view.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay(Math.min(position, 8) * 35L)
-                .setDuration(220)
-                .setInterpolator(new DecelerateInterpolator())
+                .setStartDelay(Math.min(position, 8) * 30L)
+                .setDuration(slideInDuration())
+                .setInterpolator(EASE_OUT)
+                .withLayer()
                 .start();
     }
 
-    private void animateToggle(ViewHolder holder) {
-        holder.itemView.animate().cancel();
-        holder.modToggleButton.animate().cancel();
+    private int slideInDuration() {
+        if (modManager == null) return 220;
+        return Math.max(80, Math.min(500, modManager.getModMenuSlideInDuration()));
+    }
 
+    private void animateToggle(ViewHolder holder) {
+        // Do not rebind the adapter after a toggle. Rebinding cancels this
+        // animator and makes the Enable/Disable feedback look instantaneous.
+        holder.itemView.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
-        holder.itemView.setScaleX(0.96f);
-        holder.itemView.setScaleY(0.96f);
-        holder.itemView.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .setStartDelay(0)
-                .setDuration(220)
-                .setInterpolator(new OvershootInterpolator(1.2f))
-                .start();
 
-        holder.modToggleButton.setAlpha(0.2f);
-        holder.modToggleButton.setTranslationY(dp(holder.modToggleButton, 4));
-        holder.modToggleButton.setScaleX(0.82f);
-        holder.modToggleButton.setScaleY(0.82f);
-        holder.modToggleButton.animate()
+        View button = holder.modToggleButton;
+        button.animate().cancel();
+        button.setAlpha(0.55f);
+        button.setTranslationY(dp(button, 2));
+        button.setScaleX(0.9f);
+        button.setScaleY(0.9f);
+        button.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
                 .setStartDelay(0)
-                .setDuration(220)
-                .setInterpolator(new OvershootInterpolator(1.4f))
+                .setDuration(TOGGLE_ANIMATION_DURATION)
+                .setInterpolator(EASE_OUT)
+                .withLayer()
                 .start();
     }
 
