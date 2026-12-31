@@ -944,8 +944,8 @@ public class ModulesFragment extends BaseThemedFragment {
             InbuiltModManager manager = InbuiltModManager.getInstance(requireContext());
             final boolean wasEnabled = manager.isModAdded(module.getConfigKey());
             if (!manager.setModEnabled(module.getConfigKey(), isEnabled)) {
-                // Keep the UI and persisted state honest when a game build does
-                // not expose the required native signature.
+                // Keep the UI and persisted state honest when the native patch
+                // cannot be applied; the autosave contains the actual failure.
                 module.setEnabled(wasEnabled);
                 restoringModuleSwitch = true;
                 moduleSwitch.setChecked(wasEnabled);
@@ -956,7 +956,8 @@ public class ModulesFragment extends BaseThemedFragment {
                         wasEnabled ? adjustAlpha(primaryColor, 0.5f)
                                 : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)));
                 Toast.makeText(requireContext(), module.getName() +
-                        " is not available for this game version", Toast.LENGTH_LONG).show();
+                        " could not be applied. See the autosaved logcat for details.",
+                        Toast.LENGTH_LONG).show();
                 return;
             }
             InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();

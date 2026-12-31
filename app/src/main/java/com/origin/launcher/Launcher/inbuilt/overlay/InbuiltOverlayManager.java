@@ -328,7 +328,8 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     public void toggleMod(String modId) {
         final boolean targetEnabled = !modManager.isModAdded(modId);
         if (!modManager.setModEnabled(modId, targetEnabled)) {
-            android.widget.Toast.makeText(activity, modId + " is not available for this game version",
+            android.widget.Toast.makeText(activity, modId
+                    + " could not be applied. See the autosaved logcat for details.",
                     android.widget.Toast.LENGTH_LONG).show();
             showEnabledOverlays();
             return;

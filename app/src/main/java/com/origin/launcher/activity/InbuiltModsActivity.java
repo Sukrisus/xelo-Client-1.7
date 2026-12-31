@@ -61,7 +61,8 @@ public class InbuiltModsActivity extends BaseThemedActivity {
         adapter = new InbuiltModsAdapter(modManager);
         adapter.setOnToggleClickListener((mod, enable) -> {
             if (!modManager.setModEnabled(mod.getId(), enable)) {
-                Toast.makeText(this, mod.getName() + " is not available for this game version",
+                Toast.makeText(this, mod.getName()
+                        + " could not be applied. See the autosaved logcat for details.",
                         Toast.LENGTH_LONG).show();
                 loadMods();
                 return;

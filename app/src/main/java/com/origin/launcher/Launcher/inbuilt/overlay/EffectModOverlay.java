@@ -113,7 +113,8 @@ public class EffectModOverlay extends BaseOverlayButton {
                 break;
         }
         if (!success) {
-            Toast.makeText(activity, modId + " is not available for this game version",
+            Toast.makeText(activity, modId
+                    + " could not be applied. See the autosaved logcat for details.",
                     Toast.LENGTH_LONG).show();
             return;
         }

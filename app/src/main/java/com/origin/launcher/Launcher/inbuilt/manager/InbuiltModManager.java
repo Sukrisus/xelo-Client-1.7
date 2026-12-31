@@ -2,6 +2,7 @@ package com.origin.launcher.Launcher.inbuilt.manager;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Log;
 import android.view.KeyEvent;
 
 import com.origin.launcher.R;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 
 public class InbuiltModManager {
+    private static final String TAG = "InbuiltModManager";
     private static final String PREFS_NAME = "inbuilt_mods_prefs";
     private static final String KEY_ADDED_MODS = "added_mods";
     private static final String KEY_AUTOSPRINT_KEY = "autosprint_key";
@@ -317,20 +319,30 @@ public class InbuiltModManager {
     /** Applies only the native side of one mod, without disturbing other modules. */
     public boolean applyModPatch(String modId) {
         final boolean enabled = addedMods.contains(modId);
+        final boolean result;
         switch (modId) {
             case ModIds.THIRD_PERSON_NAMETAG:
-                return enabled ? NameTagMod.patch() : NameTagMod.unpatch();
+                result = enabled ? NameTagMod.patch() : NameTagMod.unpatch();
+                break;
             case ModIds.MOTION_BLUR:
-                return MotionBlurMod.setEnabled(enabled);
+                result = MotionBlurMod.setEnabled(enabled);
+                break;
             case ModIds.NO_FOG:
-                return NoFogMod.setEnabled(enabled);
+                result = NoFogMod.setEnabled(enabled);
+                break;
             case ModIds.FULLBRIGHT:
-                return FullbrightMod.setEnabled(enabled);
+                result = FullbrightMod.setEnabled(enabled);
+                break;
             default:
                 // Java overlays and the existing Java modules are managed by their
                 // own overlay/lifecycle code.
                 return true;
         }
+        if (!result) {
+            Log.w(TAG, "Native patch did not apply for " + modId
+                    + " (enabled=" + enabled + "); see the autosaved logcat");
+        }
+        return result;
     }
 
     public void applyAllPatches(Context context) {
