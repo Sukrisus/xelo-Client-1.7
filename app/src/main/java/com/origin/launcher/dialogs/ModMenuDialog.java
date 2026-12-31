@@ -406,7 +406,7 @@ public class ModMenuDialog {
     private void updateTabSelection() {
         if (categoryTabs == null) return;
         for (int i = 0; i < categoryTabs.getChildCount(); i++) {
-            View tab = categoryTabs.getChildAt(i);
+            LinearLayout tab = (LinearLayout) categoryTabs.getChildAt(i);
             boolean selected = i == page;
             tab.setSelected(selected);
             tab.animate().cancel();
