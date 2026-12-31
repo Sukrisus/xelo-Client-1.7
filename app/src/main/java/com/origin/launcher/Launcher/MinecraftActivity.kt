@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.AssetManager
 import android.os.Bundle
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.widget.Toast
@@ -119,6 +120,14 @@ open class MinecraftActivity : MainActivity() {
     
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         overlayManager?.handleTouchEvent(event)
+        val action = event.actionMasked
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)
+                || action == MotionEvent.ACTION_BUTTON_PRESS
+                || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+            // Some mice deliver button transitions through this callback rather
+            // than dispatchGenericMotionEvent. Keep CPS/touch observers separate.
+            overlayManager?.handleMouseEvent(event)
+        }
         return super.dispatchTouchEvent(event)
     }
 

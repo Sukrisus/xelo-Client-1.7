@@ -7,7 +7,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -27,6 +29,7 @@ import java.util.Set;
 
 /** A small, non-consuming keyboard and mouse HUD. */
 public class KeystrokesOverlay {
+    private static final String TAG = "XeloKeystrokes";
     private static final int LEFT_MOUSE = -1001;
     private static final int RIGHT_MOUSE = -1002;
 
@@ -155,8 +158,12 @@ public class KeystrokesOverlay {
     }
 
     private void setKey(int keyCode, boolean pressed) {
+        boolean wasPressed = pressedKeys.contains(keyCode);
         if (pressed) pressedKeys.add(keyCode);
         else pressedKeys.remove(keyCode);
+        if (wasPressed != pressed && keyViews.containsKey(keyCode)) {
+            Log.d(TAG, "key " + keyCode + " pressed=" + pressed);
+        }
         updateKeys();
     }
 
@@ -174,6 +181,14 @@ public class KeystrokesOverlay {
         // reports BUTTON_PRIMARY as zero, and a later mouse MOVE must not erase
         // an active touch. Track the last pointer up as well as the final up.
         int action = event.getActionMasked();
+        // Mouse events can arrive through dispatchTouchEvent on some devices.
+        // They are handled by handleMouseEvent so an RMB press is not shown as
+        // a touch/primary-button press. Unknown sources retain touch behavior.
+        if (event.isFromSource(InputDevice.SOURCE_MOUSE)
+                || action == MotionEvent.ACTION_BUTTON_PRESS
+                || action == MotionEvent.ACTION_BUTTON_RELEASE) {
+            return false;
+        }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             touchPrimaryDown = true;
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
@@ -207,10 +222,16 @@ public class KeystrokesOverlay {
             refreshMouseKeys();
             return false;
         }
-        // Touch DOWN/UP events are handled by handleTouchEvent. Ignoring them
-        // here prevents a generic dispatch from clearing the touch state.
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP
-                || action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+        // Touch DOWN/UP events are handled by handleTouchEvent. A mouse can
+        // instead arrive here through dispatchTouchEvent, so snapshot its button
+        // state without treating the event as a touchscreen press.
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
+            if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+                updateMouseButtons(event.getButtonState());
+            }
+            return false;
+        }
+        if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
             return false;
         }
 
