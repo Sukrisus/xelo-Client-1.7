@@ -81,7 +81,8 @@ constexpr std::size_t kFogEndOffset = 0x438;
 constexpr std::size_t kFogDensityOffset = 0x45C;
 
 void setupFogDetour(void* renderer, void* screenContext, float value) {
-    if (setupFogOriginal != nullptr) setupFogOriginal(renderer, screenContext, value);
+    if (setupFogOriginal == nullptr) return;
+    setupFogOriginal(renderer, screenContext, value);
     if (!noFogEnabled.load(std::memory_order_acquire) || renderer == nullptr) return;
 
     auto* base = reinterpret_cast<std::uint8_t*>(renderer);

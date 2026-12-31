@@ -9,6 +9,7 @@ import android.widget.Toast;
 
 import com.origin.launcher.R;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
+import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NoFogMod;
@@ -88,29 +89,20 @@ public class EffectModOverlay extends BaseOverlayButton {
 
     @Override
     protected void onButtonClick() {
-        final boolean target = !isNativeEnabled();
-        final boolean success;
-        switch (modId) {
-            case ModIds.NO_FOG:
-                success = NoFogMod.setEnabled(target);
-                break;
-            case ModIds.FULLBRIGHT:
-                success = FullbrightMod.setEnabled(target);
-                break;
-            case ModIds.MOTION_BLUR:
-                success = MotionBlurMod.setEnabled(target);
-                break;
-            default:
-                success = false;
-                break;
-        }
+        final InbuiltModManager modManager = InbuiltModManager.getInstance(activity);
+        final boolean target = !modManager.isModAdded(modId);
+        final boolean success = modManager.setModEnabled(modId, target);
         if (!success) {
             Toast.makeText(activity, modId
                     + " could not be applied. See the autosaved logcat for details.",
                     Toast.LENGTH_LONG).show();
-            return;
         }
-        updateVisualState();
+
+        // Keep the saved module selection and the native patch in sync. Refresh
+        // through the same path as the main module controls after either outcome.
+        final InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
+        if (overlays != null) overlays.showEnabledOverlays();
+        else updateVisualState();
     }
 
     @Override

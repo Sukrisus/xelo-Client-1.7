@@ -219,12 +219,25 @@ bool writeGameBytes(std::uintptr_t address, const void* source, std::size_t size
     const std::size_t length = static_cast<std::size_t>(lastPage - firstPage) + pageSize;
     const int originalProtection = protectionsAt(address);
 
+    // Keep a byte-level backup as well as the caller's patch state. If the
+    // final mprotect fails, the replacement may already be executing; putting
+    // the old bytes back while the page is writable keeps both states in sync.
+    std::vector<std::uint8_t> original(size);
+    std::memcpy(original.data(), reinterpret_cast<const void*>(address), size);
     if (mprotect(reinterpret_cast<void*>(firstPage), length, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
         return false;
     }
     std::memcpy(reinterpret_cast<void*>(address), source, size);
     __builtin___clear_cache(reinterpret_cast<char*>(address), reinterpret_cast<char*>(address) + size);
-    return mprotect(reinterpret_cast<void*>(firstPage), length, originalProtection) == 0;
+    if (mprotect(reinterpret_cast<void*>(firstPage), length, originalProtection) == 0) return true;
+
+    std::memcpy(reinterpret_cast<void*>(address), original.data(), size);
+    __builtin___clear_cache(reinterpret_cast<char*>(address), reinterpret_cast<char*>(address) + size);
+    if (mprotect(reinterpret_cast<void*>(firstPage), length, originalProtection) != 0) {
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                "Could not restore memory protection after a failed game-byte write");
+    }
+    return false;
 }
 
 } // namespace xelo

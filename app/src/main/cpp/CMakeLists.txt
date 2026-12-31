@@ -21,5 +21,7 @@ add_subdirectory(via)
 add_library(xelo_worldedit SHARED worldedit/WorldEdit.cpp freelook/freelook.cpp)
 target_compile_features(xelo_worldedit PRIVATE cxx_std_20)
 target_include_directories(xelo_worldedit PRIVATE Preloader/src freelook)
-target_link_libraries(xelo_worldedit PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Preloader/lib/ARM64/libGlossHook.a dl log)
-target_link_options(xelo_worldedit PRIVATE "-Wl,--exclude-libs,ALL" "-Wl,-z,max-page-size=16384")
+# Use the same GlossHook instance as MotionBlur and XeloOverlay. A second
+# statically linked archive would give same-target hooks independent chains.
+target_link_libraries(xelo_worldedit PRIVATE preloader dl log)
+target_link_options(xelo_worldedit PRIVATE "-Wl,-z,max-page-size=16384")

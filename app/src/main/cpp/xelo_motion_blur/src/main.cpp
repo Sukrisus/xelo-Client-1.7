@@ -443,7 +443,8 @@ void renderLevelDetour(void* renderer, void* context, void* view) {
 }
 
 void updateCameraDetour(void* camera, void* component, void* player) {
-    if (updateCameraOriginal != nullptr) updateCameraOriginal(camera, component, player);
+    if (updateCameraOriginal == nullptr) return;
+    updateCameraOriginal(camera, component, player);
     if (!enabled.load(std::memory_order_acquire) || camera == nullptr) return;
     std::array<float, 4> rotation{};
     std::memcpy(rotation.data(), static_cast<std::uint8_t*>(camera) + kCameraOrientationOffset,
@@ -484,8 +485,14 @@ bool installHooks() {
         GHook camera = GlossHook(reinterpret_cast<void*>(cameraAddress),
                 reinterpret_cast<void*>(&updateCameraDetour),
                 reinterpret_cast<void**>(&updateCameraOriginal));
-        if (camera != nullptr && updateCameraOriginal != nullptr) cameraHook = camera;
-        else updateCameraOriginal = nullptr;
+        if (camera != nullptr && updateCameraOriginal != nullptr) {
+            cameraHook = camera;
+        } else {
+            // A partially initialized hook must not remain active without its
+            // original function. The position-based blur path can still work.
+            if (camera != nullptr) GlossHookDelete(camera);
+            updateCameraOriginal = nullptr;
+        }
     }
     hooksReady = true;
     return true;
