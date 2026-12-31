@@ -1,48 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="4dp"
     android:background="@drawable/rounded_card_background"
     android:clickable="true"
     android:focusable="true"
-    android:minHeight="154dp"
-    android:padding="10dp">
+    android:gravity="center_horizontal"
+    android:minHeight="190dp"
+    android:orientation="vertical"
+    android:padding="12dp">
 
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_marginBottom="56dp"
-        android:gravity="center_vertical"
+        android:layout_width="76dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center_horizontal"
+        android:gravity="center"
         android:orientation="horizontal">
 
         <ImageView
             android:id="@+id/mod_icon"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:importantForAccessibility="no"
             android:scaleType="centerInside" />
 
-        <TextView
-            android:id="@+id/mod_name"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="#E8E6EF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+        <ImageButton
+            android:id="@+id/mod_settings_button"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="4dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Module settings"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_settings"
+            android:tint="#E8E6EF"
+            android:visibility="gone" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/mod_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="12dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/google_sans_regular"
+        android:gravity="center"
+        android:maxLines="2"
+        android:textColor="#E8E6EF"
+        android:textSize="14sp" />
 
     <Button
         android:id="@+id/mod_toggle_button"
         android:layout_width="match_parent"
         android:layout_height="48dp"
-        android:layout_gravity="bottom|center_horizontal"
         android:background="@drawable/rounded_card_background"
+        android:fontFamily="@font/google_sans_regular"
         android:gravity="center"
         android:paddingStart="8dp"
         android:paddingTop="4dp"
@@ -52,4 +67,4 @@
         android:textAllCaps="false"
         android:textColor="#131217"
         android:textSize="14sp" />
-</FrameLayout>
+</LinearLayout>

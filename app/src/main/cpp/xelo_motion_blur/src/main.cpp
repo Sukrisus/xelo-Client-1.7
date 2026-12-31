@@ -31,6 +31,7 @@ using UpdateCameraFn = void (*)(void*, void*, void*);
 using SwapBuffersFn = EGLBoolean (*)(EGLDisplay, EGLSurface);
 
 std::atomic_bool enabled{false};
+std::atomic<float> amountScale{1.0f};
 std::atomic_bool releaseRequested{false};
 std::atomic_bool resetRequested{false};
 std::atomic_bool resetFrame{false};
@@ -81,11 +82,12 @@ void updateCameraPosition(void* renderer) {
 }
 
 float motionAmount(std::chrono::steady_clock::time_point now, bool useFallback) {
+    const float scale = amountScale.load(std::memory_order_acquire);
     std::lock_guard<std::mutex> guard(cameraMutex);
     const bool reset = resetRequested.exchange(false, std::memory_order_acq_rel);
     if (!currentCamera.positionValid) {
         havePreviousCamera = false;
-        return useFallback ? kFallbackMix : 0.0f;
+        return useFallback ? kFallbackMix * scale : 0.0f;
     }
     if (reset || !havePreviousCamera || !previousCamera.positionValid) {
         previousCamera = currentCamera;
@@ -118,7 +120,7 @@ float motionAmount(std::chrono::steady_clock::time_point now, bool useFallback) 
     previousCamera = currentCamera;
     previousCameraTime = now;
     havePreviousCamera = true;
-    return amount;
+    return amount * scale;
 }
 
 const char* kVertexShader = R"(#version 300 es
@@ -707,4 +709,14 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_MotionBlurMod_na
         __android_log_print(ANDROID_LOG_INFO, kLogTag, "Motion Blur disabled");
     }
     return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_MotionBlurMod_nativeSetAmount(
+        JNIEnv*, jclass, jfloat value) {
+    if (!std::isfinite(value)) value = 1.0f;
+    amountScale.store(std::max(0.0f, std::min(1.0f, value)),
+            std::memory_order_release);
+    resetFrame.store(true, std::memory_order_release);
+    resetRequested.store(true, std::memory_order_release);
 }

@@ -19,6 +19,7 @@ import android.view.WindowManager;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -27,6 +28,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.content.res.ResourcesCompat;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -66,6 +68,8 @@ public class ModMenuDialog {
     private LinearLayout categoryTabs;
     private LinearLayout modPageContainer;
     private LinearLayout visualSettingsContainer;
+    private LinearLayout moduleSettingsContainer;
+    private View categoryScroll;
     private RecyclerView modGrid;
     private GridLayoutManager gridLayoutManager;
     private ModMenuAdapter modAdapter;
@@ -78,6 +82,7 @@ public class ModMenuDialog {
     private boolean isClosing;
     private boolean isEditing;
     private boolean tabTransitionRunning;
+    private String settingsModId;
     private long lastEditTapTime;
 
     public ModMenuDialog(Activity activity) {
@@ -105,13 +110,27 @@ public class ModMenuDialog {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 
+    private Typeface googleSans(int fontResource) {
+        Typeface typeface = ResourcesCompat.getFont(activity, fontResource);
+        if (typeface == null) {
+            throw new IllegalStateException("Bundled Google Sans font could not be loaded");
+        }
+        return typeface;
+    }
+
     private TextView text(String value, float sizeSp) {
         TextView label = new TextView(activity);
         label.setText(value);
         label.setGravity(Gravity.CENTER_VERTICAL);
         label.setTextColor(TEXT_PRIMARY);
         label.setTextSize(sizeSp);
-        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        label.setTypeface(googleSans(R.font.google_sans_regular), Typeface.NORMAL);
+        return label;
+    }
+
+    private TextView boldText(String value, float sizeSp) {
+        TextView label = text(value, sizeSp);
+        label.setTypeface(googleSans(R.font.google_sans_bold), Typeface.NORMAL);
         return label;
     }
 
@@ -122,6 +141,7 @@ public class ModMenuDialog {
         hasAnimated = false;
         tabTransitionRunning = false;
         tabAnimationGeneration++;
+        settingsModId = null;
 
         InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
         if (manager != null) manager.hideForModMenu();
@@ -133,7 +153,11 @@ public class ModMenuDialog {
         dialog = new Dialog(activity) {
             @Override
             public void onBackPressed() {
-                ModMenuDialog.this.hide();
+                if (settingsModId != null) {
+                    showModMenuPage();
+                } else {
+                    ModMenuDialog.this.hide();
+                }
             }
         };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -186,11 +210,18 @@ public class ModMenuDialog {
     private void bindViews() {
         categoryContent = panel.findViewById(R.id.category_content);
         categoryTabs = panel.findViewById(R.id.category_tabs);
+        categoryScroll = panel.findViewById(R.id.category_scroll);
         modPageContainer = panel.findViewById(R.id.mod_page_container);
+        modGrid = panel.findViewById(R.id.mod_grid);
+        moduleSettingsContainer = new LinearLayout(activity);
+        moduleSettingsContainer.setOrientation(LinearLayout.VERTICAL);
+        moduleSettingsContainer.setPadding(dp(4), dp(8), dp(4), dp(4));
+        moduleSettingsContainer.setVisibility(View.GONE);
+        modPageContainer.addView(moduleSettingsContainer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         visualSettingsContainer = new LinearLayout(activity);
         visualSettingsContainer.setOrientation(LinearLayout.VERTICAL);
         visualSettingsContainer.setPadding(dp(2), dp(2), dp(2), dp(2));
-        modGrid = panel.findViewById(R.id.mod_grid);
         ImageButton editButton = panel.findViewById(R.id.btn_edit);
         editButton.setOnClickListener(v -> {
             long now = SystemClock.uptimeMillis();
@@ -426,7 +457,48 @@ public class ModMenuDialog {
                 .start();
     }
 
+    private boolean hasModuleSettings(String modId) {
+        return ModIds.ZOOM.equals(modId) || ModIds.MOTION_BLUR.equals(modId);
+    }
+
+    private void openModuleSettings(String modId) {
+        if (!hasModuleSettings(modId) || moduleSettingsContainer == null) return;
+        settingsModId = modId;
+        tabTransitionRunning = false;
+        tabAnimationGeneration++;
+        if (categoryContent != null) {
+            categoryContent.animate().cancel();
+            categoryContent.setTranslationX(0f);
+            categoryContent.setTranslationY(0f);
+            categoryContent.setAlpha(1f);
+        }
+        categoryScroll.setVisibility(View.GONE);
+        modGrid.setVisibility(View.GONE);
+        modPageContainer.setVisibility(View.VISIBLE);
+        moduleSettingsContainer.setVisibility(View.VISIBLE);
+        buildModuleSettings(modId);
+    }
+
+    private void showModMenuPage() {
+        if (settingsModId == null || moduleSettingsContainer == null) return;
+        settingsModId = null;
+        moduleSettingsContainer.removeAllViews();
+        moduleSettingsContainer.setVisibility(View.GONE);
+        categoryScroll.setVisibility(View.VISIBLE);
+        modGrid.setVisibility(View.VISIBLE);
+        if (categoryContent != null) {
+            categoryContent.setTranslationX(0f);
+            categoryContent.setTranslationY(0f);
+            categoryContent.setAlpha(1f);
+        }
+        renderModGrid();
+    }
+
     private void render() {
+        if (settingsModId != null) {
+            buildModuleSettings(settingsModId);
+            return;
+        }
         renderModGrid();
     }
 
@@ -449,7 +521,8 @@ public class ModMenuDialog {
         }
 
         modAdapter = new ModMenuAdapter(entries,
-                InbuiltModManager.getInstance(activity), this::onModToggleChanged);
+                InbuiltModManager.getInstance(activity), this::onModToggleChanged,
+                this::openModuleSettings);
         modAdapter.setCardOpacity(cardOpacity);
 
         final int cardCount = entries.size();
@@ -605,6 +678,105 @@ public class ModMenuDialog {
             default:
                 return modId;
         }
+    }
+
+    private void buildModuleSettings(String modId) {
+        moduleSettingsContainer.removeAllViews();
+        final boolean zoom = ModIds.ZOOM.equals(modId);
+        TextView title = boldText(getModLabel(modId) + " settings", 18);
+        title.setPadding(dp(4), dp(2), dp(4), dp(6));
+        moduleSettingsContainer.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView description = text(zoom
+                ? "Adjust how far the camera zooms in."
+                : "Adjust the strength of the motion blur effect.", 13);
+        description.setTextColor(TEXT_SECONDARY);
+        description.setPadding(dp(4), dp(2), dp(4), dp(16));
+        moduleSettingsContainer.addView(description, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        InbuiltModManager manager = InbuiltModManager.getInstance(activity);
+        int initialValue = zoom ? manager.getZoomLevel() : manager.getMotionBlurAmount();
+        addModuleAmountSlider(zoom ? "Zoom amount" : "Motion Blur amount",
+                initialValue, modId, manager);
+
+        Button backButton = new Button(activity);
+        backButton.setText("Back");
+        backButton.setAllCaps(false);
+        backButton.setTypeface(googleSans(R.font.google_sans_regular), Typeface.NORMAL);
+        backButton.setTextColor(TEXT_PRIMARY);
+        backButton.setBackground(shape(SELECTED_COLOR, dp(12)));
+        backButton.setOnClickListener(v -> showModMenuPage());
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        backParams.setMargins(0, dp(16), 0, 0);
+        moduleSettingsContainer.addView(backButton, backParams);
+    }
+
+    private void addModuleAmountSlider(String label, int initialValue, String modId,
+                                       InbuiltModManager manager) {
+        final boolean zoom = ModIds.ZOOM.equals(modId);
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
+        row.setBackground(cardShape(dp(12)));
+
+        TextView labelView = text(label, 13);
+        labelView.setTextColor(TEXT_SECONDARY);
+        row.addView(labelView, new LinearLayout.LayoutParams(
+                dp(120), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        SeekBar seekBar = new SeekBar(activity);
+        seekBar.setMin(0);
+        seekBar.setMax(100);
+        seekBar.setProgress(initialValue);
+        seekBar.setMinHeight(dp(48));
+        seekBar.setThumbTintList(ColorStateList.valueOf(TEXT_PRIMARY));
+        seekBar.setProgressTintList(ColorStateList.valueOf(TEXT_SECONDARY));
+        seekBar.setContentDescription(label);
+        row.addView(seekBar, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView valueView = text(initialValue + "%", 13);
+        valueView.setGravity(Gravity.CENTER);
+        row.addView(valueView, new LinearLayout.LayoutParams(
+                dp(48), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                valueView.setText(progress + "%");
+                if (!fromUser) return;
+                if (zoom) manager.setZoomLevel(progress);
+                else manager.setMotionBlurAmount(progress);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                bar.animate().alpha(0.65f).setDuration(100).start();
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                bar.animate().alpha(1f).setDuration(140).start();
+                int value = bar.getProgress();
+                if (zoom) {
+                    manager.setZoomLevel(value);
+                    InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
+                    if (overlays != null && overlays.getZoomOverlay() != null) {
+                        overlays.getZoomOverlay().updateZoomLevel();
+                    }
+                } else {
+                    manager.setMotionBlurAmount(value);
+                }
+            }
+        });
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        moduleSettingsContainer.addView(row, rowParams);
     }
 
     private void buildVisualSettings() {

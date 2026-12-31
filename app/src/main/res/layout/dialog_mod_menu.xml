@@ -25,15 +25,16 @@
                 android:id="@+id/mod_menu_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="@font/google_sans_bold"
                 android:text="@string/inbuilt_mod_mod_menu"
                 android:textColor="#E8E6EF"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                android:textSize="20sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
+                android:fontFamily="@font/google_sans_regular"
                 android:text="In-game controls"
                 android:textColor="#9895A4"
                 android:textSize="12sp" />

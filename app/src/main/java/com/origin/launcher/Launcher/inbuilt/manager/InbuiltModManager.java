@@ -32,6 +32,7 @@ public class InbuiltModManager {
     private static final String KEY_OVERLAY_BUTTON_SIZE_GLOBAL = "overlay_button_size";
     private static final String KEY_OVERLAY_BUTTON_OPACITY_PREFIX = "overlay_button_opacity_";
     private static final String KEY_ZOOM_LEVEL = "zoom_level";
+    private static final String KEY_MOTION_BLUR_AMOUNT = "motion_blur_amount";
     private static final String KEY_ZOOM_KEYBIND = "zoom_keybind";
     private static final String KEY_ZOOM_HOLD_MODE = "zoom_hold_mode";
     private static final String KEY_MOD_MENU_MIGRATED = "mod_menu_migrated";
@@ -42,6 +43,7 @@ public class InbuiltModManager {
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
     private static final int DEFAULT_OVERLAY_BUTTON_OPACITY = 100;
     private static final int DEFAULT_ZOOM_LEVEL = 50;
+    private static final int DEFAULT_MOTION_BLUR_AMOUNT = 100;
     private static final int DEFAULT_MOD_MENU_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_PANEL_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_CARD_OPACITY = 100;
@@ -359,6 +361,7 @@ public class InbuiltModManager {
                 result = enabled ? NameTagMod.patch() : NameTagMod.unpatch();
                 break;
             case ModIds.MOTION_BLUR:
+                MotionBlurMod.setAmount(getMotionBlurAmount());
                 result = MotionBlurMod.setEnabled(enabled);
                 break;
             case ModIds.NO_FOG:
@@ -439,6 +442,22 @@ public class InbuiltModManager {
 
     public void setZoomLevel(int level) {
         prefs.edit().putInt(KEY_ZOOM_LEVEL, Math.max(0, Math.min(100, level))).apply();
+    }
+
+    public int getMotionBlurAmount() {
+        try {
+            return Math.max(0, Math.min(100,
+                    prefs.getInt(KEY_MOTION_BLUR_AMOUNT, DEFAULT_MOTION_BLUR_AMOUNT)));
+        } catch (ClassCastException e) {
+            prefs.edit().remove(KEY_MOTION_BLUR_AMOUNT).apply();
+            return DEFAULT_MOTION_BLUR_AMOUNT;
+        }
+    }
+
+    public void setMotionBlurAmount(int amount) {
+        int clamped = Math.max(0, Math.min(100, amount));
+        prefs.edit().putInt(KEY_MOTION_BLUR_AMOUNT, clamped).apply();
+        MotionBlurMod.setAmount(clamped);
     }
 
     public int getZoomKeybind() {

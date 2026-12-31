@@ -8,6 +8,7 @@ import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -33,6 +34,10 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         void onModToggle(String modId, boolean enabled);
     }
 
+    public interface OnModSettingsListener {
+        void onModSettings(String modId);
+    }
+
     public static class ModEntry {
         public final String modId;
         public final String modName;
@@ -46,14 +51,22 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     private final List<ModEntry> mods;
     private final InbuiltModManager modManager;
     private final OnModToggleListener toggleListener;
+    private final OnModSettingsListener settingsListener;
     private final Set<ViewHolder> boundHolders = new HashSet<>();
     private int cardOpacity = 100;
 
     public ModMenuAdapter(List<ModEntry> mods, InbuiltModManager modManager,
                           OnModToggleListener toggleListener) {
+        this(mods, modManager, toggleListener, null);
+    }
+
+    public ModMenuAdapter(List<ModEntry> mods, InbuiltModManager modManager,
+                          OnModToggleListener toggleListener,
+                          OnModSettingsListener settingsListener) {
         this.mods = mods;
         this.modManager = modManager;
         this.toggleListener = toggleListener;
+        this.settingsListener = settingsListener;
     }
 
     @NonNull
@@ -76,6 +89,11 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         holder.modId = entry.modId;
         holder.modName.setText(entry.modName);
         holder.modIcon.setImageResource(iconForMod(entry.modId));
+        boolean hasSettings = settingsListener != null && hasSettings(entry.modId);
+        holder.modSettingsButton.setVisibility(hasSettings ? View.VISIBLE : View.GONE);
+        holder.modSettingsButton.setContentDescription("Settings for " + entry.modName);
+        holder.modSettingsButton.setOnClickListener(hasSettings
+                ? v -> settingsListener.onModSettings(entry.modId) : null);
 
         holder.enabled = modManager != null && modManager.isModAdded(entry.modId);
         updateToggleButton(holder, holder.enabled);
@@ -93,6 +111,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         holder.modToggleButton.animate().cancel();
         resetCardAnimation(holder);
         holder.modToggleButton.setOnClickListener(null);
+        holder.modSettingsButton.setOnClickListener(null);
         holder.itemView.setOnClickListener(null);
         super.onViewRecycled(holder);
     }
@@ -198,6 +217,10 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         return Math.round(value * view.getResources().getDisplayMetrics().density);
     }
 
+    private boolean hasSettings(String modId) {
+        return ModIds.ZOOM.equals(modId) || ModIds.MOTION_BLUR.equals(modId);
+    }
+
     private int iconForMod(String modId) {
         switch (modId) {
             case ModIds.MOD_MENU:
@@ -262,6 +285,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         final ImageView modIcon;
+        final ImageButton modSettingsButton;
         final TextView modName;
         final Button modToggleButton;
         String modId;
@@ -270,6 +294,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         ViewHolder(View view) {
             super(view);
             modIcon = view.findViewById(R.id.mod_icon);
+            modSettingsButton = view.findViewById(R.id.mod_settings_button);
             modName = view.findViewById(R.id.mod_name);
             modToggleButton = view.findViewById(R.id.mod_toggle_button);
             modToggleButton.setBackgroundTintList(null);

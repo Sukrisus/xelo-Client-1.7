@@ -130,6 +130,11 @@ public class ZoomOverlay extends BaseOverlayButton {
         ZoomMod.nativeSetZoomLevel(zoomLevel);
     }
 
+    /** Reapplies the saved amount without changing zoom or input state. */
+    public void updateZoomLevel() {
+        applyZoomLevel();
+    }
+
     private boolean isHoldModeEnabled() {
         return InbuiltModManager.getInstance(activity).getZoomHoldMode();
     }
