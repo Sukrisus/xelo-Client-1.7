@@ -123,10 +123,8 @@ open class MinecraftActivity : MainActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-    if (event.action == MotionEvent.ACTION_BUTTON_PRESS || 
-            event.action == MotionEvent.ACTION_BUTTON_RELEASE) {
-            overlayManager?.handleMouseEvent(event)
-        }
+        // Button state can change during MOVE as well as BUTTON_PRESS/RELEASE.
+        overlayManager?.handleMouseEvent(event)
         if (event.action == MotionEvent.ACTION_SCROLL) {
             val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
             if (vScroll != 0f) {
@@ -141,6 +139,7 @@ open class MinecraftActivity : MainActivity() {
     }
 
     override fun onPause() {
+        overlayManager?.clearInputState()
         MinecraftActivityState.onPaused()
         super.onPause()
     }

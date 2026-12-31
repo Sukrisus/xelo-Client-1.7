@@ -86,11 +86,21 @@ public class ModMenuOverlay extends BaseOverlayButton {
         if (btn != null) {
             activity.runOnUiThread(() -> {
                 btn.setVisibility(View.GONE);
-                if (!sModToggleInProgress && dialog != null && dialog.isShowing()) {
+                // A hidden overlay must not dismiss a dialog that was opened after
+                // this overlay was hidden (for example, the customize editor).
+                if (!sModToggleInProgress && overlayView != null
+                        && overlayView.getVisibility() == View.VISIBLE
+                        && dialog != null && dialog.isShowing()) {
                     dialog.hide();
                 }
             });
         }
+    }
+
+    @Override
+    public void hide() {
+        handler.removeCallbacks(pausePoller);
+        super.hide();
     }
 
     public void destroy() {

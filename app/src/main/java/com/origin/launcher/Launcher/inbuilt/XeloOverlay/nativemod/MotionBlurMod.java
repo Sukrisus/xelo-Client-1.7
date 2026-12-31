@@ -1,6 +1,9 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
+import android.util.Log;
+
 public class MotionBlurMod {
+    private static final String TAG = "XeloMotionBlur";
 
     private static boolean loaded = false;
     private static boolean enabled = false;
@@ -11,7 +14,8 @@ public class MotionBlurMod {
             System.loadLibrary("MotionBlur");
             loaded = true;
             return true;
-        } catch (UnsatisfiedLinkError error) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not load MotionBlur", error);
             return false;
         }
     }
@@ -26,7 +30,8 @@ public class MotionBlurMod {
             boolean result = nativeSetEnabled(value);
             if (result) enabled = value;
             return result;
-        } catch (UnsatisfiedLinkError error) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not change Motion Blur", error);
             return false;
         }
     }

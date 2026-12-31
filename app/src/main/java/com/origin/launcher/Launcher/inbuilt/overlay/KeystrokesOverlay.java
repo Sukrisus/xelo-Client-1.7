@@ -40,6 +40,7 @@ public class KeystrokesOverlay {
     private WindowManager.LayoutParams windowParams;
     private boolean showing;
     private Runnable pendingShow;
+    private boolean touchPrimaryDown;
     private int lastMouseButtons;
 
     public KeystrokesOverlay(Activity activity) {
@@ -161,7 +162,7 @@ public class KeystrokesOverlay {
 
     /** Observes keys but always lets the game receive them. */
     public boolean handleKeyEvent(int keyCode, int action) {
-        if (!showing) return false;
+        if (!showing || action == KeyEvent.ACTION_MULTIPLE) return false;
         if (action == KeyEvent.ACTION_DOWN) setKey(keyCode, true);
         else if (action == KeyEvent.ACTION_UP) setKey(keyCode, false);
         return false;
@@ -169,38 +170,88 @@ public class KeystrokesOverlay {
 
     public boolean handleTouchEvent(MotionEvent event) {
         if (!showing) return false;
-        // A touchscreen reports primary-button state as zero on ACTION_DOWN. Use
-        // the touch action itself, and always clear it on up/cancel.
+        // Touch and mouse button state are independent. A touchscreen commonly
+        // reports BUTTON_PRIMARY as zero, and a later mouse MOVE must not erase
+        // an active touch. Track the last pointer up as well as the final up.
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) setKey(LEFT_MOUSE, true);
-        else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            setKey(LEFT_MOUSE, false);
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            touchPrimaryDown = true;
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_OUTSIDE) {
+            touchPrimaryDown = false;
+        } else if (action == MotionEvent.ACTION_POINTER_UP && event.getPointerCount() <= 1) {
+            touchPrimaryDown = false;
         }
+        refreshMouseKeys();
         return false;
+    }
+
+    private void refreshMouseKeys() {
+        boolean left = touchPrimaryDown || (lastMouseButtons & MotionEvent.BUTTON_PRIMARY) != 0;
+        boolean right = (lastMouseButtons & MotionEvent.BUTTON_SECONDARY) != 0;
+        setKey(LEFT_MOUSE, left);
+        setKey(RIGHT_MOUSE, right);
+    }
+
+    private void updateMouseButtons(int current) {
+        lastMouseButtons = current & (MotionEvent.BUTTON_PRIMARY | MotionEvent.BUTTON_SECONDARY);
+        refreshMouseKeys();
     }
 
     public boolean handleMouseEvent(MotionEvent event) {
         if (!showing) return false;
         int action = event.getActionMasked();
-        int actionButton = event.getActionButton();
+        if (action == MotionEvent.ACTION_CANCEL) {
+            touchPrimaryDown = false;
+            lastMouseButtons = 0;
+            refreshMouseKeys();
+            return false;
+        }
+        // Touch DOWN/UP events are handled by handleTouchEvent. Ignoring them
+        // here prevents a generic dispatch from clearing the touch state.
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP
+                || action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
+            return false;
+        }
+
         int current = event.getButtonState();
+        int actionButton = event.getActionButton();
         if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
-            if (actionButton != 0) {
-                boolean down = action == MotionEvent.ACTION_BUTTON_PRESS;
-                if (actionButton == MotionEvent.BUTTON_PRIMARY) setKey(LEFT_MOUSE, down);
-                if (actionButton == MotionEvent.BUTTON_SECONDARY) setKey(RIGHT_MOUSE, down);
-            } else {
-                // Fallback for devices that do not identify actionButton.
-                if ((current & MotionEvent.BUTTON_PRIMARY) != 0 &&
-                        (lastMouseButtons & MotionEvent.BUTTON_PRIMARY) == 0) setKey(LEFT_MOUSE, true);
-                if ((current & MotionEvent.BUTTON_SECONDARY) != 0 &&
-                        (lastMouseButtons & MotionEvent.BUTTON_SECONDARY) == 0) setKey(RIGHT_MOUSE, true);
-                if ((current & MotionEvent.BUTTON_PRIMARY) == 0) setKey(LEFT_MOUSE, false);
-                if ((current & MotionEvent.BUTTON_SECONDARY) == 0) setKey(RIGHT_MOUSE, false);
+            boolean down = action == MotionEvent.ACTION_BUTTON_PRESS;
+            current &= MotionEvent.BUTTON_PRIMARY | MotionEvent.BUTTON_SECONDARY;
+            if (actionButton == MotionEvent.BUTTON_PRIMARY) {
+                if (down) current |= MotionEvent.BUTTON_PRIMARY;
+                else current &= ~MotionEvent.BUTTON_PRIMARY;
+            } else if (actionButton == MotionEvent.BUTTON_SECONDARY) {
+                if (down) current |= MotionEvent.BUTTON_SECONDARY;
+                else current &= ~MotionEvent.BUTTON_SECONDARY;
+            } else if (actionButton != 0) {
+                // Ignore buttons that are not represented by this HUD.
+                lastMouseButtons = current;
+                refreshMouseKeys();
+                return false;
             }
+            // Some devices do not identify actionButton; the state snapshot is
+            // sufficient in that case too.
             lastMouseButtons = current;
+            refreshMouseKeys();
+            return false;
+        }
+
+        // MOVE/HOVER/scroll events can carry the current button state.
+        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE
+                || action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_SCROLL) {
+            updateMouseButtons(current);
         }
         return false;
+    }
+
+    /** Clears transient input when Android pauses or the game loses focus. */
+    public void clearInputState() {
+        pressedKeys.clear();
+        touchPrimaryDown = false;
+        lastMouseButtons = 0;
+        updateKeys();
     }
 
     private void showInternal(int x, int y) {
@@ -254,6 +305,7 @@ public class KeystrokesOverlay {
         }
         showing = false;
         pressedKeys.clear();
+        touchPrimaryDown = false;
         lastMouseButtons = 0;
         keyViews.clear();
         if (overlayView != null) {

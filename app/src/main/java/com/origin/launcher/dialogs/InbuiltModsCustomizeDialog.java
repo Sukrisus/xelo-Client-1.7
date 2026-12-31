@@ -519,7 +519,7 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             case ModIds.QUICK_DROP: return R.drawable.q_unpress;
             case ModIds.TOGGLE_HUD: return R.drawable.f1_unpress;
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.f5_unpress;
-            case ModIds.ZOOM: return R.drawable.ic_zoom;
+            case ModIds.ZOOM: return R.drawable.zoom_unpress;
             case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
             case ModIds.THIRD_PERSON_NAMETAG: return R.drawable.ic_nametag;
             case ModIds.NO_FOG: return R.drawable.ic_no_fog;

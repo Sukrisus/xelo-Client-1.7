@@ -17,7 +17,7 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Adapter.InbuiltModsAdapter;
 import com.origin.launcher.animation.DynamicAnim;
-import android.content.Intent;
+import com.origin.launcher.dialogs.InbuiltModsCustomizeDialog;
 
 import java.util.List;
 
@@ -27,7 +27,7 @@ public class InbuiltModsActivity extends BaseThemedActivity {
     private InbuiltModsAdapter adapter;
     private InbuiltModManager modManager;
     private TextView emptyText;
-    private static final int REQ_CUSTOMIZE_INBUILT = 1001;
+    private InbuiltModsCustomizeDialog customizeDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,9 +50,7 @@ public class InbuiltModsActivity extends BaseThemedActivity {
         closeButton.setOnClickListener(v -> finish());
         DynamicAnim.applyPressScale(closeButton);
         ImageButton customiseButton = findViewById(R.id.customise_inbuilt_mod_button);
-        customiseButton.setOnClickListener(v -> Toast.makeText(this,
-                "Open the in-game Mod Menu and double-tap Edit to move modules.",
-                Toast.LENGTH_LONG).show());
+        customiseButton.setOnClickListener(v -> openCustomizeEditor());
         DynamicAnim.applyPressScale(customiseButton);
 
         recyclerView = findViewById(R.id.inbuilt_mods_recycler);
@@ -93,30 +91,33 @@ public class InbuiltModsActivity extends BaseThemedActivity {
         recyclerView.post(() -> DynamicAnim.staggerRecyclerChildren(recyclerView));
     }
     
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_CUSTOMIZE_INBUILT || resultCode != RESULT_OK || data == null) {
+    private void openCustomizeEditor() {
+        if (isFinishing() || isDestroyed() || (customizeDialog != null && customizeDialog.isShowing())) {
             return;
         }
-
-        List<InbuiltMod> mods = modManager.getAllMods(this);
-        InbuiltModSizeStore sizeStore = InbuiltModSizeStore.getInstance();
-
-        for (InbuiltMod mod : mods) {
-            String id = mod.getId();
-
-            int opacity = data.getIntExtra("opacity_" + id, -1);
-            if (opacity > 0) {
-                InbuiltModManager.getInstance(this).setOverlayButtonOpacity(id, opacity);
+        try {
+            customizeDialog = new InbuiltModsCustomizeDialog(this, true);
+            customizeDialog.setOnDismissListener(dialog -> customizeDialog = null);
+            customizeDialog.show();
+        } catch (RuntimeException error) {
+            android.util.Log.e("InbuiltModsActivity", "Could not open customization editor", error);
+            if (customizeDialog != null) {
+                customizeDialog.setOnDismissListener(null);
+                customizeDialog.dismiss();
+                customizeDialog = null;
             }
-
-            float x = data.getFloatExtra("posx_" + id, -1f);
-            float y = data.getFloatExtra("posy_" + id, -1f);
-            if (x >= 0f && y >= 0f) {
-                sizeStore.setPositionX(id, x);
-                sizeStore.setPositionY(id, y);
-            }
+            Toast.makeText(this, "Could not open the customization editor",
+                    Toast.LENGTH_LONG).show();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (customizeDialog != null) {
+            customizeDialog.setOnDismissListener(null);
+            customizeDialog.dismiss();
+            customizeDialog = null;
+        }
+        super.onDestroy();
     }
 }

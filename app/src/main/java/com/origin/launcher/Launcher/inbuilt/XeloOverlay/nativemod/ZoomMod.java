@@ -1,12 +1,16 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
+import android.util.Log;
+
 public class ZoomMod {
+    private static final String TAG = "XeloZoom";
 
     public static boolean init() {
         if (!InbuiltModsNative.loadLibrary()) return false;
         try {
             return nativeInit();
-        } catch (UnsatisfiedLinkError error) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not initialize Zoom", error);
             return false;
         }
     }

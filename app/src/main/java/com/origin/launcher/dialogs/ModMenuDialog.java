@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -41,6 +42,7 @@ import java.util.List;
 
 /** The single, adaptive in-game mod menu. */
 public class ModMenuDialog {
+    private static final String TAG = "ModMenuDialog";
     private static final String[] PAGES = {"Combat", "Motion", "Visual", "Misc"};
     private static final int[] ICONS = {R.drawable.ic_menu_combat, R.drawable.ic_menu_motion,
             R.drawable.ic_menu_visual, R.drawable.ic_menu_misc};
@@ -226,15 +228,28 @@ public class ModMenuDialog {
         // so gameplay overlays stay hidden throughout the in-game editing session.
         if (dialog != null) dialog.dismiss();
 
-        customizeDialog = new InbuiltModsCustomizeDialog(activity, false);
-        customizeDialog.setOnDismissListener(d -> {
-            customizeDialog = null;
-            if (!isEditing || isClosing || activity.isFinishing() || activity.isDestroyed()) return;
+        try {
+            customizeDialog = new InbuiltModsCustomizeDialog(activity, false);
+            customizeDialog.setOnDismissListener(d -> {
+                customizeDialog = null;
+                if (!isEditing || isClosing || activity.isFinishing() || activity.isDestroyed()) return;
+                isEditing = false;
+                // Done and Back both return to the same mod menu; Done has already saved.
+                show();
+            });
+            customizeDialog.show();
+        } catch (RuntimeException error) {
+            Log.e(TAG, "Could not open customization editor", error);
+            if (customizeDialog != null) {
+                customizeDialog.setOnDismissListener(null);
+                customizeDialog.dismiss();
+                customizeDialog = null;
+            }
             isEditing = false;
-            // Done and Back both return to the same mod menu; Done has already saved.
-            show();
-        });
-        customizeDialog.show();
+            if (!activity.isFinishing() && !activity.isDestroyed()) show();
+            Toast.makeText(activity, "Could not open the customization editor",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void updatePanelSize(int width, int height) {

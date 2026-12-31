@@ -1,6 +1,9 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
+import android.util.Log;
+
 public class NoFogMod {
+    private static final String TAG = "XeloNoFog";
 
     private static boolean enabled = false;
 
@@ -11,7 +14,8 @@ public class NoFogMod {
             boolean result = nativeSetEnabled(value);
             if (result) enabled = value;
             return result;
-        } catch (UnsatisfiedLinkError error) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not change No Fog", error);
             return false;
         }
     }

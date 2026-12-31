@@ -19,6 +19,7 @@ class CrashActivity : BaseThemedActivity() {
         tvTitle.text = getString(R.string.crash_title)
 
         val logPath = intent.getStringExtra("LOG_PATH")
+        val autosavePath = intent.getStringExtra("AUTOSAVE_LOG_PATH")
         val emergency = intent.getStringExtra("EMERGENCY")
         val detailsText = buildString {
             if (!logPath.isNullOrEmpty()) {
@@ -29,6 +30,21 @@ class CrashActivity : BaseThemedActivity() {
                     if (f.exists() && f.isFile) {
                         val content = f.readText()
                         append(content)
+                    } else {
+                        append(getString(R.string.crash_log_file_missing)).append("\n")
+                    }
+                } catch (e: Exception) {
+                    append(getString(R.string.crash_read_failed, e.message)).append("\n")
+                }
+            }
+            if (!autosavePath.isNullOrEmpty()) {
+                append("\n")
+                append(getString(R.string.crash_autosave_log_file_label)).append("\n")
+                append(autosavePath).append("\n")
+                try {
+                    val file = File(autosavePath)
+                    if (file.exists() && file.isFile) {
+                        append(file.readText())
                     } else {
                         append(getString(R.string.crash_log_file_missing)).append("\n")
                     }

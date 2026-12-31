@@ -1,5 +1,5 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/ic_zoom_active" android:state_activated="true"/>
-    <item android:drawable="@drawable/ic_zoom_active" android:state_pressed="true"/>
-    <item android:drawable="@drawable/ic_zoom"/>
+    <item android:drawable="@drawable/zoom_press" android:state_activated="true"/>
+    <item android:drawable="@drawable/zoom_press" android:state_pressed="true"/>
+    <item android:drawable="@drawable/zoom_unpress"/>
 </selector>

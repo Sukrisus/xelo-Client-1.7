@@ -64,7 +64,8 @@ public class ZoomOverlay extends BaseOverlayButton {
 
     @Override
     protected int getIconResource() {
-        return R.drawable.ic_zoom_selector;
+        boolean usePng = ButtonStyleDialog.isUsingPng(activity, ModIds.ZOOM);
+        return usePng ? R.drawable.ic_zoom_selector : R.drawable.ic_zoom;
     }
 
     @Override

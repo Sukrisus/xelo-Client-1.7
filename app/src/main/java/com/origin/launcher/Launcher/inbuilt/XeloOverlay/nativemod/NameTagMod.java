@@ -1,6 +1,9 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
+import android.util.Log;
+
 public class NameTagMod {
+    private static final String TAG = "XeloNameTag";
 
     private static boolean patched = false;
 
@@ -10,7 +13,8 @@ public class NameTagMod {
         try {
             patched = patchNametag();
             return patched;
-        } catch (UnsatisfiedLinkError error) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not patch Name Tag", error);
             return false;
         }
     }
@@ -22,7 +26,8 @@ public class NameTagMod {
             boolean restored = unpatchNametag();
             if (restored) patched = false;
             return restored;
-        } catch (UnsatisfiedLinkError error) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not restore Name Tag", error);
             return false;
         }
     }

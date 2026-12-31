@@ -37,7 +37,7 @@ constexpr SignatureSpec kSpecs[] = {
      "F3 03 01 2A ? ? ? 52 ? ? ? F9 00 01 3F D6 E1 03 13 2A "
      "? ? ? F9 ? ? ? A8 ? ? ? ? ? ? ? A9 ? ? ? A9", 0},
     {GameSignature::SetupFogPlayer,
-     "? ? ? D1 ? ? ? FD ? ? ? 6D ? ? ? A9 ? ? ? A9 ? ? ? A9 "
+     "? ? ? D1 ? ? ? FD ? ? ? 6D ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 "
      "? ? ? 91 57 D0 3B D5 F3 03 00 AA E0 03 01 AA ? ? ? F9", 0},
     {GameSignature::NameTagThirdPerson,
      "? ? ? B2 ? ? ? A9 ? ? ? F9 7F 03 1A EB ? ? ? 54 "
@@ -51,7 +51,7 @@ constexpr SignatureSpec kSpecs[] = {
      "57 D0 3B D5 F3 03 00 AA", 0},
     {GameSignature::UpdatePlayerFromCamera,
      "? ? ? D1 ? ? ? FD ? ? ? A9 ? ? ? F9 ? ? ? A9 ? ? ? A9 "
-     "? ? ? A9 ? ? ? 91 54 D0 3B D5 ? ? ? 52 F3 03 02 AA", 0},
+     "? ? ? 91 54 D0 3B D5 ? ? ? 52 F3 03 02 AA", 0},
 };
 
 struct Pattern {
@@ -144,11 +144,15 @@ int visitModule(dl_phdr_info* info, std::size_t, void* data) {
     auto& result = *static_cast<ScanResult*>(data);
     for (int i = 0; i < info->dlpi_phnum; ++i) {
         const auto& header = info->dlpi_phdr[i];
-        if (header.p_type != PT_LOAD || (header.p_flags & PF_X) == 0 || header.p_filesz == 0) continue;
+        if (header.p_type != PT_LOAD ||
+            (header.p_flags & (PF_X | PF_R)) != (PF_X | PF_R) || header.p_filesz == 0) continue;
         scanSegment(info->dlpi_addr + header.p_vaddr, header.p_filesz, result);
         if (result.duplicate) return 1;
     }
-    return 0;
+    // A game library can be loaded more than once through different linker
+    // namespaces. Use the first instance, just like the reference resolver;
+    // scanning every instance would turn one match into a false duplicate.
+    return 1;
 }
 
 std::uintptr_t findSignature(const Pattern& pattern) {
@@ -191,10 +195,12 @@ std::uintptr_t resolveGameSignature(GameSignature signature) {
     const std::uintptr_t address = findSignature(pattern);
     if (address == 0) {
         __android_log_print(ANDROID_LOG_WARN, kLogTag,
-                "No unique ARM64 match for signature %zu", index);
+                "No unique ARM64 match for signature %zu; game library or build may differ", index);
         return 0;
     }
     resolved[index] = address;
+    __android_log_print(ANDROID_LOG_INFO, kLogTag,
+            "Resolved signature %zu at %p", index, reinterpret_cast<void*>(address));
     return address;
 }
 

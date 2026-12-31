@@ -61,11 +61,11 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleKeyEvent(int keyCode, int action) {
-        if (!isGameplayInputEnabled()) return false;
         if (keystrokesOverlay != null) {
-            // Keystrokes is an observer; never consume the game's key event.
+            // Observe first; a menu must not leave the HUD with stale key state.
             keystrokesOverlay.handleKeyEvent(keyCode, action);
         }
+        if (!isGameplayInputEnabled()) return false;
         boolean zoomEnabled = modManager.isModAdded(ModIds.ZOOM);
         if (!zoomEnabled || zoomOverlay == null) {
             return false;
@@ -93,8 +93,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleTouchEvent(MotionEvent event) {
-        if (!isGameplayInputEnabled()) return false;
         if (keystrokesOverlay != null) keystrokesOverlay.handleTouchEvent(event);
+        if (!isGameplayInputEnabled()) return false;
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleTouchEvent(event);
         }
@@ -102,8 +102,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleMouseEvent(MotionEvent event) {
-        if (!isGameplayInputEnabled()) return false;
         if (keystrokesOverlay != null) keystrokesOverlay.handleMouseEvent(event);
+        if (!isGameplayInputEnabled()) return false;
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleMouseEvent(event);
         }
@@ -373,6 +373,10 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
 
     public boolean isGameplayInputEnabled() {
         return !modMenuOpen && !customizeOpen;
+    }
+
+    public void clearInputState() {
+        if (keystrokesOverlay != null) keystrokesOverlay.clearInputState();
     }
 
     public void updatePosition(String modId, float x, float y) {

@@ -1,6 +1,9 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
+import android.util.Log;
+
 public class InbuiltModsNative {
+    private static final String TAG = "XeloNative";
     private static boolean libraryLoaded = false;
 
     public static synchronized boolean loadLibrary() {
@@ -9,8 +12,8 @@ public class InbuiltModsNative {
             System.loadLibrary("XeloOverlay");
             libraryLoaded = true;
             return true;
-        } catch (UnsatisfiedLinkError e) {
-            e.printStackTrace();
+        } catch (LinkageError | RuntimeException e) {
+            Log.e(TAG, "Could not load XeloOverlay", e);
             return false;
         }
     }
