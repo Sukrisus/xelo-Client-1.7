@@ -1,6 +1,7 @@
 package com.origin.launcher.Launcher.inbuilt.overlay;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
@@ -9,7 +10,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -28,25 +28,21 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** A small, non-consuming keyboard and mouse HUD. */
+/** A small, non-consuming keyboard HUD. */
 public class KeystrokesOverlay {
     private static final String TAG = "XeloKeystrokes";
-    private static final int LEFT_MOUSE = -1001;
-    private static final int RIGHT_MOUSE = -1002;
 
     private final Activity activity;
     private final WindowManager windowManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Set<Integer> pressedKeys = new HashSet<>();
     private final Map<Integer, TextView> keyViews = new HashMap<>();
-    private final Map<Integer, Boolean> keyVisualStates = new HashMap<>();
 
     private View overlayView;
     private WindowManager.LayoutParams windowParams;
     private boolean showing;
     private Runnable pendingShow;
-    private boolean touchPrimaryDown;
-    private int lastMouseButtons;
+    private int keyOpacity = 100;
 
     private static final long NATIVE_POLL_INTERVAL_MS = 50;
     private int nativeInputState;
@@ -84,73 +80,128 @@ public class KeystrokesOverlay {
         showInternal(x, y);
     }
 
-    private int dp(int value) {
-        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    private static int dp(Context context, int value) {
+        return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
-    private int keySize() {
-        int size = InbuiltModManager.getInstance(activity).getOverlayButtonSize(ModIds.KEYSTROKES);
-        return dp(Math.max(24, Math.min(56, Math.round(size * 0.65f))));
+    private static int keySize(Context context, int sizeDp) {
+        return dp(context, Math.max(24, Math.min(56, Math.round(sizeDp * 0.65f))));
     }
 
-    private GradientDrawable keyBackground(boolean pressed) {
+    private static int clampOpacity(int opacity) {
+        return Math.max(0, Math.min(100, opacity));
+    }
+
+    private static GradientDrawable keyBackground(Context context, int opacity, boolean pressed) {
+        int alpha = Math.round(255 * clampOpacity(opacity) / 100f);
+        int baseColor = pressed ? Color.WHITE : Color.BLACK;
         GradientDrawable background = new GradientDrawable();
         background.setShape(GradientDrawable.RECTANGLE);
-        background.setCornerRadius(dp(4));
-        background.setColor(pressed ? 0xff00a86b : 0xbb202028);
-        background.setStroke(dp(1), pressed ? 0xffffffff : 0x66ffffff);
+        background.setCornerRadius(dp(context, 4));
+        // Opacity belongs to the key background, never to its text.
+        background.setColor(Color.argb(alpha, Color.red(baseColor), Color.green(baseColor),
+                Color.blue(baseColor)));
+        background.setStroke(0, Color.TRANSPARENT);
         return background;
     }
 
-    private TextView makeKey(String label, int keyCode, int width) {
-        TextView key = new TextView(activity);
+    private static TextView makeKey(Context context, int sizeDp, int opacity, String label,
+                                    int keyCode, int width, Map<Integer, TextView> keyViews) {
+        TextView key = new TextView(context);
         key.setText(label);
         key.setTextSize(10);
         key.setTextColor(Color.WHITE);
         key.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         key.setGravity(Gravity.CENTER);
-        key.setBackground(keyBackground(false));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, keySize());
-        int margin = dp(2);
+        key.setAlpha(1f);
+        key.setTag(keyCode);
+        key.setBackground(keyBackground(context, opacity, false));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, keySize(context, sizeDp));
+        int margin = dp(context, 2);
         params.setMargins(margin, margin, margin, margin);
         key.setLayoutParams(params);
-        keyViews.put(keyCode, key);
-        keyVisualStates.put(keyCode, false);
+        if (keyViews != null) keyViews.put(keyCode, key);
         return key;
     }
 
-    private void addRow(LinearLayout parent, int[] keyCodes, String... labels) {
-        LinearLayout row = new LinearLayout(activity);
+    private static void addRow(Context context, int sizeDp, int opacity, LinearLayout parent,
+                               int[] keyCodes, String[] labels, Map<Integer, TextView> keyViews) {
+        LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER);
         parent.addView(row, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         for (int i = 0; i < labels.length; ++i) {
-            int width = keySize() * (labels[i].length() > 3 ? 2 : 1);
-            row.addView(makeKey(labels[i], keyCodes[i], width));
+            int width = keySize(context, sizeDp) * (labels[i].length() > 3 ? 2 : 1);
+            row.addView(makeKey(context, sizeDp, opacity, labels[i], keyCodes[i], width, keyViews));
+        }
+    }
+
+    private static LinearLayout buildContent(Context context, int sizeDp, int opacity,
+                                             Map<Integer, TextView> keyViews) {
+        if (keyViews != null) keyViews.clear();
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        int padding = dp(context, 4);
+        content.setPadding(padding, padding, padding, padding);
+        content.setAlpha(1f);
+        // Keep the parent panel transparent. Individual keys own their backgrounds.
+        content.setBackground(null);
+
+        addRow(context, sizeDp, opacity, content, new int[]{KeyEvent.KEYCODE_W},
+                new String[]{"W"}, keyViews);
+        addRow(context, sizeDp, opacity, content,
+                new int[]{KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D},
+                new String[]{"A", "S", "D"}, keyViews);
+        addRow(context, sizeDp, opacity, content, new int[]{KeyEvent.KEYCODE_SPACE},
+                new String[]{"SPACE"}, keyViews);
+        return content;
+    }
+
+    /** Creates the same keyboard layout for the edit-screen preview. */
+    public static View createPreview(Context context, int sizeDp, int opacity) {
+        return buildContent(context, sizeDp, opacity, null);
+    }
+
+    /** Updates a preview without changing the opacity of its text. */
+    public static void updatePreview(View root, int sizeDp, int opacity) {
+        if (root == null) return;
+        root.setAlpha(1f);
+        updatePreviewRecursive(root, root.getContext(), sizeDp, opacity);
+    }
+
+    private static void updatePreviewRecursive(View view, Context context, int sizeDp, int opacity) {
+        if (view instanceof TextView && view.getTag() instanceof Integer) {
+            TextView key = (TextView) view;
+            int keySize = keySize(context, sizeDp);
+            int width = keySize * (key.getText().length() > 3 ? 2 : 1);
+            ViewGroup.LayoutParams rawParams = key.getLayoutParams();
+            if (rawParams instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) rawParams;
+                params.width = width;
+                params.height = keySize;
+                int margin = dp(context, 2);
+                params.setMargins(margin, margin, margin, margin);
+                key.setLayoutParams(params);
+            }
+            key.setBackground(keyBackground(context, opacity, false));
+            key.setTextColor(Color.WHITE);
+            key.setAlpha(1f);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); ++i) {
+                updatePreviewRecursive(group.getChildAt(i), context, sizeDp, opacity);
+            }
         }
     }
 
     private View createContent() {
-        keyViews.clear();
-        keyVisualStates.clear();
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setGravity(Gravity.CENTER_HORIZONTAL);
-        int padding = dp(4);
-        content.setPadding(padding, padding, padding, padding);
-        // Keep the parent panel transparent. Individual keys keep their own
-        // backgrounds so pressed states remain visible without a black rectangle.
-        content.setBackground(null);
-
-        addRow(content, new int[]{KeyEvent.KEYCODE_W}, "W");
-        addRow(content, new int[]{KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D},
-                "A", "S", "D");
-        addRow(content, new int[]{KeyEvent.KEYCODE_SPACE}, "SPACE");
-        addRow(content, new int[]{LEFT_MOUSE, RIGHT_MOUSE}, "LMB", "RMB");
-
-        content.setAlpha(InbuiltModManager.getInstance(activity)
-                .getOverlayButtonOpacity(ModIds.KEYSTROKES) / 100f);
+        int size = InbuiltModManager.getInstance(activity).getOverlayButtonSize(ModIds.KEYSTROKES);
+        keyOpacity = clampOpacity(InbuiltModManager.getInstance(activity)
+                .getOverlayButtonOpacity(ModIds.KEYSTROKES));
+        View content = buildContent(activity, size, keyOpacity, keyViews);
         updateKeys();
         return content;
     }
@@ -185,9 +236,7 @@ public class KeystrokesOverlay {
             int bit = nativeBitForKey(keyCode);
             if (bit != 0 && (nativeInputState & bit) != 0) return true;
         }
-        // Keep Android events as a fallback as well as an additional source.
-        // This also preserves mouse/touch buttons, whose component mapping is
-        // not assumed here.
+        // Android keyboard events remain a fallback for the native reader.
         return pressedKeys.contains(keyCode);
     }
 
@@ -196,12 +245,10 @@ public class KeystrokesOverlay {
         for (Map.Entry<Integer, TextView> entry : keyViews.entrySet()) {
             TextView view = entry.getValue();
             if (!updated.add(view)) continue;
-            int keyCode = entry.getKey();
-            boolean pressed = isPressed(keyCode);
-            Boolean previous = keyVisualStates.put(keyCode, pressed);
-            if (previous == null || previous != pressed) {
-                view.setBackground(keyBackground(pressed));
-            }
+            boolean pressed = isPressed(entry.getKey());
+            view.setBackground(keyBackground(activity, keyOpacity, pressed));
+            view.setTextColor(pressed ? Color.BLACK : Color.WHITE);
+            view.setAlpha(1f);
         }
     }
 
@@ -223,103 +270,19 @@ public class KeystrokesOverlay {
         return false;
     }
 
+    /** Mouse and touch input belongs to the other overlay input handlers. */
     public boolean handleTouchEvent(MotionEvent event) {
-        if (!showing) return false;
-        // Touch and mouse button state are independent. A touchscreen commonly
-        // reports BUTTON_PRIMARY as zero, and a later mouse MOVE must not erase
-        // an active touch. Track the last pointer up as well as the final up.
-        int action = event.getActionMasked();
-        // Mouse events can arrive through dispatchTouchEvent on some devices.
-        // They are handled by handleMouseEvent so an RMB press is not shown as
-        // a touch/primary-button press. Unknown sources retain touch behavior.
-        if (event.isFromSource(InputDevice.SOURCE_MOUSE)
-                || action == MotionEvent.ACTION_BUTTON_PRESS
-                || action == MotionEvent.ACTION_BUTTON_RELEASE) {
-            return false;
-        }
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            touchPrimaryDown = true;
-        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
-                || action == MotionEvent.ACTION_OUTSIDE) {
-            touchPrimaryDown = false;
-        } else if (action == MotionEvent.ACTION_POINTER_UP && event.getPointerCount() <= 1) {
-            touchPrimaryDown = false;
-        }
-        refreshMouseKeys();
         return false;
     }
 
-    private void refreshMouseKeys() {
-        boolean left = touchPrimaryDown || (lastMouseButtons & MotionEvent.BUTTON_PRIMARY) != 0;
-        boolean right = (lastMouseButtons & MotionEvent.BUTTON_SECONDARY) != 0;
-        setKey(LEFT_MOUSE, left);
-        setKey(RIGHT_MOUSE, right);
-    }
-
-    private void updateMouseButtons(int current) {
-        lastMouseButtons = current & (MotionEvent.BUTTON_PRIMARY | MotionEvent.BUTTON_SECONDARY);
-        refreshMouseKeys();
-    }
-
+    /** Mouse and touch input belongs to the other overlay input handlers. */
     public boolean handleMouseEvent(MotionEvent event) {
-        if (!showing) return false;
-        int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_CANCEL) {
-            touchPrimaryDown = false;
-            lastMouseButtons = 0;
-            refreshMouseKeys();
-            return false;
-        }
-        // Touch DOWN/UP events are handled by handleTouchEvent. A mouse can
-        // instead arrive here through dispatchTouchEvent, so snapshot its button
-        // state without treating the event as a touchscreen press.
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
-            if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
-                updateMouseButtons(event.getButtonState());
-            }
-            return false;
-        }
-        if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) {
-            return false;
-        }
-
-        int current = event.getButtonState();
-        int actionButton = event.getActionButton();
-        if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) {
-            boolean down = action == MotionEvent.ACTION_BUTTON_PRESS;
-            current &= MotionEvent.BUTTON_PRIMARY | MotionEvent.BUTTON_SECONDARY;
-            if (actionButton == MotionEvent.BUTTON_PRIMARY) {
-                if (down) current |= MotionEvent.BUTTON_PRIMARY;
-                else current &= ~MotionEvent.BUTTON_PRIMARY;
-            } else if (actionButton == MotionEvent.BUTTON_SECONDARY) {
-                if (down) current |= MotionEvent.BUTTON_SECONDARY;
-                else current &= ~MotionEvent.BUTTON_SECONDARY;
-            } else if (actionButton != 0) {
-                // Ignore buttons that are not represented by this HUD.
-                lastMouseButtons = current;
-                refreshMouseKeys();
-                return false;
-            }
-            // Some devices do not identify actionButton; the state snapshot is
-            // sufficient in that case too.
-            lastMouseButtons = current;
-            refreshMouseKeys();
-            return false;
-        }
-
-        // MOVE/HOVER/scroll events can carry the current button state.
-        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE
-                || action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_SCROLL) {
-            updateMouseButtons(current);
-        }
         return false;
     }
 
     /** Clears transient input when Android pauses or the game loses focus. */
     public void clearInputState() {
         pressedKeys.clear();
-        touchPrimaryDown = false;
-        lastMouseButtons = 0;
         nativeInputState = 0;
         nativeInputValid = false;
         updateKeys();
@@ -379,8 +342,6 @@ public class KeystrokesOverlay {
         }
         showing = false;
         pressedKeys.clear();
-        touchPrimaryDown = false;
-        lastMouseButtons = 0;
         keyViews.clear();
         if (overlayView != null) {
             try {

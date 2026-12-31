@@ -6,6 +6,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -21,6 +22,7 @@ import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Launcher.inbuilt.overlay.ModMenuOverlay;
+import com.origin.launcher.Launcher.inbuilt.overlay.OverlayPreview;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -131,6 +133,23 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
 
         int sizeDp = callback.getSizeDp(item.id);
         int opacity = callback.getOpacity(item.id);
+
+        // Keystrokes and stats counters use their real overlay layouts here,
+        // rather than the generic icon button used by the other modules.
+        for (int i = h.previewContainer.getChildCount() - 1; i >= 0; --i) {
+            if (h.previewContainer.getChildAt(i) != h.icon) {
+                h.previewContainer.removeViewAt(i);
+            }
+        }
+        View preview = OverlayPreview.create(h.itemView.getContext(), item.id, sizeDp, opacity);
+        if (preview != null) {
+            h.icon.setVisibility(View.GONE);
+            h.previewContainer.addView(preview, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            h.icon.setVisibility(View.VISIBLE);
+        }
 
         h.sizeSeek.setProgress(sizeToProgress(sizeDp));
         h.opacitySeek.setProgress(opacityToProgress(opacity));
@@ -323,6 +342,7 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
     static class VH extends RecyclerView.ViewHolder {
         final TextView title;
         final ImageButton icon;
+        final FrameLayout previewContainer;
         final SeekBar sizeSeek;
         final SeekBar opacitySeek;
         final LinearLayout buttonStyleContainer;
@@ -342,6 +362,7 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
             super(itemView);
             title = itemView.findViewById(R.id.mod_title);
             icon = itemView.findViewById(R.id.mod_icon);
+            previewContainer = itemView.findViewById(R.id.mod_preview_container);
             sizeSeek = itemView.findViewById(R.id.size_seek);
             opacitySeek = itemView.findViewById(R.id.opacity_seek);
             buttonStyleContainer = itemView.findViewById(R.id.config_button_style_container);

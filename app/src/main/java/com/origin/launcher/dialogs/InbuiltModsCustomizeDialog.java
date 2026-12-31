@@ -34,6 +34,7 @@ import com.origin.launcher.Adapter.InbuiltCustomizeAdapter;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModSizeStore;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
+import com.origin.launcher.Launcher.inbuilt.overlay.OverlayPreview;
 import com.origin.launcher.dialogs.ButtonStyleDialog;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.manager.ThemeManager;
@@ -92,6 +93,15 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                 : R.drawable.bg_overlay_button;
     }
 
+    private void restoreButton(View button, String id) {
+        if (button == null || id == null) return;
+        if (OverlayPreview.supports(id)) {
+            OverlayPreview.apply(button, id, getSizeDp(id), getOpacity(id));
+        } else {
+            button.setBackgroundResource(getButtonBgRes(id));
+        }
+    }
+
     private void applyCyanHighlight(View v, String id) {
         Drawable base = ContextCompat.getDrawable(getContext(), getButtonBgRes(id));
         GradientDrawable stroke = new GradientDrawable();
@@ -105,11 +115,12 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
 
     private void selectButton(View v, String id) {
         if (lastSelectedButton != null && lastSelectedButton != v) {
-            lastSelectedButton.setBackgroundResource(getButtonBgRes(lastSelectedId));
+            restoreButton(lastSelectedButton, lastSelectedId);
         }
         lastSelectedButton = v;
         lastSelectedId = id;
-        applyCyanHighlight(v, id);
+        // Preview layouts already have their own in-game backgrounds.
+        if (!OverlayPreview.supports(id)) applyCyanHighlight(v, id);
         boolean locked = InbuiltModSizeStore.getInstance().isLocked(id);
         isLocked = locked;
         lockButton.setText(locked ? "Locked" : "Lock");
@@ -252,7 +263,7 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         rootTouch.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 if (lastSelectedButton != null && lastSelectedId != null) {
-                    lastSelectedButton.setBackgroundResource(getButtonBgRes(lastSelectedId));
+                    restoreButton(lastSelectedButton, lastSelectedId);
                     lastSelectedButton = null;
                 }
                 lastSelectedId = null;
@@ -429,19 +440,27 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         modSizes.put(id, clamped);
         View btn = modButtons.get(id);
         if (btn != null) {
-            btn.setMinimumWidth(0);
-            btn.setMinimumHeight(0);
-            btn.setPadding(0, 0, 0, 0);
-            btn.setPaddingRelative(0, 0, 0, 0);
-            int px = dpToPx(clamped);
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) btn.getLayoutParams();
-            flp.width = ModIds.KEYSTROKES.equals(id) ? px * 2 : px;
-            flp.height = ModIds.KEYSTROKES.equals(id) ? px * 3 : px;
+            if (OverlayPreview.supports(id)) {
+                flp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
+                flp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
+            } else {
+                btn.setMinimumWidth(0);
+                btn.setMinimumHeight(0);
+                btn.setPadding(0, 0, 0, 0);
+                btn.setPaddingRelative(0, 0, 0, 0);
+                int px = dpToPx(clamped);
+                flp.width = px;
+                flp.height = px;
+            }
             flp.leftMargin = 0;
             flp.topMargin = 0;
             flp.rightMargin = 0;
             flp.bottomMargin = 0;
             btn.setLayoutParams(flp);
+            if (OverlayPreview.supports(id)) {
+                OverlayPreview.apply(btn, id, clamped, getOpacity(id));
+            }
             btn.requestLayout();
             btn.invalidate();
             if (btn instanceof ImageButton) ((ImageButton) btn).setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -454,7 +473,13 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         int clamped = clampOpacity(opacity);
         modOpacity.put(id, clamped);
         View btn = modButtons.get(id);
-        if (btn != null) btn.setAlpha(clamped / 100f);
+        if (btn != null) {
+            if (OverlayPreview.supports(id)) {
+                OverlayPreview.apply(btn, id, getSizeDp(id), clamped);
+            } else {
+                btn.setAlpha(clamped / 100f);
+            }
+        }
     }
 
     @Override public int getZoomLevel(String id) { return modZoomLevels.getOrDefault(id, 50); }
@@ -640,42 +665,43 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
     }
 
     private void addModButton(FrameLayout grid, int iconResId, String id) {
+        InbuiltModManager manager = InbuiltModManager.getInstance(getContext());
+        int savedSizeDp = clampSize(manager.getOverlayButtonSize(id) <= 0 ? DEFAULT_SIZE_DP : manager.getOverlayButtonSize(id));
+        int savedOpacity = clampOpacity(manager.getOverlayButtonOpacity(id) <= 0 ? DEFAULT_OPACITY : manager.getOverlayButtonOpacity(id));
+
+        View previewView = OverlayPreview.create(getContext(), id, savedSizeDp, savedOpacity);
+        final boolean isPreview = previewView != null;
         final View btn;
-        if (ModIds.KEYSTROKES.equals(id)) {
-            TextView preview = new TextView(getContext());
-            preview.setText("W\nA  S  D\nSPACE\nSHIFT CTRL\nLMB  RMB");
-            preview.setTextSize(9);
-            preview.setTextColor(Color.WHITE);
-            preview.setGravity(Gravity.CENTER);
-            preview.setTypeface(android.graphics.Typeface.MONOSPACE);
-            btn = preview;
+        if (isPreview) {
+            btn = previewView;
         } else {
             ImageButton imageButton = new ImageButton(getContext());
             imageButton.setImageResource(iconResId);
             Bitmap themedBitmap = ThemeManager.getInstance().getOverlayButtonBitmap(id);
             if (themedBitmap != null) imageButton.setImageBitmap(themedBitmap);
             imageButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            imageButton.setBackgroundResource(getButtonBgRes(id));
+            imageButton.setPadding(0, 0, 0, 0);
+            imageButton.setPaddingRelative(0, 0, 0, 0);
+            imageButton.setMinimumWidth(0);
+            imageButton.setMinimumHeight(0);
             btn = imageButton;
         }
-        btn.setBackgroundResource(getButtonBgRes(id));
-        btn.setPadding(0, 0, 0, 0);
-        btn.setPaddingRelative(0, 0, 0, 0);
-        btn.setMinimumWidth(0);
-        btn.setMinimumHeight(0);
 
-        InbuiltModManager manager = InbuiltModManager.getInstance(getContext());
-        int savedSizeDp = clampSize(manager.getOverlayButtonSize(id) <= 0 ? DEFAULT_SIZE_DP : manager.getOverlayButtonSize(id));
-        int savedOpacity = clampOpacity(manager.getOverlayButtonOpacity(id) <= 0 ? DEFAULT_OPACITY : manager.getOverlayButtonOpacity(id));
-
-        int sizePx = dpToPx(savedSizeDp);
-        int previewWidth = ModIds.KEYSTROKES.equals(id) ? sizePx * 2 : sizePx;
-        int previewHeight = ModIds.KEYSTROKES.equals(id) ? sizePx * 3 : sizePx;
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(previewWidth, previewHeight);
+        FrameLayout.LayoutParams lp;
+        if (isPreview) {
+            lp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT);
+        } else {
+            int sizePx = dpToPx(savedSizeDp);
+            lp = new FrameLayout.LayoutParams(sizePx, sizePx);
+        }
         btn.setLayoutParams(lp);
 
         modSizes.put(id, savedSizeDp);
         modOpacity.put(id, savedOpacity);
-        btn.setAlpha(savedOpacity / 100f);
+        if (!isPreview) btn.setAlpha(savedOpacity / 100f);
         btn.setX(0f);
         btn.setY(0f);
         modButtons.put(id, btn);
@@ -737,17 +763,27 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             String id = e.getKey();
             InbuiltModSizeStore.getInstance().setLocked(id, false);
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) c.getLayoutParams();
-            flp.width = ModIds.KEYSTROKES.equals(id) ? defaultSizePx * 2 : defaultSizePx;
-            flp.height = ModIds.KEYSTROKES.equals(id) ? defaultSizePx * 3 : defaultSizePx;
+            boolean isPreview = OverlayPreview.supports(id);
+            if (isPreview) {
+                flp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
+                flp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
+            } else {
+                flp.width = defaultSizePx;
+                flp.height = defaultSizePx;
+            }
             flp.leftMargin = flp.topMargin = flp.rightMargin = flp.bottomMargin = 0;
             c.setLayoutParams(flp);
-            c.setBackgroundResource(getButtonBgRes(id));
-            c.setMinimumWidth(0);
-            c.setMinimumHeight(0);
+            if (isPreview) {
+                OverlayPreview.apply(c, id, clampSize(DEFAULT_SIZE_DP), DEFAULT_OPACITY);
+            } else {
+                c.setBackgroundResource(getButtonBgRes(id));
+                c.setMinimumWidth(0);
+                c.setMinimumHeight(0);
+                c.setAlpha(DEFAULT_OPACITY / 100f);
+            }
             if (c instanceof ImageButton) ((ImageButton) c).setScaleType(ImageView.ScaleType.FIT_CENTER);
             c.setX(0f);
             c.setY(0f);
-            c.setAlpha(DEFAULT_OPACITY / 100f);
         }
         for (String key : modSizes.keySet()) modSizes.put(key, clampSize(DEFAULT_SIZE_DP));
         for (String key : modOpacity.keySet()) modOpacity.put(key, DEFAULT_OPACITY);

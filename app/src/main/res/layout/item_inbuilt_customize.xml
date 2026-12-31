@@ -30,13 +30,21 @@
                 android:gravity="center_vertical"
                 android:layout_marginBottom="12dp">
 
-                <ImageButton
-                    android:id="@+id/mod_icon"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                <FrameLayout
+                    android:id="@+id/mod_preview_container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_overlay_button"
-                    android:scaleType="centerInside" />
+                    android:minWidth="48dp"
+                    android:minHeight="48dp">
+
+                    <ImageButton
+                        android:id="@+id/mod_icon"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_overlay_button"
+                        android:scaleType="centerInside" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/mod_title"
