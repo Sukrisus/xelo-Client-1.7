@@ -29,7 +29,7 @@ public class ZoomOverlay extends BaseOverlayButton {
 
     private final Runnable initializationRunnable = () -> {
         initializationScheduled = false;
-        if (initialized || overlayView == null || activity.isFinishing() || activity.isDestroyed()) return;
+        if (initialized || !hasAttachedOverlay()) return;
         try {
             if (ZoomMod.init()) {
                 initialized = true;
@@ -45,7 +45,7 @@ public class ZoomOverlay extends BaseOverlayButton {
     };
 
     private final Runnable holdRunnable = () -> {
-        if (!initialized || overlayView == null || activity.isFinishing() || activity.isDestroyed()) {
+        if (!initialized || !hasAttachedOverlay()) {
             isHolding = false;
             return;
         }
@@ -61,7 +61,7 @@ public class ZoomOverlay extends BaseOverlayButton {
     private final Runnable worldPoller = new Runnable() {
         @Override
         public void run() {
-            if (overlayView == null || activity.isFinishing() || activity.isDestroyed()) return;
+            if (!hasAttachedOverlay()) return;
             boolean inWorld = isHudClear();
             if (inWorld != lastInWorldState) {
                 lastInWorldState = inWorld;
@@ -114,6 +114,11 @@ public class ZoomOverlay extends BaseOverlayButton {
         if (initialized || initializationScheduled || activity.isFinishing() || activity.isDestroyed()) return;
         initializationScheduled = true;
         handler.postDelayed(initializationRunnable, 1000);
+    }
+
+    private boolean hasAttachedOverlay() {
+        return overlayView != null && overlayView.isAttachedToWindow()
+                && !activity.isFinishing() && !activity.isDestroyed();
     }
 
     private void applyZoomLevel() {
@@ -265,7 +270,7 @@ public class ZoomOverlay extends BaseOverlayButton {
     private void hideOutOfWorld() {
         if (overlayView == null) return;
         activity.runOnUiThread(() -> {
-            if (overlayView == null || activity.isFinishing() || activity.isDestroyed()) return;
+            if (!hasAttachedOverlay()) return;
             overlayView.setVisibility(View.GONE);
             handler.removeCallbacks(holdRunnable);
             if (isZooming && initialized) {
@@ -280,9 +285,7 @@ public class ZoomOverlay extends BaseOverlayButton {
     private void showInWorld() {
         if (overlayView == null) return;
         activity.runOnUiThread(() -> {
-            if (overlayView != null && !activity.isFinishing() && !activity.isDestroyed()) {
-                overlayView.setVisibility(View.VISIBLE);
-            }
+            if (hasAttachedOverlay()) overlayView.setVisibility(View.VISIBLE);
         });
     }
 
