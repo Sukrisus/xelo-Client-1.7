@@ -17,13 +17,10 @@ import com.origin.launcher.Launcher.inbuilt.overlay.HotbarOneOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ToggleHudOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ZoomOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.KeystrokesOverlay;
-import com.origin.launcher.Launcher.inbuilt.overlay.EffectModOverlay;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class InbuiltOverlayManager {
     private static volatile InbuiltOverlayManager instance;
@@ -49,7 +46,6 @@ public class InbuiltOverlayManager {
     private FpsDisplayOverlay fpsDisplayOverlay;
     private CpsDisplayOverlay cpsDisplayOverlay;
     private KeystrokesOverlay keystrokesOverlay;
-    private final Map<String, EffectModOverlay> effectOverlays = new HashMap<>();
     private ModMenuOverlay modMenuOverlay;
     private boolean modMenuOpen = false;
     private boolean customizeOpen = false;
@@ -283,22 +279,6 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             if (keystrokesOverlay == null) keystrokesOverlay = new KeystrokesOverlay(activity);
             keystrokesOverlay.showImmediate(pos[0], pos[1]);
             overlays.add(keystrokesOverlay);
-            nextY += SPACING;
-        }
-
-        String[] effectIds = {
-                ModIds.NO_FOG, ModIds.MOTION_BLUR
-        };
-        for (String id : effectIds) {
-            if (!modManager.isModAdded(id)) continue;
-            int[] pos = getStartPosition(id, START_X, nextY);
-            EffectModOverlay overlay = effectOverlays.get(id);
-            if (overlay == null) {
-                overlay = new EffectModOverlay(activity, id);
-                effectOverlays.put(id, overlay);
-            }
-            overlay.showImmediate(pos[0], pos[1]);
-            overlays.add(overlay);
             nextY += SPACING;
         }
     }

@@ -13,7 +13,7 @@ namespace {
 
 constexpr char kLogTag[] = "XeloZoom";
 constexpr float kDefaultFov = 70.0f;
-constexpr float kMinimumFov = 20.58f;
+constexpr float kMinimumFov = 10.0f;
 constexpr float kAnimationStep = 0.2f;
 
 using GetFovFn = float (*)(void*, float, int);

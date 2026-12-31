@@ -125,7 +125,7 @@ public class ZoomOverlay extends BaseOverlayButton {
         if (!initialized) return;
         int zoomPercent = InbuiltModManager.getInstance(activity).getZoomLevel();
         float normalFov = 70.0f;
-        float minimumFov = 20.58f;
+        float minimumFov = 10.0f;
         float zoomLevel = normalFov - (normalFov - minimumFov) * zoomPercent / 100.0f;
         ZoomMod.nativeSetZoomLevel(zoomLevel);
     }
