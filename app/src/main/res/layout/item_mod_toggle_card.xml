@@ -7,29 +7,28 @@
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_horizontal"
-    android:minHeight="190dp"
+    android:minHeight="200dp"
     android:orientation="vertical"
     android:padding="12dp">
 
-    <LinearLayout
-        android:layout_width="76dp"
-        android:layout_height="48dp"
-        android:layout_gravity="center_horizontal"
-        android:gravity="center"
-        android:orientation="horizontal">
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="64dp">
 
         <ImageView
             android:id="@+id/mod_icon"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center"
             android:importantForAccessibility="no"
             android:scaleType="centerInside" />
 
         <ImageButton
             android:id="@+id/mod_settings_button"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginStart="4dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="top|start"
+            android:layout_margin="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Module settings"
             android:padding="6dp"
@@ -37,7 +36,7 @@
             android:src="@drawable/ic_settings"
             android:tint="#E8E6EF"
             android:visibility="gone" />
-    </LinearLayout>
+    </FrameLayout>
 
     <TextView
         android:id="@+id/mod_name"

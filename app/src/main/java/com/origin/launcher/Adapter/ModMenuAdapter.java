@@ -54,6 +54,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     private final OnModSettingsListener settingsListener;
     private final Set<ViewHolder> boundHolders = new HashSet<>();
     private int cardOpacity = 100;
+    private boolean entranceAnimationsEnabled = true;
 
     public ModMenuAdapter(List<ModEntry> mods, InbuiltModManager modManager,
                           OnModToggleListener toggleListener) {
@@ -101,7 +102,13 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         // Keep card tapping as an alternative to the single action button.
         holder.itemView.setOnClickListener(v -> toggleMod(holder));
         holder.modToggleButton.setOnClickListener(v -> toggleMod(holder));
-        animateCardEntrance(holder.itemView, position);
+        if (entranceAnimationsEnabled) {
+            animateCardEntrance(holder.itemView, position);
+        }
+    }
+
+    public void setEntranceAnimationsEnabled(boolean enabled) {
+        entranceAnimationsEnabled = enabled;
     }
 
     @Override

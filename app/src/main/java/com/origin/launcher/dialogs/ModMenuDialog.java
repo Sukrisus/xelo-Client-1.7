@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -68,6 +69,7 @@ public class ModMenuDialog {
     private LinearLayout categoryTabs;
     private LinearLayout modPageContainer;
     private LinearLayout visualSettingsContainer;
+    private ScrollView moduleSettingsScroll;
     private LinearLayout moduleSettingsContainer;
     private View categoryScroll;
     private RecyclerView modGrid;
@@ -82,6 +84,7 @@ public class ModMenuDialog {
     private boolean isClosing;
     private boolean isEditing;
     private boolean tabTransitionRunning;
+    private boolean settingsTransitionRunning;
     private String settingsModId;
     private long lastEditTapTime;
 
@@ -140,6 +143,7 @@ public class ModMenuDialog {
         lastEditTapTime = 0;
         hasAnimated = false;
         tabTransitionRunning = false;
+        settingsTransitionRunning = false;
         tabAnimationGeneration++;
         settingsModId = null;
 
@@ -153,6 +157,7 @@ public class ModMenuDialog {
         dialog = new Dialog(activity) {
             @Override
             public void onBackPressed() {
+                if (settingsTransitionRunning) return;
                 if (settingsModId != null) {
                     showModMenuPage();
                 } else {
@@ -164,6 +169,7 @@ public class ModMenuDialog {
         dialog.setOnDismissListener(d -> {
             isClosing = false;
             tabTransitionRunning = false;
+            settingsTransitionRunning = false;
             tabAnimationGeneration++;
             // Opening the editor dismisses this window without leaving gameplay.
             // Keep overlays hidden until the editor and mod menu are both closed.
@@ -213,12 +219,8 @@ public class ModMenuDialog {
         categoryScroll = panel.findViewById(R.id.category_scroll);
         modPageContainer = panel.findViewById(R.id.mod_page_container);
         modGrid = panel.findViewById(R.id.mod_grid);
-        moduleSettingsContainer = new LinearLayout(activity);
-        moduleSettingsContainer.setOrientation(LinearLayout.VERTICAL);
-        moduleSettingsContainer.setPadding(dp(4), dp(8), dp(4), dp(4));
-        moduleSettingsContainer.setVisibility(View.GONE);
-        modPageContainer.addView(moduleSettingsContainer, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        moduleSettingsScroll = panel.findViewById(R.id.module_settings_scroll);
+        moduleSettingsContainer = panel.findViewById(R.id.module_settings_container);
         visualSettingsContainer = new LinearLayout(activity);
         visualSettingsContainer.setOrientation(LinearLayout.VERTICAL);
         visualSettingsContainer.setPadding(dp(2), dp(2), dp(2), dp(2));
@@ -247,10 +249,11 @@ public class ModMenuDialog {
     }
 
     private void openCustomizeEditor() {
-        if (!isShowing() || isClosing || customizeDialog != null) return;
+        if (!isShowing() || isClosing || customizeDialog != null || settingsTransitionRunning) return;
 
         isEditing = true;
         tabTransitionRunning = false;
+        settingsTransitionRunning = false;
         tabAnimationGeneration++;
         if (categoryContent != null) categoryContent.animate().cancel();
         if (panel != null) panel.animate().cancel();
@@ -365,6 +368,7 @@ public class ModMenuDialog {
             int horizontalPadding = dp(10);
             tab.setPadding(horizontalPadding, dp(8), horizontalPadding, dp(8));
             tab.setOnClickListener(v -> {
+                if (settingsTransitionRunning) return;
                 if (page != index) {
                     int direction = index > page ? 1 : -1;
                     page = index;
@@ -462,40 +466,90 @@ public class ModMenuDialog {
     }
 
     private void openModuleSettings(String modId) {
-        if (!hasModuleSettings(modId) || moduleSettingsContainer == null) return;
+        if (!hasModuleSettings(modId) || moduleSettingsContainer == null
+                || settingsTransitionRunning || tabTransitionRunning) return;
+        animateSettingsTransition(true, modId);
+    }
+
+    private void showModMenuPage() {
+        if (settingsModId == null || moduleSettingsContainer == null
+                || settingsTransitionRunning) return;
+        animateSettingsTransition(false, null);
+    }
+
+    private void showModuleSettingsPage(String modId) {
         settingsModId = modId;
-        tabTransitionRunning = false;
-        tabAnimationGeneration++;
-        if (categoryContent != null) {
-            categoryContent.animate().cancel();
-            categoryContent.setTranslationX(0f);
-            categoryContent.setTranslationY(0f);
-            categoryContent.setAlpha(1f);
-        }
         categoryScroll.setVisibility(View.GONE);
         modGrid.setVisibility(View.GONE);
         modPageContainer.setVisibility(View.VISIBLE);
+        moduleSettingsScroll.setVisibility(View.VISIBLE);
         moduleSettingsContainer.setVisibility(View.VISIBLE);
         buildModuleSettings(modId);
     }
 
-    private void showModMenuPage() {
-        if (settingsModId == null || moduleSettingsContainer == null) return;
+    private void showModMenuPageImmediate() {
         settingsModId = null;
+        moduleSettingsScroll.setVisibility(View.GONE);
         moduleSettingsContainer.removeAllViews();
-        moduleSettingsContainer.setVisibility(View.GONE);
         categoryScroll.setVisibility(View.VISIBLE);
         modGrid.setVisibility(View.VISIBLE);
-        if (categoryContent != null) {
-            categoryContent.setTranslationX(0f);
-            categoryContent.setTranslationY(0f);
-            categoryContent.setAlpha(1f);
+        renderModGrid(false);
+    }
+
+    /** Cross-fades and slides the whole content viewport so layout changes never jump. */
+    private void animateSettingsTransition(final boolean opening, final String modId) {
+        if (categoryContent == null) {
+            if (opening) showModuleSettingsPage(modId);
+            else showModMenuPageImmediate();
+            return;
         }
-        renderModGrid();
+
+        final int generation = ++tabAnimationGeneration;
+        settingsTransitionRunning = true;
+        tabTransitionRunning = true;
+        categoryContent.animate().cancel();
+        categoryContent.setTranslationY(0f);
+        categoryContent.setTranslationX(0f);
+        categoryContent.setAlpha(1f);
+        final int direction = opening ? 1 : -1;
+        final float distance = dp(24);
+
+        categoryContent.animate()
+                .translationX(-direction * distance)
+                .alpha(0f)
+                .setStartDelay(0)
+                .setDuration(140)
+                .setInterpolator(new AccelerateInterpolator())
+                .withEndAction(() -> {
+                    if (generation != tabAnimationGeneration || !isShowing()) return;
+                    if (opening) showModuleSettingsPage(modId);
+                    else showModMenuPageImmediate();
+
+                    categoryContent.setTranslationY(0f);
+                    categoryContent.setTranslationX(direction * distance);
+                    categoryContent.setAlpha(0f);
+                    categoryContent.animate()
+                            .translationX(0f)
+                            .alpha(1f)
+                            .setStartDelay(0)
+                            .setDuration(220)
+                            .setInterpolator(new DecelerateInterpolator())
+                            .withEndAction(() -> {
+                                if (generation == tabAnimationGeneration) {
+                                    settingsTransitionRunning = false;
+                                    tabTransitionRunning = false;
+                                }
+                            })
+                            .start();
+                })
+                .start();
     }
 
     private void render() {
         if (settingsModId != null) {
+            categoryScroll.setVisibility(View.GONE);
+            modGrid.setVisibility(View.GONE);
+            moduleSettingsScroll.setVisibility(View.VISIBLE);
             buildModuleSettings(settingsModId);
             return;
         }
@@ -503,6 +557,10 @@ public class ModMenuDialog {
     }
 
     private void renderModGrid() {
+        renderModGrid(true);
+    }
+
+    private void renderModGrid(boolean animateCards) {
         modPageContainer.setVisibility(View.VISIBLE);
         modGrid.setVisibility(View.VISIBLE);
 
@@ -523,6 +581,7 @@ public class ModMenuDialog {
         modAdapter = new ModMenuAdapter(entries,
                 InbuiltModManager.getInstance(activity), this::onModToggleChanged,
                 this::openModuleSettings);
+        modAdapter.setEntranceAnimationsEnabled(animateCards);
         modAdapter.setCardOpacity(cardOpacity);
 
         final int cardCount = entries.size();
@@ -704,13 +763,18 @@ public class ModMenuDialog {
         Button backButton = new Button(activity);
         backButton.setText("Back");
         backButton.setAllCaps(false);
+        backButton.setTextSize(14);
+        backButton.setMinWidth(dp(120));
+        backButton.setMinHeight(dp(40));
+        backButton.setPadding(dp(16), 0, dp(16), 0);
         backButton.setTypeface(googleSans(R.font.google_sans_regular), Typeface.NORMAL);
         backButton.setTextColor(TEXT_PRIMARY);
         backButton.setBackground(shape(SELECTED_COLOR, dp(12)));
         backButton.setOnClickListener(v -> showModMenuPage());
         LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        backParams.setMargins(0, dp(16), 0, 0);
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+        backParams.gravity = Gravity.CENTER_HORIZONTAL;
+        backParams.setMargins(0, dp(12), 0, 0);
         moduleSettingsContainer.addView(backButton, backParams);
     }
 
@@ -908,6 +972,7 @@ public class ModMenuDialog {
 
         isClosing = true;
         tabTransitionRunning = false;
+        settingsTransitionRunning = false;
         tabAnimationGeneration++;
         if (categoryContent != null) categoryContent.animate().cancel();
         panel.animate().cancel();

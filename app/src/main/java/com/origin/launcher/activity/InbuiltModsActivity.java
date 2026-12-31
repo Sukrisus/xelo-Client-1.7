@@ -1,5 +1,6 @@
 package com.origin.launcher.activity;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.ImageButton;
@@ -17,17 +18,17 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Adapter.InbuiltModsAdapter;
 import com.origin.launcher.animation.DynamicAnim;
-import com.origin.launcher.dialogs.InbuiltModsCustomizeDialog;
 
 import java.util.List;
 
 public class InbuiltModsActivity extends BaseThemedActivity {
 
+    private static final int REQ_CUSTOMIZE_INBUILT = 1001;
+
     private RecyclerView recyclerView;
     private InbuiltModsAdapter adapter;
     private InbuiltModManager modManager;
     private TextView emptyText;
-    private InbuiltModsCustomizeDialog customizeDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,34 +92,24 @@ public class InbuiltModsActivity extends BaseThemedActivity {
         recyclerView.setVisibility(mods.isEmpty() ? View.GONE : View.VISIBLE);
         recyclerView.post(() -> DynamicAnim.staggerRecyclerChildren(recyclerView));
     }
-    
+
     private void openCustomizeEditor() {
-        if (isFinishing() || isDestroyed() || (customizeDialog != null && customizeDialog.isShowing())) {
-            return;
-        }
+        if (isFinishing() || isDestroyed()) return;
         try {
-            customizeDialog = new InbuiltModsCustomizeDialog(this, true);
-            customizeDialog.setOnDismissListener(dialog -> customizeDialog = null);
-            customizeDialog.show();
+            Intent intent = new Intent(this, InbuiltModsCustomizeActivity.class);
+            startActivityForResult(intent, REQ_CUSTOMIZE_INBUILT);
         } catch (RuntimeException error) {
             android.util.Log.e("InbuiltModsActivity", "Could not open customization editor", error);
-            if (customizeDialog != null) {
-                customizeDialog.setOnDismissListener(null);
-                customizeDialog.dismiss();
-                customizeDialog = null;
-            }
             Toast.makeText(this, "Could not open the customization editor",
                     Toast.LENGTH_LONG).show();
         }
     }
 
     @Override
-    protected void onDestroy() {
-        if (customizeDialog != null) {
-            customizeDialog.setOnDismissListener(null);
-            customizeDialog.dismiss();
-            customizeDialog = null;
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_CUSTOMIZE_INBUILT && resultCode == RESULT_OK) {
+            loadMods();
         }
-        super.onDestroy();
     }
 }

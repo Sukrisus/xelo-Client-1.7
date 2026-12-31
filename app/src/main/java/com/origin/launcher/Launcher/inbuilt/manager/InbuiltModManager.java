@@ -43,7 +43,7 @@ public class InbuiltModManager {
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
     private static final int DEFAULT_OVERLAY_BUTTON_OPACITY = 100;
     private static final int DEFAULT_ZOOM_LEVEL = 50;
-    private static final int DEFAULT_MOTION_BLUR_AMOUNT = 100;
+    private static final int DEFAULT_MOTION_BLUR_AMOUNT = 50;
     private static final int DEFAULT_MOD_MENU_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_PANEL_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_CARD_OPACITY = 100;

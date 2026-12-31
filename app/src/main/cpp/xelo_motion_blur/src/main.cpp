@@ -715,7 +715,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_MotionBlurMod_nativeSetAmount(
         JNIEnv*, jclass, jfloat value) {
     if (!std::isfinite(value)) value = 1.0f;
-    amountScale.store(std::max(0.0f, std::min(1.0f, value)),
+    amountScale.store(std::max(0.0f, std::min(2.0f, value)),
             std::memory_order_release);
     resetFrame.store(true, std::memory_order_release);
     resetRequested.store(true, std::memory_order_release);

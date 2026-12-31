@@ -52,9 +52,9 @@ public class MotionBlurMod {
         return enabled;
     }
 
-    /** Sets the blend strength as a percentage, preserving 100 as the original strength. */
+    /** 50% preserves the original strength; 100% doubles it. */
     public static synchronized void setAmount(int percent) {
-        amount = Math.max(0, Math.min(100, percent)) / 100.0f;
+        amount = Math.max(0, Math.min(100, percent)) / 50.0f;
         if (!loaded || !NativeModRuntime.isGameProcessReady()) return;
         try {
             nativeSetAmount(amount);
