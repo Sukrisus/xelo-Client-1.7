@@ -11,7 +11,6 @@ import com.origin.launcher.R;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
-import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NoFogMod;
 
 /** Draggable in the editor and tappable in gameplay for a native effect. */
@@ -46,8 +45,6 @@ public class EffectModOverlay extends BaseOverlayButton {
     @Override
     protected int getIconResource() {
         switch (modId) {
-            case ModIds.THIRD_PERSON_NAMETAG:
-                return R.drawable.ic_nametag;
             case ModIds.NO_FOG:
                 return R.drawable.ic_no_fog;
             case ModIds.FULLBRIGHT:
@@ -61,8 +58,6 @@ public class EffectModOverlay extends BaseOverlayButton {
 
     private boolean isNativeEnabled() {
         switch (modId) {
-            case ModIds.THIRD_PERSON_NAMETAG:
-                return NameTagMod.isPatched();
             case ModIds.NO_FOG:
                 return NoFogMod.isEnabled();
             case ModIds.FULLBRIGHT:
@@ -96,9 +91,6 @@ public class EffectModOverlay extends BaseOverlayButton {
         final boolean target = !isNativeEnabled();
         final boolean success;
         switch (modId) {
-            case ModIds.THIRD_PERSON_NAMETAG:
-                success = target ? NameTagMod.patch() : NameTagMod.unpatch();
-                break;
             case ModIds.NO_FOG:
                 success = NoFogMod.setEnabled(target);
                 break;

@@ -544,7 +544,7 @@ public class ModMenuDialog {
                         ModIds.CAMERA_PERSPECTIVE, ModIds.FREELOOK};
             case 2: // Visual
                 return new String[]{ModIds.FPS_DISPLAY, ModIds.TOGGLE_HUD,
-                        ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
+                        ModIds.MOTION_BLUR, ModIds.NO_FOG,
                         ModIds.FULLBRIGHT, ModIds.KEYSTROKES, ModIds.SKIN_LAYERS};
             case 3: // Misc
             default:
@@ -570,8 +570,6 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_fps_display);
             case ModIds.TOGGLE_HUD:
                 return activity.getString(R.string.inbuilt_mod_hud);
-            case ModIds.THIRD_PERSON_NAMETAG:
-                return activity.getString(R.string.inbuilt_mod_nametag);
             case ModIds.MOTION_BLUR:
                 return activity.getString(R.string.inbuilt_mod_motion_blur);
             case ModIds.NO_FOG:

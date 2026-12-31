@@ -284,7 +284,6 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         if (gridManager.isModAdded(ModIds.CAMERA_PERSPECTIVE)) addModButton(grid, getInitialIconForMod(ModIds.CAMERA_PERSPECTIVE), ModIds.CAMERA_PERSPECTIVE);
         if (gridManager.isModAdded(ModIds.ZOOM)) addModButton(grid, getInitialIconForMod(ModIds.ZOOM), ModIds.ZOOM);
         if (gridManager.isModAdded(ModIds.KEYSTROKES)) addModButton(grid, getInitialIconForMod(ModIds.KEYSTROKES), ModIds.KEYSTROKES);
-        if (gridManager.isModAdded(ModIds.THIRD_PERSON_NAMETAG)) addModButton(grid, getInitialIconForMod(ModIds.THIRD_PERSON_NAMETAG), ModIds.THIRD_PERSON_NAMETAG);
         if (gridManager.isModAdded(ModIds.NO_FOG)) addModButton(grid, getInitialIconForMod(ModIds.NO_FOG), ModIds.NO_FOG);
         if (gridManager.isModAdded(ModIds.FULLBRIGHT)) addModButton(grid, getInitialIconForMod(ModIds.FULLBRIGHT), ModIds.FULLBRIGHT);
         if (gridManager.isModAdded(ModIds.MOTION_BLUR)) addModButton(grid, getInitialIconForMod(ModIds.MOTION_BLUR), ModIds.MOTION_BLUR);
@@ -412,7 +411,6 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             modZoomKeybinds.put(ModIds.ZOOM, savedKeybind > 0 ? savedKeybind : KeyEvent.KEYCODE_C);
         }
         if (manager.isModAdded(ModIds.KEYSTROKES)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.KEYSTROKES, getInitialIconForMod(ModIds.KEYSTROKES)));
-        if (manager.isModAdded(ModIds.THIRD_PERSON_NAMETAG)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.THIRD_PERSON_NAMETAG, getInitialIconForMod(ModIds.THIRD_PERSON_NAMETAG)));
         if (manager.isModAdded(ModIds.NO_FOG)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.NO_FOG, getInitialIconForMod(ModIds.NO_FOG)));
         if (manager.isModAdded(ModIds.FULLBRIGHT)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.FULLBRIGHT, getInitialIconForMod(ModIds.FULLBRIGHT)));
         if (manager.isModAdded(ModIds.MOTION_BLUR)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.MOTION_BLUR, getInitialIconForMod(ModIds.MOTION_BLUR)));
@@ -521,7 +519,6 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.f5_unpress;
             case ModIds.ZOOM: return R.drawable.zoom_unpress;
             case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
-            case ModIds.THIRD_PERSON_NAMETAG: return R.drawable.ic_nametag;
             case ModIds.NO_FOG: return R.drawable.ic_no_fog;
             case ModIds.FULLBRIGHT: return R.drawable.ic_fullbright;
             case ModIds.MOTION_BLUR: return R.drawable.ic_motion_blur;
@@ -546,7 +543,6 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.ic_camera;
             case ModIds.ZOOM: return R.drawable.ic_zoom;
             case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
-            case ModIds.THIRD_PERSON_NAMETAG: return R.drawable.ic_nametag;
             case ModIds.NO_FOG: return R.drawable.ic_no_fog;
             case ModIds.FULLBRIGHT: return R.drawable.ic_fullbright;
             case ModIds.MOTION_BLUR: return R.drawable.ic_motion_blur;

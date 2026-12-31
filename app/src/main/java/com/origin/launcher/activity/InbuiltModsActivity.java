@@ -71,8 +71,7 @@ public class InbuiltModsActivity extends BaseThemedActivity {
                     getString(enable ? R.string.inbuilt_mod_added : R.string.inbuilt_mod_removed,
                             mod.getName()),
                     Toast.LENGTH_SHORT).show();
-            if (!ModIds.THIRD_PERSON_NAMETAG.equals(mod.getId())
-                    && !ModIds.MOTION_BLUR.equals(mod.getId())
+            if (!ModIds.MOTION_BLUR.equals(mod.getId())
                     && !ModIds.NO_FOG.equals(mod.getId())
                     && !ModIds.FULLBRIGHT.equals(mod.getId())) {
                 modManager.applyAllPatches(this);

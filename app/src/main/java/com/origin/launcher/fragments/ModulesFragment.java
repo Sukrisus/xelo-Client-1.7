@@ -482,6 +482,11 @@ public class ModulesFragment extends BaseThemedFragment {
             moduleItems.add(new ModuleItem("No hurt cam", "allows you to toggle the in-game hurt cam", "Nohurtcam"));
             moduleItems.add(new ModuleItem("No Fog", "removes fog to improve visibility", ModIds.NO_FOG));
             moduleItems.add(new ModuleItem("Fullbright", "makes dark areas fully visible", ModIds.FULLBRIGHT));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_nametag),
+                    getString(R.string.inbuilt_mod_nametag_desc),
+                    ModIds.THIRD_PERSON_NAMETAG
+            ));
             moduleItems.add(new ModuleItem("Particles Disabler", "allows you to toggle the in-game particles", "particles_disabler"));
             moduleItems.add(new ModuleItem("Java Fancy Clouds", "Changes the clouds to Java Fancy Clouds", "java_clouds"));
             //moduleItems.add(new ModuleItem("Java Cubemap", "improves the in-game cubemap bringing it abit lower", "java_cubemap"));
@@ -935,7 +940,8 @@ public class ModulesFragment extends BaseThemedFragment {
     }
 
     private boolean isManagedModule(String configKey) {
-        return ModIds.NO_FOG.equals(configKey) || ModIds.FULLBRIGHT.equals(configKey);
+        return ModIds.NO_FOG.equals(configKey) || ModIds.FULLBRIGHT.equals(configKey)
+                || ModIds.THIRD_PERSON_NAMETAG.equals(configKey);
     }
 
     private void onModuleToggle(ModuleItem module, boolean isEnabled,

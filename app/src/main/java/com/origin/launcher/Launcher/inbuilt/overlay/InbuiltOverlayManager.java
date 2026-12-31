@@ -287,8 +287,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         }
 
         String[] effectIds = {
-                ModIds.THIRD_PERSON_NAMETAG, ModIds.NO_FOG,
-                ModIds.FULLBRIGHT, ModIds.MOTION_BLUR
+                ModIds.NO_FOG, ModIds.FULLBRIGHT, ModIds.MOTION_BLUR
         };
         for (String id : effectIds) {
             if (!modManager.isModAdded(id)) continue;
@@ -326,8 +325,8 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     }
 
     private boolean isNativeEffectMod(String modId) {
-        return ModIds.THIRD_PERSON_NAMETAG.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
-                || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId);
+        return ModIds.MOTION_BLUR.equals(modId) || ModIds.NO_FOG.equals(modId)
+                || ModIds.FULLBRIGHT.equals(modId);
     }
 
     public void toggleMod(String modId) {
