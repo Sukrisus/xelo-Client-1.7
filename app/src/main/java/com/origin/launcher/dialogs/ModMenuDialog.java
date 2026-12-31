@@ -48,8 +48,8 @@ public class ModMenuDialog {
             R.drawable.ic_menu_visual, R.drawable.ic_menu_misc, R.drawable.ic_settings};
     private static final int SETTINGS_PAGE = 4;
 
-    private static final int DEFAULT_SLIDE_IN_DURATION = 220;
-    private static final int DEFAULT_SLIDE_OUT_DURATION = 180;
+    private static final int DEFAULT_SLIDE_IN_DURATION = 180;
+    private static final int DEFAULT_SLIDE_OUT_DURATION = 140;
     private static final int MIN_SLIDE_DURATION = 80;
     private static final int MAX_SLIDE_DURATION = 500;
     private static final PathInterpolator EASE_OUT =
@@ -327,7 +327,7 @@ public class ModMenuDialog {
     private void maybeAnimateOpen() {
         if (hasAnimated || isClosing || panel == null || !isShowing()) return;
         hasAnimated = true;
-        float distance = panel.getHeight() > 0 ? panel.getHeight() * 0.35f : dp(80);
+        float distance = dp(24);
         panel.setAlpha(0f);
         panel.setTranslationY(distance);
         panel.animate()
@@ -343,7 +343,7 @@ public class ModMenuDialog {
             categoryContent.animate().cancel();
             categoryContent.setTranslationX(0f);
             categoryContent.setAlpha(0f);
-            categoryContent.setTranslationY(dp(16));
+            categoryContent.setTranslationY(dp(12));
             categoryContent.animate()
                     .alpha(1f)
                     .translationY(0f)
@@ -459,19 +459,19 @@ public class ModMenuDialog {
         categoryContent.setTranslationY(0f);
         categoryContent.setTranslationX(0f);
         categoryContent.setAlpha(1f);
-        final float width = categoryContent.getWidth() > 0
-                ? categoryContent.getWidth() : dp(320);
+        final float distance = dp(24);
         categoryContent.animate()
-                .translationX(-direction * width)
+                .translationX(-direction * distance)
                 .alpha(0f)
                 .setStartDelay(0)
                 .setDuration(slideOutDuration)
                 .setInterpolator(EASE_IN)
+                .withLayer()
                 .withEndAction(() -> {
                     if (generation != tabAnimationGeneration || !isShowing()) return;
                     render();
                     categoryContent.setTranslationY(0f);
-                    categoryContent.setTranslationX(direction * width);
+                    categoryContent.setTranslationX(direction * distance);
                     categoryContent.setAlpha(0f);
                     categoryContent.animate()
                             .translationX(0f)
@@ -482,6 +482,7 @@ public class ModMenuDialog {
                             .withLayer()
                             .withEndAction(() -> {
                                 if (generation == tabAnimationGeneration) {
+                                    categoryContent.setTranslationY(0f);
                                     categoryContent.setTranslationX(0f);
                                     categoryContent.setAlpha(1f);
                                     tabTransitionRunning = false;
@@ -551,6 +552,7 @@ public class ModMenuDialog {
                 .setStartDelay(0)
                 .setDuration(slideOutDuration)
                 .setInterpolator(EASE_IN)
+                .withLayer()
                 .withEndAction(() -> {
                     if (generation != tabAnimationGeneration || !isShowing()) return;
                     if (opening) showModuleSettingsPage(modId);
@@ -568,6 +570,9 @@ public class ModMenuDialog {
                             .withLayer()
                             .withEndAction(() -> {
                                 if (generation == tabAnimationGeneration) {
+                                    categoryContent.setTranslationY(0f);
+                                    categoryContent.setTranslationX(0f);
+                                    categoryContent.setAlpha(1f);
                                     settingsTransitionRunning = false;
                                     tabTransitionRunning = false;
                                 }
@@ -1018,7 +1023,7 @@ public class ModMenuDialog {
         if (categoryContent != null) categoryContent.animate().cancel();
         panel.animate().cancel();
         final Dialog closingDialog = dialog;
-        float distance = panel.getHeight() > 0 ? panel.getHeight() * 0.35f : dp(80);
+        float distance = dp(24);
         panel.animate()
                 .alpha(0f)
                 .translationY(distance)

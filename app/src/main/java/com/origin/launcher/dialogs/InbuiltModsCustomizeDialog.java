@@ -17,6 +17,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.Animation;
 import android.view.animation.AnimationUtils;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -296,7 +297,6 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         if (gridManager.isModAdded(ModIds.FPS_DISPLAY)) addModButton(grid, getInitialIconForMod(ModIds.FPS_DISPLAY), ModIds.FPS_DISPLAY);
         if (gridManager.isModAdded(ModIds.CPS_DISPLAY)) addModButton(grid, getInitialIconForMod(ModIds.CPS_DISPLAY), ModIds.CPS_DISPLAY);
         if (gridManager.isModAdded(ModIds.KEYSTROKES)) addModButton(grid, getInitialIconForMod(ModIds.KEYSTROKES), ModIds.KEYSTROKES);
-        if (gridManager.isModAdded(ModIds.MOTION_BLUR)) addModButton(grid, getInitialIconForMod(ModIds.MOTION_BLUR), ModIds.MOTION_BLUR);
 
         InbuiltModSizeStore sizeStore = InbuiltModSizeStore.getInstance();
         for (Map.Entry<String, View> e : modButtons.entrySet()) {
@@ -327,6 +327,8 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         adapter.submitList(getEnabledMods());
 
         customizeButton.setOnClickListener(v -> {
+            adapterContainer.animate().cancel();
+            bottomButtons.animate().cancel();
             Animation anim = AnimationUtils.loadAnimation(getContext(), R.anim.button_pop);
             v.startAnimation(anim);
             v.postDelayed(() -> {
@@ -334,24 +336,29 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                 isAdapterVisible = show;
                 adapterContainer.post(() -> {
                     float panelW = dpToPx(280);
-                    int duration = 200;
+                    int duration = 180;
                     if (show) {
                         boolean isEmpty = adapter.getItemCount() == 0;
                         adapterRecyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
                         emptyAdapterText.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
                         adapterContainer.setVisibility(View.VISIBLE);
                         adapterContainer.setTranslationX(panelW);
-                        adapterContainer.animate().translationX(0f).setDuration(duration).start();
-                        bottomButtons.animate().translationX(-(panelW - dpToPx(200))).setDuration(duration).start();
+                        adapterContainer.animate().translationX(0f).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer().start();
+                        bottomButtons.animate().translationX(-(panelW - dpToPx(200))).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer().start();
                     } else {
-                        adapterContainer.animate().translationX(panelW).setDuration(duration).withEndAction(() -> adapterContainer.setVisibility(View.GONE)).start();
-                        bottomButtons.animate().translationX(0f).setDuration(duration).start();
+                        adapterContainer.animate().translationX(panelW).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer()
+                        .withEndAction(() -> {
+                            if (!isAdapterVisible) adapterContainer.setVisibility(View.GONE);
+                        }).start();
+                        bottomButtons.animate().translationX(0f).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer().start();
                     }
                 });
             }, 150);
         });
 
         resetButton.setOnClickListener(v -> {
+            adapterContainer.animate().cancel();
+            bottomButtons.animate().cancel();
             Animation anim = AnimationUtils.loadAnimation(getContext(), R.anim.button_pop);
             v.startAnimation(anim);
             v.postDelayed(() -> {
@@ -361,10 +368,13 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                 adapter.submitList(getEnabledMods());
                 isResetting = false;
                 float panelW = dpToPx(280);
-                int duration = 200;
+                int duration = 180;
                 isAdapterVisible = false;
-                adapterContainer.animate().translationX(panelW).setDuration(duration).withEndAction(() -> adapterContainer.setVisibility(View.GONE)).start();
-                bottomButtons.animate().translationX(0f).setDuration(duration).start();
+                adapterContainer.animate().translationX(panelW).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer()
+                        .withEndAction(() -> {
+                            if (!isAdapterVisible) adapterContainer.setVisibility(View.GONE);
+                        }).start();
+                bottomButtons.animate().translationX(0f).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer().start();
             }, 150);
         });
 
@@ -416,7 +426,6 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         if (manager.isModAdded(ModIds.FPS_DISPLAY)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.FPS_DISPLAY, getInitialIconForMod(ModIds.FPS_DISPLAY)));
         if (manager.isModAdded(ModIds.CPS_DISPLAY)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.CPS_DISPLAY, getInitialIconForMod(ModIds.CPS_DISPLAY)));
         if (manager.isModAdded(ModIds.KEYSTROKES)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.KEYSTROKES, getInitialIconForMod(ModIds.KEYSTROKES)));
-        if (manager.isModAdded(ModIds.MOTION_BLUR)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.MOTION_BLUR, getInitialIconForMod(ModIds.MOTION_BLUR)));
         return list;
     }
 

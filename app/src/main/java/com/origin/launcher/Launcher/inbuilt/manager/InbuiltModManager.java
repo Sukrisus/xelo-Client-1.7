@@ -50,8 +50,8 @@ public class InbuiltModManager {
     private static final int DEFAULT_MOD_MENU_PANEL_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_CARD_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_TAB_OPACITY = 100;
-    private static final int DEFAULT_MOD_MENU_SLIDE_IN_DURATION = 220;
-    private static final int DEFAULT_MOD_MENU_SLIDE_OUT_DURATION = 180;
+    private static final int DEFAULT_MOD_MENU_SLIDE_IN_DURATION = 180;
+    private static final int DEFAULT_MOD_MENU_SLIDE_OUT_DURATION = 140;
     private static final int MIN_MOD_MENU_ANIMATION_DURATION = 80;
     private static final int MAX_MOD_MENU_ANIMATION_DURATION = 500;
 
