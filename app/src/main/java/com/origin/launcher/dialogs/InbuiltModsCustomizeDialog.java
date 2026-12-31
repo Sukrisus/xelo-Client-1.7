@@ -283,6 +283,8 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         if (gridManager.isModAdded(ModIds.HOTBAR_NINE)) addModButton(grid, getInitialIconForMod(ModIds.HOTBAR_NINE), ModIds.HOTBAR_NINE);
         if (gridManager.isModAdded(ModIds.CAMERA_PERSPECTIVE)) addModButton(grid, getInitialIconForMod(ModIds.CAMERA_PERSPECTIVE), ModIds.CAMERA_PERSPECTIVE);
         if (gridManager.isModAdded(ModIds.ZOOM)) addModButton(grid, getInitialIconForMod(ModIds.ZOOM), ModIds.ZOOM);
+        if (gridManager.isModAdded(ModIds.FPS_DISPLAY)) addModButton(grid, getInitialIconForMod(ModIds.FPS_DISPLAY), ModIds.FPS_DISPLAY);
+        if (gridManager.isModAdded(ModIds.CPS_DISPLAY)) addModButton(grid, getInitialIconForMod(ModIds.CPS_DISPLAY), ModIds.CPS_DISPLAY);
         if (gridManager.isModAdded(ModIds.KEYSTROKES)) addModButton(grid, getInitialIconForMod(ModIds.KEYSTROKES), ModIds.KEYSTROKES);
         if (gridManager.isModAdded(ModIds.NO_FOG)) addModButton(grid, getInitialIconForMod(ModIds.NO_FOG), ModIds.NO_FOG);
         if (gridManager.isModAdded(ModIds.MOTION_BLUR)) addModButton(grid, getInitialIconForMod(ModIds.MOTION_BLUR), ModIds.MOTION_BLUR);
@@ -409,6 +411,8 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             modZoomLevels.put(ModIds.ZOOM, savedZoom > 0 ? savedZoom : 50);
             modZoomKeybinds.put(ModIds.ZOOM, savedKeybind > 0 ? savedKeybind : KeyEvent.KEYCODE_C);
         }
+        if (manager.isModAdded(ModIds.FPS_DISPLAY)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.FPS_DISPLAY, getInitialIconForMod(ModIds.FPS_DISPLAY)));
+        if (manager.isModAdded(ModIds.CPS_DISPLAY)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.CPS_DISPLAY, getInitialIconForMod(ModIds.CPS_DISPLAY)));
         if (manager.isModAdded(ModIds.KEYSTROKES)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.KEYSTROKES, getInitialIconForMod(ModIds.KEYSTROKES)));
         if (manager.isModAdded(ModIds.NO_FOG)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.NO_FOG, getInitialIconForMod(ModIds.NO_FOG)));
         if (manager.isModAdded(ModIds.MOTION_BLUR)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.MOTION_BLUR, getInitialIconForMod(ModIds.MOTION_BLUR)));
@@ -516,6 +520,8 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             case ModIds.TOGGLE_HUD: return R.drawable.f1_unpress;
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.f5_unpress;
             case ModIds.ZOOM: return R.drawable.zoom_unpress;
+            case ModIds.FPS_DISPLAY: return R.drawable.ic_fps;
+            case ModIds.CPS_DISPLAY: return R.drawable.ic_cps;
             case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
             case ModIds.NO_FOG: return R.drawable.ic_no_fog;
             case ModIds.MOTION_BLUR: return R.drawable.ic_motion_blur;
@@ -539,6 +545,8 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             case ModIds.TOGGLE_HUD: return R.drawable.ic_hud;
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.ic_camera;
             case ModIds.ZOOM: return R.drawable.ic_zoom;
+            case ModIds.FPS_DISPLAY: return R.drawable.ic_fps;
+            case ModIds.CPS_DISPLAY: return R.drawable.ic_cps;
             case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
             case ModIds.NO_FOG: return R.drawable.ic_no_fog;
             case ModIds.MOTION_BLUR: return R.drawable.ic_motion_blur;

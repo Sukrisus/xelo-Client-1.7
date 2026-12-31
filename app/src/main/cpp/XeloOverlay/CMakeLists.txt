@@ -10,6 +10,7 @@ add_library(XeloOverlay SHARED
     src/extras/extras.cpp
     src/zoom/zoom.cpp
     src/counter/fps.cpp
+    src/input/keystrokes.cpp
 )
 
 target_include_directories(XeloOverlay PRIVATE 

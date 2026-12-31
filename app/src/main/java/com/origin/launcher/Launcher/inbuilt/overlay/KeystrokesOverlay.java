@@ -21,6 +21,7 @@ import android.widget.TextView;
 
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.KeystrokesMod;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,6 +39,7 @@ public class KeystrokesOverlay {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Set<Integer> pressedKeys = new HashSet<>();
     private final Map<Integer, TextView> keyViews = new HashMap<>();
+    private final Map<Integer, Boolean> keyVisualStates = new HashMap<>();
 
     private View overlayView;
     private WindowManager.LayoutParams windowParams;
@@ -45,6 +47,22 @@ public class KeystrokesOverlay {
     private Runnable pendingShow;
     private boolean touchPrimaryDown;
     private int lastMouseButtons;
+
+    private static final long NATIVE_POLL_INTERVAL_MS = 50;
+    private int nativeInputState;
+    private boolean nativeInputValid;
+    private boolean nativeReady;
+    private final Runnable nativePoll = new Runnable() {
+        @Override
+        public void run() {
+            if (!showing || !nativeReady) return;
+            int state = KeystrokesMod.getInputState();
+            nativeInputValid = state >= 0;
+            nativeInputState = nativeInputValid ? state : 0;
+            updateKeys();
+            if (showing && nativeReady) handler.postDelayed(this, NATIVE_POLL_INTERVAL_MS);
+        }
+    };
 
     public KeystrokesOverlay(Activity activity) {
         this.activity = activity;
@@ -97,6 +115,7 @@ public class KeystrokesOverlay {
         params.setMargins(margin, margin, margin, margin);
         key.setLayoutParams(params);
         keyViews.put(keyCode, key);
+        keyVisualStates.put(keyCode, false);
         return key;
     }
 
@@ -113,32 +132,63 @@ public class KeystrokesOverlay {
     }
 
     private View createContent() {
+        keyViews.clear();
+        keyVisualStates.clear();
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.CENTER_HORIZONTAL);
         int padding = dp(4);
         content.setPadding(padding, padding, padding, padding);
-        GradientDrawable background = new GradientDrawable();
-        background.setShape(GradientDrawable.RECTANGLE);
-        background.setCornerRadius(dp(8));
-        background.setColor(0x99101014);
-        content.setBackground(background);
+        // Keep the parent panel transparent. Individual keys keep their own
+        // backgrounds so pressed states remain visible without a black rectangle.
+        content.setBackground(null);
 
         addRow(content, new int[]{KeyEvent.KEYCODE_W}, "W");
         addRow(content, new int[]{KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D},
                 "A", "S", "D");
         addRow(content, new int[]{KeyEvent.KEYCODE_SPACE}, "SPACE");
-        addRow(content, new int[]{KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_CTRL_LEFT},
-                "SHIFT", "CTRL");
         addRow(content, new int[]{LEFT_MOUSE, RIGHT_MOUSE}, "LMB", "RMB");
 
-        // Right shift/control share the same visual key as their left counterparts.
-        keyViews.put(KeyEvent.KEYCODE_SHIFT_RIGHT, keyViews.get(KeyEvent.KEYCODE_SHIFT_LEFT));
-        keyViews.put(KeyEvent.KEYCODE_CTRL_RIGHT, keyViews.get(KeyEvent.KEYCODE_CTRL_LEFT));
         content.setAlpha(InbuiltModManager.getInstance(activity)
                 .getOverlayButtonOpacity(ModIds.KEYSTROKES) / 100f);
         updateKeys();
         return content;
+    }
+
+    private void startNativeInput() {
+        nativeReady = KeystrokesMod.setEnabled(true);
+        nativeInputState = 0;
+        nativeInputValid = false;
+        handler.removeCallbacks(nativePoll);
+        if (nativeReady) handler.post(nativePoll);
+    }
+
+    private void stopNativeInput() {
+        handler.removeCallbacks(nativePoll);
+        nativeReady = false;
+        nativeInputState = 0;
+        nativeInputValid = false;
+        KeystrokesMod.setEnabled(false);
+    }
+
+    private int nativeBitForKey(int keyCode) {
+        if (keyCode == KeyEvent.KEYCODE_W) return KeystrokesMod.INPUT_FORWARD;
+        if (keyCode == KeyEvent.KEYCODE_A) return KeystrokesMod.INPUT_LEFT;
+        if (keyCode == KeyEvent.KEYCODE_S) return KeystrokesMod.INPUT_BACKWARD;
+        if (keyCode == KeyEvent.KEYCODE_D) return KeystrokesMod.INPUT_RIGHT;
+        if (keyCode == KeyEvent.KEYCODE_SPACE) return KeystrokesMod.INPUT_JUMP;
+        return 0;
+    }
+
+    private boolean isPressed(int keyCode) {
+        if (nativeInputValid) {
+            int bit = nativeBitForKey(keyCode);
+            if (bit != 0 && (nativeInputState & bit) != 0) return true;
+        }
+        // Keep Android events as a fallback as well as an additional source.
+        // This also preserves mouse/touch buttons, whose component mapping is
+        // not assumed here.
+        return pressedKeys.contains(keyCode);
     }
 
     private void updateKeys() {
@@ -146,14 +196,12 @@ public class KeystrokesOverlay {
         for (Map.Entry<Integer, TextView> entry : keyViews.entrySet()) {
             TextView view = entry.getValue();
             if (!updated.add(view)) continue;
-            boolean pressed = false;
-            for (Map.Entry<Integer, TextView> candidate : keyViews.entrySet()) {
-                if (candidate.getValue() == view && pressedKeys.contains(candidate.getKey())) {
-                    pressed = true;
-                    break;
-                }
+            int keyCode = entry.getKey();
+            boolean pressed = isPressed(keyCode);
+            Boolean previous = keyVisualStates.put(keyCode, pressed);
+            if (previous == null || previous != pressed) {
+                view.setBackground(keyBackground(pressed));
             }
-            view.setBackground(keyBackground(pressed));
         }
     }
 
@@ -272,6 +320,8 @@ public class KeystrokesOverlay {
         pressedKeys.clear();
         touchPrimaryDown = false;
         lastMouseButtons = 0;
+        nativeInputState = 0;
+        nativeInputValid = false;
         updateKeys();
     }
 
@@ -295,6 +345,7 @@ public class KeystrokesOverlay {
             windowParams.token = activity.getWindow().getDecorView().getWindowToken();
             windowManager.addView(overlayView, windowParams);
             showing = true;
+            startNativeInput();
         } catch (Exception error) {
             showFallback(x, y);
         }
@@ -314,12 +365,14 @@ public class KeystrokesOverlay {
             root.addView(overlayView, params);
             windowParams = null;
             showing = true;
+            startNativeInput();
         } catch (Exception ignored) {
             overlayView = null;
         }
     }
 
     public void hide() {
+        stopNativeInput();
         if (pendingShow != null) {
             handler.removeCallbacks(pendingShow);
             pendingShow = null;

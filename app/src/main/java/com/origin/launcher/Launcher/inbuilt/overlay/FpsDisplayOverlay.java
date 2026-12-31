@@ -100,6 +100,7 @@ public class FpsDisplayOverlay {
             overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
             statsText = overlayView.findViewById(R.id.stats_text);
             statsText.setText("FPS: --");
+            StatsDisplayOverlayStyle.apply(activity, overlayView, statsText, ModIds.FPS_DISPLAY);
 
             wmParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -133,6 +134,7 @@ public class FpsDisplayOverlay {
         overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
         statsText = overlayView.findViewById(R.id.stats_text);
         statsText.setText("FPS: --");
+        StatsDisplayOverlayStyle.apply(activity, overlayView, statsText, ModIds.FPS_DISPLAY);
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
