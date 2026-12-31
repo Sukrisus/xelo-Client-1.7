@@ -200,6 +200,13 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.CPS_DISPLAY)
         ));
         mods.add(new InbuiltMod(
+                ModIds.THIRD_PERSON_NAMETAG,
+                context.getString(R.string.inbuilt_mod_nametag),
+                context.getString(R.string.inbuilt_mod_nametag_desc),
+                false,
+                addedMods.contains(ModIds.THIRD_PERSON_NAMETAG)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.MOTION_BLUR,
                 context.getString(R.string.inbuilt_mod_motion_blur),
                 context.getString(R.string.inbuilt_mod_motion_blur_desc),

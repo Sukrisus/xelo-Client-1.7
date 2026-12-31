@@ -287,7 +287,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         }
 
         String[] effectIds = {
-                ModIds.NO_FOG, ModIds.FULLBRIGHT, ModIds.MOTION_BLUR
+                ModIds.NO_FOG, ModIds.MOTION_BLUR
         };
         for (String id : effectIds) {
             if (!modManager.isModAdded(id)) continue;
@@ -325,8 +325,10 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     }
 
     private boolean isNativeEffectMod(String modId) {
-        return ModIds.MOTION_BLUR.equals(modId) || ModIds.NO_FOG.equals(modId)
-                || ModIds.FULLBRIGHT.equals(modId);
+        // setModEnabled() applies these patches directly. Do not apply the whole
+        // patch set again after a name tag or visual-effect toggle.
+        return ModIds.THIRD_PERSON_NAMETAG.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
+                || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId);
     }
 
     public void toggleMod(String modId) {
