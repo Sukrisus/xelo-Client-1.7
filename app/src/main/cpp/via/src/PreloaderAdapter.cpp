@@ -1,6 +1,6 @@
 #include <pl/pl.hpp>
 
-#include "pl/Hook.h"
+#include "pl/Gloss.h"
 
 #include <algorithm>
 #include <cctype>
@@ -8,11 +8,29 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace {
+
+struct GlossHookKey {
+    void* target = nullptr;
+    void* detour = nullptr;
+    bool operator==(const GlossHookKey&) const = default;
+};
+
+struct GlossHookKeyHash {
+    std::size_t operator()(const GlossHookKey& key) const noexcept {
+        return std::hash<void*>{}(key.target) ^ (std::hash<void*>{}(key.detour) << 1);
+    }
+};
+
+std::mutex g_glossHookMutex;
+std::unordered_map<GlossHookKey, GHook, GlossHookKeyHash> g_glossHooks;
 
 struct Mapping {
     std::uintptr_t begin = 0;
@@ -190,12 +208,30 @@ namespace pl::memory {
 
 int hook(void* target, void* detour, void** originalOut, HookPriority priority) {
     if (target == nullptr || detour == nullptr || originalOut == nullptr) return -1;
-    return pl::hook::pl_hook(target, detour, originalOut,
-                             static_cast<pl::hook::Priority>(priority));
+    (void)priority;
+    const GlossHookKey key{target, detour};
+    std::lock_guard lock(g_glossHookMutex);
+    if (g_glossHooks.contains(key)) return -1;
+
+    // Direct inline hooks do not require GlossHook's linker hooks.
+    GlossInit(false);
+    GHook handle = GlossHook(target, detour, originalOut);
+    if (handle == nullptr || *originalOut == nullptr) {
+        if (handle != nullptr) GlossHookDelete(handle);
+        return -1;
+    }
+    g_glossHooks.emplace(key, handle);
+    return 0;
 }
 
 void unhook(void* target, void* detour) {
-    if (target != nullptr && detour != nullptr) pl::hook::pl_unhook(target, detour);
+    if (target == nullptr || detour == nullptr) return;
+    const GlossHookKey key{target, detour};
+    std::lock_guard lock(g_glossHookMutex);
+    const auto it = g_glossHooks.find(key);
+    if (it == g_glossHooks.end()) return;
+    GlossHookDelete(it->second);
+    g_glossHooks.erase(it);
 }
 
 std::vector<std::uint8_t> readBytes(std::uintptr_t address, std::size_t size) {

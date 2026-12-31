@@ -110,7 +110,8 @@ bool setNoFog(bool enabled) {
     }
     const std::uintptr_t address = xelo::resolveGameSignature(GameSignature::SetupFogPlayer);
     if (address == 0) return false;
-    GlossInit(true);
+    // Direct inline hooks do not require GlossHook's linker hooks.
+    GlossInit(false);
     GHook hook = GlossHook(reinterpret_cast<void*>(address),
             reinterpret_cast<void*>(&setupFogDetour),
             reinterpret_cast<void**>(&setupFogOriginal));

@@ -467,7 +467,8 @@ bool installHooks() {
         __android_log_print(ANDROID_LOG_WARN, kLogTag, "Motion Blur is unavailable for this game build");
         return false;
     }
-    GlossInit(true);
+    // Direct inline hooks do not require GlossHook's linker hooks.
+    GlossInit(false);
     GHook render = GlossHook(reinterpret_cast<void*>(renderAddress),
             reinterpret_cast<void*>(&renderLevelDetour),
             reinterpret_cast<void**>(&renderLevelOriginal));

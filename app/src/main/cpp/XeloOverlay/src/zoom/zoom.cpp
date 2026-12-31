@@ -97,7 +97,8 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeIn
         return JNI_FALSE;
     }
 
-    GlossInit(true);
+    // Direct inline hooks do not require GlossHook's linker hooks.
+    GlossInit(false);
     GHook hook = GlossHook(reinterpret_cast<void*>(address),
             reinterpret_cast<void*>(&fovDetour),
             reinterpret_cast<void**>(&originalGetFov));
