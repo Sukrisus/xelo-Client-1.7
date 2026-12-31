@@ -279,7 +279,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
             case ModIds.SKIN_LAYERS:
                 return R.drawable.ic_palette;
             case ModIds.FREELOOK:
-                return R.drawable.ic_camera;
+                return R.drawable.ic_freelook;
             case ModIds.VIA:
                 return R.drawable.ic_utility;
             default:
