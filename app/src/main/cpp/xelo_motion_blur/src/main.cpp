@@ -142,7 +142,7 @@ uniform float mixAmount;
 void main() {
     vec4 current = texture(currentFrame, uv);
     vec4 previous = texture(previousFrame, uv);
-    color = vec4(mix(current.rgb, previous.rgb, mixAmount), current.a);
+    color = vec4(mix(current.rgb, previous.rgb, clamp(mixAmount, 0.0, 1.0)), current.a);
 }
 )";
 
