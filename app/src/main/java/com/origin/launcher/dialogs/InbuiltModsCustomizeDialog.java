@@ -17,7 +17,6 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.Animation;
 import android.view.animation.AnimationUtils;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -327,8 +326,6 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         adapter.submitList(getEnabledMods());
 
         customizeButton.setOnClickListener(v -> {
-            adapterContainer.animate().cancel();
-            bottomButtons.animate().cancel();
             Animation anim = AnimationUtils.loadAnimation(getContext(), R.anim.button_pop);
             v.startAnimation(anim);
             v.postDelayed(() -> {
@@ -336,29 +333,24 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                 isAdapterVisible = show;
                 adapterContainer.post(() -> {
                     float panelW = dpToPx(280);
-                    int duration = 180;
+                    int duration = 200;
                     if (show) {
                         boolean isEmpty = adapter.getItemCount() == 0;
                         adapterRecyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
                         emptyAdapterText.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
                         adapterContainer.setVisibility(View.VISIBLE);
                         adapterContainer.setTranslationX(panelW);
-                        adapterContainer.animate().translationX(0f).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer().start();
-                        bottomButtons.animate().translationX(-(panelW - dpToPx(200))).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer().start();
+                        adapterContainer.animate().translationX(0f).setDuration(duration).start();
+                        bottomButtons.animate().translationX(-(panelW - dpToPx(200))).setDuration(duration).start();
                     } else {
-                        adapterContainer.animate().translationX(panelW).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer()
-                        .withEndAction(() -> {
-                            if (!isAdapterVisible) adapterContainer.setVisibility(View.GONE);
-                        }).start();
-                        bottomButtons.animate().translationX(0f).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer().start();
+                        adapterContainer.animate().translationX(panelW).setDuration(duration).withEndAction(() -> adapterContainer.setVisibility(View.GONE)).start();
+                        bottomButtons.animate().translationX(0f).setDuration(duration).start();
                     }
                 });
             }, 150);
         });
 
         resetButton.setOnClickListener(v -> {
-            adapterContainer.animate().cancel();
-            bottomButtons.animate().cancel();
             Animation anim = AnimationUtils.loadAnimation(getContext(), R.anim.button_pop);
             v.startAnimation(anim);
             v.postDelayed(() -> {
@@ -368,13 +360,10 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                 adapter.submitList(getEnabledMods());
                 isResetting = false;
                 float panelW = dpToPx(280);
-                int duration = 180;
+                int duration = 200;
                 isAdapterVisible = false;
-                adapterContainer.animate().translationX(panelW).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer()
-                        .withEndAction(() -> {
-                            if (!isAdapterVisible) adapterContainer.setVisibility(View.GONE);
-                        }).start();
-                bottomButtons.animate().translationX(0f).setDuration(duration).setInterpolator(new DecelerateInterpolator()).withLayer().start();
+                adapterContainer.animate().translationX(panelW).setDuration(duration).withEndAction(() -> adapterContainer.setVisibility(View.GONE)).start();
+                bottomButtons.animate().translationX(0f).setDuration(duration).start();
             }, 150);
         });
 

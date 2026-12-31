@@ -28,7 +28,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     private static final int CARD_COLOR = 0xff131217;
     private static final int TEXT_PRIMARY = 0xffe8e6ef;
     private static final int SELECTED_COLOR = 0xff474354;
-    private static final long TOGGLE_ANIMATION_DURATION = 160L;
+    private static final long TOGGLE_ANIMATION_DURATION = 180L;
     private static final PathInterpolator EASE_OUT =
             new PathInterpolator(0.16f, 1f, 0.3f, 1f);
 
@@ -152,11 +152,11 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
 
     private void animateCardEntrance(View view, int position) {
         view.setAlpha(0f);
-        view.setTranslationY(dp(view, 4));
+        view.setTranslationY(dp(view, 8));
         view.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setStartDelay(Math.min(position, 6) * 20L)
+                .setStartDelay(Math.min(position, 8) * 30L)
                 .setDuration(slideInDuration())
                 .setInterpolator(EASE_OUT)
                 .withLayer()
@@ -164,7 +164,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     }
 
     private int slideInDuration() {
-        if (modManager == null) return 180;
+        if (modManager == null) return 220;
         return Math.max(80, Math.min(500, modManager.getModMenuSlideInDuration()));
     }
 
@@ -174,17 +174,16 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         holder.itemView.animate().cancel();
         holder.itemView.setAlpha(1f);
         holder.itemView.setTranslationY(0f);
-        holder.itemView.setScaleX(1f);
-        holder.itemView.setScaleY(1f);
 
         View button = holder.modToggleButton;
         button.animate().cancel();
-        button.setAlpha(0.75f);
-        button.setTranslationY(0f);
-        button.setScaleX(0.96f);
-        button.setScaleY(0.96f);
+        button.setAlpha(0.55f);
+        button.setTranslationY(dp(button, 2));
+        button.setScaleX(0.9f);
+        button.setScaleY(0.9f);
         button.animate()
                 .alpha(1f)
+                .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
                 .setStartDelay(0)
