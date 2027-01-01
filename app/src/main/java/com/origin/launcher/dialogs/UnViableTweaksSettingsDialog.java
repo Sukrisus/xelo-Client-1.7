@@ -42,6 +42,44 @@ public final class UnViableTweaksSettingsDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout content = new LinearLayout(context);
+        populate(context, content, modId);
+
+        LinearLayout actions = new LinearLayout(context);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END);
+        actions.setPadding(0, dp(context, 16), 0, 0);
+        Button reset = new Button(context);
+        reset.setText("Reset");
+        reset.setAllCaps(false);
+        reset.setOnClickListener(v -> {
+            UnViableTweaksSettings.reset(context);
+            dialog.dismiss();
+        });
+        actions.addView(reset);
+        Button done = new Button(context);
+        done.setText("Done");
+        done.setAllCaps(false);
+        done.setOnClickListener(v -> dialog.dismiss());
+        actions.addView(done);
+        content.addView(actions, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(content, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.setContentView(scroll, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setLayout((int) (context.getResources().getDisplayMetrics().widthPixels * 0.92f),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    /** Adds the actual visual-tweak controls to a screen or dialog. */
+    public static void populate(Context context, LinearLayout content, String modId) {
+        if (!ModIds.isUnViableTweaksSetting(modId)) return;
         content.setOrientation(LinearLayout.VERTICAL);
         int padding = dp(context, 20);
         content.setPadding(padding, padding, padding, padding);
@@ -86,38 +124,6 @@ public final class UnViableTweaksSettingsDialog {
                             Color.parseColor("#4D00FF00")},
                     new String[]{"Default", "White", "Yellow", "Cyan", "Green"},
                     value -> UnViableTweaksSettings.setShadowColor(context, value));
-        }
-
-        LinearLayout actions = new LinearLayout(context);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.END);
-        actions.setPadding(0, dp(context, 16), 0, 0);
-        Button reset = new Button(context);
-        reset.setText("Reset");
-        reset.setAllCaps(false);
-        reset.setOnClickListener(v -> {
-            UnViableTweaksSettings.reset(context);
-            dialog.dismiss();
-        });
-        actions.addView(reset);
-        Button done = new Button(context);
-        done.setText("Done");
-        done.setAllCaps(false);
-        done.setOnClickListener(v -> dialog.dismiss());
-        actions.addView(done);
-        content.addView(actions, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        ScrollView scroll = new ScrollView(context);
-        scroll.addView(content, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        dialog.setContentView(scroll, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setLayout((int) (context.getResources().getDisplayMetrics().widthPixels * 0.92f),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
         }
     }
 

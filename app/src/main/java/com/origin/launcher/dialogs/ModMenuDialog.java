@@ -493,8 +493,7 @@ public class ModMenuDialog {
     }
 
     private boolean hasModuleSettings(String modId) {
-        return ModIds.ZOOM.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
-                || ModIds.ARMOR_HUD.equals(modId) || ModIds.isUnViableTweaksSetting(modId);
+        return ModIds.hasModuleSettings(modId);
     }
 
     private void openModuleSettings(String modId) {
@@ -649,17 +648,17 @@ public class ModMenuDialog {
     private String[] getModIdsForPage(int tabPage) {
         switch (tabPage) {
             case 0: // Combat
-                return new String[]{ModIds.QUICK_DROP, ModIds.CPS_DISPLAY};
+                return new String[]{ModIds.QUICK_DROP, ModIds.CPS_DISPLAY, ModIds.KEYSTROKES};
             case 1: // Motion
-                return new String[]{ModIds.AUTO_SPRINT, ModIds.ZOOM,
+                return new String[]{ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.MOTION_BLUR,
                         ModIds.CAMERA_PERSPECTIVE, ModIds.FREELOOK};
             case 2: // Visual
                 return new String[]{ModIds.FPS_DISPLAY, ModIds.TOGGLE_HUD, ModIds.ARMOR_HUD,
-                        ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
+                        ModIds.THIRD_PERSON_NAMETAG, ModIds.NO_FOG,
                         ModIds.FULLBRIGHT, ModIds.NO_PARTICLES, ModIds.NO_FLIPBOOK,
                         ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
                         ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
-                        ModIds.SHADOW_COLOR_OVERRIDE, ModIds.KEYSTROKES, ModIds.SKIN_LAYERS};
+                        ModIds.SHADOW_COLOR_OVERRIDE, ModIds.SKIN_LAYERS};
             case SETTINGS_PAGE:
                 return new String[0];
             case 3: // Misc
@@ -747,129 +746,8 @@ public class ModMenuDialog {
     }
 
     private void buildModuleSettings(String modId) {
-        moduleSettingsContainer.removeAllViews();
-        final boolean zoom = ModIds.ZOOM.equals(modId);
-        TextView title = boldText(getModLabel(modId) + " settings", 18);
-        title.setPadding(dp(4), dp(2), dp(4), dp(6));
-        moduleSettingsContainer.addView(title, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView description = text(ModIds.ARMOR_HUD.equals(modId)
-                ? "Choose equipped items, durability details, layout, and appearance."
-                : zoom ? "Adjust how far the camera zooms in."
-                : ModIds.MOTION_BLUR.equals(modId) ? "Adjust the strength of the motion blur effect."
-                : "Choose RGB cycling or a color for this visual effect.", 13);
-        description.setTextColor(TEXT_SECONDARY);
-        description.setPadding(dp(4), dp(2), dp(4), dp(16));
-        moduleSettingsContainer.addView(description, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        InbuiltModManager manager = InbuiltModManager.getInstance(activity);
-        if (ModIds.ARMOR_HUD.equals(modId) || ModIds.isUnViableTweaksSetting(modId)) {
-            Button editButton = new Button(activity);
-            boolean armor = ModIds.ARMOR_HUD.equals(modId);
-            editButton.setText(armor ? R.string.armor_hud_edit_settings
-                    : R.string.unviable_tweaks_edit_settings);
-            editButton.setAllCaps(false);
-            editButton.setTextColor(TEXT_PRIMARY);
-            editButton.setBackground(shape(SELECTED_COLOR, dp(12)));
-            editButton.setOnClickListener(v -> {
-                if (armor) ArmorHudSettingsDialog.show(activity);
-                else UnViableTweaksSettingsDialog.show(activity, modId);
-            });
-            moduleSettingsContainer.addView(editButton, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
-        } else {
-            int initialValue = zoom ? manager.getZoomLevel() : manager.getMotionBlurAmount();
-            addModuleAmountSlider(zoom ? "Zoom amount" : "Motion Blur amount",
-                    initialValue, modId, manager);
-        }
-
-        Button backButton = new Button(activity);
-        backButton.setText("Back");
-        backButton.setAllCaps(false);
-        backButton.setTextSize(14);
-        backButton.setMinWidth(dp(120));
-        backButton.setMinHeight(dp(40));
-        backButton.setPadding(dp(16), 0, dp(16), 0);
-        backButton.setTypeface(googleSans(R.font.google_sans_regular), Typeface.NORMAL);
-        backButton.setTextColor(TEXT_PRIMARY);
-        backButton.setBackground(shape(SELECTED_COLOR, dp(12)));
-        backButton.setOnClickListener(v -> showModMenuPage());
-        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
-        backParams.gravity = Gravity.CENTER_HORIZONTAL;
-        backParams.setMargins(0, dp(12), 0, 0);
-        moduleSettingsContainer.addView(backButton, backParams);
-    }
-
-    private void addModuleAmountSlider(String label, int initialValue, String modId,
-                                       InbuiltModManager manager) {
-        final boolean zoom = ModIds.ZOOM.equals(modId);
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(8), dp(12), dp(8));
-        row.setBackground(cardShape(dp(12)));
-
-        TextView labelView = text(label, 13);
-        labelView.setTextColor(TEXT_SECONDARY);
-        row.addView(labelView, new LinearLayout.LayoutParams(
-                dp(120), ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        SeekBar seekBar = new SeekBar(activity);
-        seekBar.setMin(0);
-        seekBar.setMax(100);
-        seekBar.setProgress(initialValue);
-        seekBar.setMinHeight(dp(48));
-        seekBar.setThumbTintList(ColorStateList.valueOf(TEXT_PRIMARY));
-        seekBar.setProgressTintList(ColorStateList.valueOf(TEXT_SECONDARY));
-        seekBar.setContentDescription(label);
-        row.addView(seekBar, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        TextView valueView = text(initialValue + "%", 13);
-        valueView.setGravity(Gravity.CENTER);
-        row.addView(valueView, new LinearLayout.LayoutParams(
-                dp(48), ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                valueView.setText(progress + "%");
-                if (!fromUser) return;
-                if (zoom) manager.setZoomLevel(progress);
-                else manager.setMotionBlurAmount(progress);
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar bar) {
-                bar.animate().cancel();
-                bar.animate().alpha(0.65f).setDuration(80)
-                        .setInterpolator(EASE_OUT).start();
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar bar) {
-                bar.animate().cancel();
-                bar.animate().alpha(1f).setDuration(120)
-                        .setInterpolator(EASE_OUT).start();
-                int value = bar.getProgress();
-                if (zoom) {
-                    manager.setZoomLevel(value);
-                    InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
-                    if (overlays != null && overlays.getZoomOverlay() != null) {
-                        overlays.getZoomOverlay().updateZoomLevel();
-                    }
-                } else {
-                    manager.setMotionBlurAmount(value);
-                }
-            }
-        });
-
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        moduleSettingsContainer.addView(row, rowParams);
+        new ModuleSettingsController(activity, moduleSettingsContainer, modId,
+                this::showModMenuPage).bind();
     }
 
     private void buildMenuSettings() {

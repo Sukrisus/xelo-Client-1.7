@@ -15,6 +15,13 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@string/xelo"
+            android:src="@drawable/ic_xelo_vector" />
+
         <TextView
             android:id="@+id/mod_menu_title"
             android:layout_width="0dp"
@@ -22,7 +29,7 @@
             android:layout_weight="1"
             android:fontFamily="@font/google_sans_bold"
             android:gravity="center_vertical"
-            android:text="@string/inbuilt_mod_mod_menu"
+            android:text="@string/xelo"
             android:textColor="#E8E6EF"
             android:textSize="20sp" />
 

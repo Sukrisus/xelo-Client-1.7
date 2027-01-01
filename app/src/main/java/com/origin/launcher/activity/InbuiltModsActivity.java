@@ -89,7 +89,7 @@ public class InbuiltModsActivity extends BaseThemedActivity {
     }
 
     private void loadMods() {
-        List<InbuiltMod> mods = modManager.getAllMods(this);
+        List<InbuiltMod> mods = modManager.getTouchMods(this);
         adapter.updateMods(mods);
         emptyText.setVisibility(mods.isEmpty() ? View.VISIBLE : View.GONE);
         recyclerView.setVisibility(mods.isEmpty() ? View.GONE : View.VISIBLE);

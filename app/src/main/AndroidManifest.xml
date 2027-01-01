@@ -61,6 +61,12 @@
             tools:ignore="DiscouragedApi" />
 
         <activity
+            android:name=".activity.InbuiltModSettingsActivity"
+            android:theme="@style/Base.Theme.FullScreen"
+            android:screenOrientation="portrait"
+            android:exported="false" />
+
+        <activity
             android:name=".activity.InbuiltModsCustomizeActivity"
             android:theme="@style/Base.Theme.FullScreen"
             android:screenOrientation="sensorLandscape"

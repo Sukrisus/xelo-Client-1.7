@@ -37,8 +37,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.origin.launcher.R;
 import com.origin.launcher.activity.InbuiltModsActivity;
-import com.origin.launcher.dialogs.ArmorHudSettingsDialog;
-import com.origin.launcher.dialogs.UnViableTweaksSettingsDialog;
+import com.origin.launcher.activity.InbuiltModSettingsActivity;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
@@ -925,23 +924,17 @@ public class ModulesFragment extends BaseThemedFragment {
             // Create switch (EXACTLY matching ThemesFragment pattern)
             int primaryColor = ThemeManager.getInstance().getColor("primary");
 
-            if (ModIds.ARMOR_HUD.equals(module.getConfigKey())
-                    || ModIds.isUnViableTweaksSetting(module.getConfigKey())) {
-                ImageButton editButton = new ImageButton(requireContext());
-                editButton.setImageResource(android.R.drawable.ic_menu_edit);
-                editButton.setColorFilter(ThemeManager.getInstance().getColor("onSurfaceVariant"));
-                editButton.setBackgroundColor(Color.TRANSPARENT);
-                editButton.setContentDescription(getString(ModIds.ARMOR_HUD.equals(module.getConfigKey())
-                        ? R.string.armor_hud_edit_settings : R.string.unviable_tweaks_edit_settings));
-                int editSize = (int) (40 * getResources().getDisplayMetrics().density);
-                rightContainer.addView(editButton, new LinearLayout.LayoutParams(editSize, editSize));
-                editButton.setOnClickListener(v -> {
-                    if (ModIds.ARMOR_HUD.equals(module.getConfigKey())) {
-                        ArmorHudSettingsDialog.show(requireContext());
-                    } else {
-                        UnViableTweaksSettingsDialog.show(requireContext(), module.getConfigKey());
-                    }
-                });
+            if (ModIds.hasModuleSettings(module.getConfigKey())) {
+                ImageButton settingsButton = new ImageButton(requireContext());
+                settingsButton.setImageResource(R.drawable.ic_settings);
+                settingsButton.setColorFilter(ThemeManager.getInstance().getColor("onSurfaceVariant"));
+                settingsButton.setBackgroundColor(Color.TRANSPARENT);
+                settingsButton.setContentDescription(getString(R.string.settings_for, module.getName()));
+                int settingsSize = (int) (40 * getResources().getDisplayMetrics().density);
+                rightContainer.addView(settingsButton,
+                        new LinearLayout.LayoutParams(settingsSize, settingsSize));
+                settingsButton.setOnClickListener(v ->
+                        InbuiltModSettingsActivity.open(requireContext(), module.getConfigKey()));
             }
 
             MaterialSwitch moduleSwitch = new MaterialSwitch(requireContext());

@@ -2,13 +2,11 @@ package com.origin.launcher.Adapter;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -21,9 +19,8 @@ import com.origin.launcher.R;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
+import com.origin.launcher.activity.InbuiltModSettingsActivity;
 import com.origin.launcher.animation.DynamicAnim;
-import com.origin.launcher.dialogs.ArmorHudSettingsDialog;
-import com.origin.launcher.dialogs.UnViableTweaksSettingsDialog;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -86,55 +83,20 @@ holder.description.setText(mod.getDescription());
         }
 
         holder.configSpinner.setVisibility(View.GONE);
+        holder.configSpinner.setOnItemSelectedListener(null);
         holder.configSettingsButton.setVisibility(View.GONE);
         holder.configLabel.setVisibility(View.VISIBLE);
         holder.configLabel.setText(R.string.autosprint_key_label);
-        holder.configSpinner.setOnItemSelectedListener(null);
+        holder.configContainer.setVisibility(View.GONE);
 
-        if (mod.getId().equals(ModIds.AUTO_SPRINT) && isAdded) {
-            holder.configContainer.setVisibility(View.VISIBLE);
-            holder.configSpinner.setVisibility(View.VISIBLE);
-
-            String[] options = {
-                    context.getString(R.string.autosprint_key_ctrl),
-                    context.getString(R.string.autosprint_key_shift)
-            };
-            ArrayAdapter<String> spinnerAdapter = new ArrayAdapter<>(
-                    context,
-                    R.layout.spinner_item_inbuilt,
-                    options
-            );
-            spinnerAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item_inbuilt);
-            holder.configSpinner.setAdapter(spinnerAdapter);
-
-            int currentKey = modManager.getAutoSprintKey();
-            holder.configSpinner.setSelection(
-                    currentKey == KeyEvent.KEYCODE_SHIFT_LEFT ? 1 : 0
-            );
-
-            holder.configSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override
-                public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-                    int key = pos == 1 ? KeyEvent.KEYCODE_SHIFT_LEFT : KeyEvent.KEYCODE_CTRL_LEFT;
-                    modManager.setAutoSprintKey(key);
-                }
-                @Override
-                public void onNothingSelected(AdapterView<?> parent) {}
-            });
-        } else if (mod.getId().equals(ModIds.ARMOR_HUD)) {
+        if (ModIds.hasModuleSettings(mod.getId())) {
             holder.configContainer.setVisibility(View.VISIBLE);
             holder.configLabel.setVisibility(View.GONE);
             holder.configSettingsButton.setVisibility(View.VISIBLE);
+            holder.configSettingsButton.setContentDescription(
+                    context.getString(R.string.settings_for, mod.getName()));
             holder.configSettingsButton.setOnClickListener(v ->
-                    ArmorHudSettingsDialog.show(context));
-        } else if (ModIds.isUnViableTweaksSetting(mod.getId())) {
-            holder.configContainer.setVisibility(View.VISIBLE);
-            holder.configLabel.setVisibility(View.GONE);
-            holder.configSettingsButton.setVisibility(View.VISIBLE);
-            holder.configSettingsButton.setOnClickListener(v ->
-                    UnViableTweaksSettingsDialog.show(context, mod.getId()));
-        } else {
-            holder.configContainer.setVisibility(View.GONE);
+                    InbuiltModSettingsActivity.open(context, mod.getId()));
         }
 
         holder.addButton.setOnClickListener(v -> {
@@ -156,7 +118,7 @@ holder.description.setText(mod.getDescription());
         LinearLayout configContainer;
         Spinner configSpinner;
         TextView configLabel;
-        Button configSettingsButton;
+        ImageButton configSettingsButton;
 
         ViewHolder(View itemView) {
             super(itemView);

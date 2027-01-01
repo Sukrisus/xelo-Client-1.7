@@ -33,38 +33,7 @@ public final class ArmorHudSettingsDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        int padding = dp(context, 20);
-        content.setPadding(padding, padding, padding, padding);
-
-        TextView title = new TextView(context);
-        title.setText(R.string.armor_hud_settings);
-        title.setTextSize(20);
-        title.setTextColor(Color.WHITE);
-        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        content.addView(title, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView hint = new TextView(context);
-        hint.setText("Choose the equipment to show. Drag the Armor HUD preview in Customize to move it.");
-        hint.setTextSize(13);
-        hint.setTextColor(0xffb8b4c2);
-        hint.setPadding(0, dp(context, 6), 0, dp(context, 12));
-        content.addView(hint);
-
-        addSlotChecks(context, content);
-        addCheck(context, content, "Durability bars", ArmorHudSettings.isDurabilityEnabled(context),
-                value -> ArmorHudSettings.setDurabilityEnabled(context, value));
-        addCheck(context, content, "Durability numbers", ArmorHudSettings.areDurabilityNumbersEnabled(context),
-                value -> ArmorHudSettings.setDurabilityNumbersEnabled(context, value));
-        addCheck(context, content, "Horizontal layout", ArmorHudSettings.isHorizontal(context),
-                value -> ArmorHudSettings.setHorizontal(context, value));
-
-        addColorPicker(context, content);
-        addSlider(context, content, "Item size", ArmorHudSettings.getSizeDp(context), 32, 96,
-                value -> ArmorHudSettings.setSizeDp(context, value), value -> value + " dp");
-        addSlider(context, content, "Opacity", ArmorHudSettings.getOpacity(context), 20, 100,
-                value -> ArmorHudSettings.setOpacity(context, value), value -> value + "%");
+        populate(context, content);
 
         LinearLayout actions = new LinearLayout(context);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -101,6 +70,42 @@ public final class ArmorHudSettingsDialog {
             window.setLayout((int) (context.getResources().getDisplayMetrics().widthPixels * 0.92f),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+    }
+
+    /** Adds the actual editor controls to a screen or dialog without owning a window. */
+    public static void populate(Context context, LinearLayout content) {
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padding = dp(context, 20);
+        content.setPadding(padding, padding, padding, padding);
+
+        TextView title = new TextView(context);
+        title.setText(R.string.armor_hud_settings);
+        title.setTextSize(20);
+        title.setTextColor(Color.WHITE);
+        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
+        content.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView hint = new TextView(context);
+        hint.setText("Choose the equipment to show. Drag the Armor HUD preview in Customize to move it.");
+        hint.setTextSize(13);
+        hint.setTextColor(0xffb8b4c2);
+        hint.setPadding(0, dp(context, 6), 0, dp(context, 12));
+        content.addView(hint);
+
+        addSlotChecks(context, content);
+        addCheck(context, content, "Durability bars", ArmorHudSettings.isDurabilityEnabled(context),
+                value -> ArmorHudSettings.setDurabilityEnabled(context, value));
+        addCheck(context, content, "Durability numbers", ArmorHudSettings.areDurabilityNumbersEnabled(context),
+                value -> ArmorHudSettings.setDurabilityNumbersEnabled(context, value));
+        addCheck(context, content, "Horizontal layout", ArmorHudSettings.isHorizontal(context),
+                value -> ArmorHudSettings.setHorizontal(context, value));
+
+        addColorPicker(context, content);
+        addSlider(context, content, "Item size", ArmorHudSettings.getSizeDp(context), 32, 96,
+                value -> ArmorHudSettings.setSizeDp(context, value), value -> value + " dp");
+        addSlider(context, content, "Opacity", ArmorHudSettings.getOpacity(context), 20, 100,
+                value -> ArmorHudSettings.setOpacity(context, value), value -> value + "%");
     }
 
     private interface BooleanChange {

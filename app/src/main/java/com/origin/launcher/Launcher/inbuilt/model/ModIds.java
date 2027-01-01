@@ -54,5 +54,17 @@ public final class ModIds {
                 || SHADOW_COLOR_OVERRIDE.equals(id);
     }
 
+    /** Mods owned by the Modules screen, rather than the Touch Modules screen. */
+    public static boolean isModulesScreenMod(String id) {
+        return NO_FOG.equals(id) || FULLBRIGHT.equals(id) || FORCE_GLOBAL_RP.equals(id)
+                || ARMOR_HUD.equals(id) || THIRD_PERSON_NAMETAG.equals(id)
+                || isUnViableTweaks(id);
+    }
+
+    public static boolean hasModuleSettings(String id) {
+        return AUTO_SPRINT.equals(id) || ZOOM.equals(id) || MOTION_BLUR.equals(id)
+                || ARMOR_HUD.equals(id) || isUnViableTweaksSetting(id);
+    }
+
     private ModIds() {}
 }

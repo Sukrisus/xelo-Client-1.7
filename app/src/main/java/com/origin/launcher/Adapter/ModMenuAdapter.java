@@ -227,8 +227,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     }
 
     private boolean hasSettings(String modId) {
-        return ModIds.ZOOM.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
-                || ModIds.ARMOR_HUD.equals(modId) || ModIds.isUnViableTweaksSetting(modId);
+        return ModIds.hasModuleSettings(modId);
     }
 
     private int iconForMod(String modId) {

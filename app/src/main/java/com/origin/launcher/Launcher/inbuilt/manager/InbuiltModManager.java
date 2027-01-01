@@ -347,6 +347,15 @@ public class InbuiltModManager {
         return mods;
     }
 
+    /** Touch Modules excludes entries owned by the Modules screen. */
+    public List<InbuiltMod> getTouchMods(Context context) {
+        List<InbuiltMod> mods = new ArrayList<>();
+        for (InbuiltMod mod : getAllMods(context)) {
+            if (!ModIds.isModulesScreenMod(mod.getId())) mods.add(mod);
+        }
+        return mods;
+    }
+
     public List<InbuiltMod> getAvailableMods(Context context) {
         List<InbuiltMod> all = getAllMods(context);
         List<InbuiltMod> available = new ArrayList<>();

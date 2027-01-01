@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">Xelo Client</string>
+    <string name="xelo">Xelo</string>
+    <string name="settings">Settings</string>
+    <string name="settings_for">Settings for %1$s</string>
+    <string name="reset">Reset</string>
     <string name="xal_token">ms-xal-0000000048183522</string>
 	<string name="default_string">Hello moron!</string>
 	<string name="buildinfo">Release Build</string>
