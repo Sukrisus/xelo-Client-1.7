@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.Animation;
 import android.view.animation.AnimationUtils;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -36,6 +37,10 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.origin.launcher.R;
 import com.origin.launcher.activity.InbuiltModsActivity;
+import com.origin.launcher.dialogs.ArmorHudSettingsDialog;
+import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.model.ModIds;
+import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.manager.ThemeManager;
 import com.origin.launcher.utils.ThemeUtils;
 
@@ -60,6 +65,7 @@ public class ModulesFragment extends BaseThemedFragment {
     private List<ModuleItem> moduleItems;
     private ActivityResultLauncher<Intent> imagePickerLauncher;
     private AlertDialog storageWarningDialog;
+    private boolean restoringModuleSwitch;
     
     private MaterialButton uploadCrosshairButton;
     private MaterialButton viewCrosshairButton;
@@ -371,6 +377,10 @@ public class ModulesFragment extends BaseThemedFragment {
                 module.isEnabled() ? adjustAlpha(primaryColor, 0.5f) : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)
         ));
         moduleSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (restoringModuleSwitch) {
+                module.setEnabled(isChecked);
+                return;
+            }
             if (!hasStoragePermission()) {
                 showToggleWarningDialog(module, isChecked, moduleSwitch);
                 return;
@@ -382,7 +392,7 @@ public class ModulesFragment extends BaseThemedFragment {
             moduleSwitch.setTrackTintList(android.content.res.ColorStateList.valueOf(
                     isChecked ? adjustAlpha(primaryColor, 0.5f) : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)
             ));
-            onModuleToggle(module, isChecked);
+            onModuleToggle(module, isChecked, moduleSwitch, primaryColor);
         });
     }
 
@@ -472,8 +482,18 @@ public class ModulesFragment extends BaseThemedFragment {
             ));
 
             moduleItems.add(new ModuleItem("No hurt cam", "allows you to toggle the in-game hurt cam", "Nohurtcam"));
-            //moduleItems.add(new ModuleItem("No Fog", "(Doesnt work with fullbright) allows you to toggle the in-game fog", "Nofog"));
-            moduleItems.add(new ModuleItem("Better Brightness", "allows you to see in the dark", "better_brightness"));
+            moduleItems.add(new ModuleItem("No Fog", "removes fog to improve visibility", ModIds.NO_FOG));
+            moduleItems.add(new ModuleItem("Fullbright", "makes dark areas fully visible", ModIds.FULLBRIGHT));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_armor_hud),
+                    getString(R.string.inbuilt_mod_armor_hud_desc),
+                    ModIds.ARMOR_HUD
+            ));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_nametag),
+                    getString(R.string.inbuilt_mod_nametag_desc),
+                    ModIds.THIRD_PERSON_NAMETAG
+            ));
             moduleItems.add(new ModuleItem("Particles Disabler", "allows you to toggle the in-game particles", "particles_disabler"));
             moduleItems.add(new ModuleItem("Java Fancy Clouds", "Changes the clouds to Java Fancy Clouds", "java_clouds"));
             //moduleItems.add(new ModuleItem("Java Cubemap", "improves the in-game cubemap bringing it abit lower", "java_cubemap"));
@@ -819,7 +839,7 @@ public class ModulesFragment extends BaseThemedFragment {
         // Module name (EXACTLY matching ThemesFragment title)
         TextView nameText = new TextView(requireContext());
         nameText.setText(module.getName());
-        nameText.setTextSize(18);
+        nameText.setTextSize(16);
         nameText.setTypeface(null, Typeface.BOLD);
         nameText.setTextColor(ThemeManager.getInstance().getColor("onSurface"));
         textLayout.addView(nameText);
@@ -875,6 +895,17 @@ public class ModulesFragment extends BaseThemedFragment {
             // Create switch (EXACTLY matching ThemesFragment pattern)
             int primaryColor = ThemeManager.getInstance().getColor("primary");
 
+            if (ModIds.ARMOR_HUD.equals(module.getConfigKey())) {
+                ImageButton editButton = new ImageButton(requireContext());
+                editButton.setImageResource(android.R.drawable.ic_menu_edit);
+                editButton.setColorFilter(ThemeManager.getInstance().getColor("onSurfaceVariant"));
+                editButton.setBackgroundColor(Color.TRANSPARENT);
+                editButton.setContentDescription(getString(R.string.armor_hud_edit_settings));
+                int editSize = (int) (40 * getResources().getDisplayMetrics().density);
+                rightContainer.addView(editButton, new LinearLayout.LayoutParams(editSize, editSize));
+                editButton.setOnClickListener(v -> ArmorHudSettingsDialog.show(requireContext()));
+            }
+
             MaterialSwitch moduleSwitch = new MaterialSwitch(requireContext());
             moduleSwitch.setChecked(module.isEnabled());
 
@@ -887,6 +918,10 @@ public class ModulesFragment extends BaseThemedFragment {
             ));
 
             moduleSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (restoringModuleSwitch) {
+                    module.setEnabled(isChecked);
+                    return;
+                }
                 if (!hasStoragePermission()) {
                     showToggleWarningDialog(module, isChecked, moduleSwitch);
                     return;
@@ -898,7 +933,7 @@ public class ModulesFragment extends BaseThemedFragment {
                 moduleSwitch.setTrackTintList(android.content.res.ColorStateList.valueOf(
                         isChecked ? adjustAlpha(primaryColor, 0.5f) : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)
                 ));
-                onModuleToggle(module, isChecked);
+                onModuleToggle(module, isChecked, moduleSwitch, primaryColor);
             });
 
             rightContainer.addView(moduleSwitch);
@@ -922,8 +957,38 @@ public class ModulesFragment extends BaseThemedFragment {
         return android.graphics.Color.argb(alpha, red, green, blue);
     }
 
-    private void onModuleToggle(ModuleItem module, boolean isEnabled) {
-        updateConfigFile(module.getConfigKey(), isEnabled);
+    private boolean isManagedModule(String configKey) {
+        return ModIds.NO_FOG.equals(configKey) || ModIds.FULLBRIGHT.equals(configKey)
+                || ModIds.THIRD_PERSON_NAMETAG.equals(configKey) || ModIds.ARMOR_HUD.equals(configKey);
+    }
+
+    private void onModuleToggle(ModuleItem module, boolean isEnabled,
+                                MaterialSwitch moduleSwitch, int primaryColor) {
+        if (isManagedModule(module.getConfigKey())) {
+            InbuiltModManager manager = InbuiltModManager.getInstance(requireContext());
+            final boolean wasEnabled = manager.isModAdded(module.getConfigKey());
+            if (!manager.setModEnabled(module.getConfigKey(), isEnabled)) {
+                // Keep the UI and persisted state honest when the native patch
+                // cannot be applied; the autosave contains the actual failure.
+                module.setEnabled(wasEnabled);
+                restoringModuleSwitch = true;
+                moduleSwitch.setChecked(wasEnabled);
+                restoringModuleSwitch = false;
+                moduleSwitch.setThumbTintList(android.content.res.ColorStateList.valueOf(
+                        wasEnabled ? primaryColor : SWITCH_DISABLED_COLOR));
+                moduleSwitch.setTrackTintList(android.content.res.ColorStateList.valueOf(
+                        wasEnabled ? adjustAlpha(primaryColor, 0.5f)
+                                : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)));
+                Toast.makeText(requireContext(), module.getName() +
+                        " could not be applied. See the autosaved logcat for details.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
+            if (overlays != null) overlays.showEnabledOverlays();
+        } else {
+            updateConfigFile(module.getConfigKey(), isEnabled);
+        }
         Toast.makeText(requireContext(),
             module.getName() + " " + (isEnabled ? "enabled" : "disabled"),
             Toast.LENGTH_SHORT).show();
@@ -938,6 +1003,12 @@ public class ModulesFragment extends BaseThemedFragment {
 
 
     private void loadModuleStates() {
+        InbuiltModManager manager = InbuiltModManager.getInstance(requireContext());
+        for (ModuleItem module : moduleItems) {
+            if (isManagedModule(module.getConfigKey())) {
+                module.setEnabled(manager.isModAdded(module.getConfigKey()));
+            }
+        }
         try {
             if (!configFile.exists()) {
                 // Create directory if it doesn't exist
@@ -963,6 +1034,7 @@ public class ModulesFragment extends BaseThemedFragment {
 
             // Update module states
             for (ModuleItem module : moduleItems) {
+                if (isManagedModule(module.getConfigKey())) continue;
                 if (config.has(module.getConfigKey())) {
                     module.setEnabled(config.getBoolean(module.getConfigKey()));
                 }
@@ -988,8 +1060,9 @@ public class ModulesFragment extends BaseThemedFragment {
 
             JSONObject defaultConfig = new JSONObject();
             defaultConfig.put("Nohurtcam", false);
-            //defaultConfig.put("Nofog", false);
-            defaultConfig.put("better_brightness", false);
+            defaultConfig.put(ModIds.NO_FOG, false);
+            defaultConfig.put(ModIds.FULLBRIGHT, false);
+            defaultConfig.put(ModIds.ARMOR_HUD, false);
             defaultConfig.put("particles_disabler", false);
             defaultConfig.put("java_clouds", false);
             //defaultConfig.put("java_cubemap", false);

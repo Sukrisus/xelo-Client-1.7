@@ -4,15 +4,11 @@ public class InbuiltModsNative {
     private static boolean libraryLoaded = false;
 
     public static synchronized boolean loadLibrary() {
+        if (!NativeModRuntime.isGameProcessReady()) return false;
         if (libraryLoaded) return true;
-        try {
-            System.loadLibrary("XeloOverlay");
-            libraryLoaded = true;
-            return true;
-        } catch (UnsatisfiedLinkError e) {
-            e.printStackTrace();
-            return false;
-        }
+        if (!NativeModRuntime.loadLibrary("XeloOverlay")) return false;
+        libraryLoaded = true;
+        return true;
     }
 
     public static boolean isLoaded() {

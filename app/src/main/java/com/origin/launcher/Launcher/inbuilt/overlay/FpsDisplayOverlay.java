@@ -34,6 +34,7 @@ public class FpsDisplayOverlay {
     private WindowManager.LayoutParams wmParams;
     private boolean isShowing = false;
     private Runnable pendingShowRunnable;
+    private Runnable pendingInitialization;
     private boolean initialized = false;
 
     private float initialX, initialY;
@@ -65,14 +66,26 @@ public class FpsDisplayOverlay {
     }
 
     private void initializeNative() {
-        handler.postDelayed(() -> {
+        if (initialized || pendingInitialization != null
+                || activity.isFinishing() || activity.isDestroyed()) return;
+        pendingInitialization = () -> {
+            pendingInitialization = null;
+            if (!isShowing || activity.isFinishing() || activity.isDestroyed()) return;
             if (FpsMod.init()) {
                 initialized = true;
                 Log.i(TAG, "FPS native initialized successfully");
             } else {
                 Log.e(TAG, "Failed to initialize FPS native");
             }
-        }, 1000);
+        };
+        handler.postDelayed(pendingInitialization, 1000);
+    }
+
+    private void cancelNativeInitialization() {
+        if (pendingInitialization != null) {
+            handler.removeCallbacks(pendingInitialization);
+            pendingInitialization = null;
+        }
     }
 
     private void showInternal(int startX, int startY) {
@@ -87,6 +100,7 @@ public class FpsDisplayOverlay {
             overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
             statsText = overlayView.findViewById(R.id.stats_text);
             statsText.setText("FPS: --");
+            StatsDisplayOverlayStyle.apply(activity, overlayView, statsText, ModIds.FPS_DISPLAY);
 
             wmParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -120,6 +134,7 @@ public class FpsDisplayOverlay {
         overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
         statsText = overlayView.findViewById(R.id.stats_text);
         statsText.setText("FPS: --");
+        StatsDisplayOverlayStyle.apply(activity, overlayView, statsText, ModIds.FPS_DISPLAY);
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -138,13 +153,18 @@ public class FpsDisplayOverlay {
     }
 
     private void updateDisplay() {
-        if (statsText != null) {
+        if (statsText == null) return;
+        try {
             if (initialized && FpsMod.nativeIsInitialized()) {
                 int fps = FpsMod.nativeGetFps();
                 statsText.setText("FPS: " + fps);
             } else {
                 statsText.setText("FPS: --");
             }
+        } catch (LinkageError | RuntimeException error) {
+            initialized = false;
+            statsText.setText("FPS: --");
+            Log.e(TAG, "FPS native became unavailable", error);
         }
     }
 
@@ -210,6 +230,7 @@ public class FpsDisplayOverlay {
     }
 
     public void hide() {
+        cancelNativeInitialization();
         if (pendingShowRunnable != null) {
             handler.removeCallbacks(pendingShowRunnable);
             pendingShowRunnable = null;

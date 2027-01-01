@@ -21,12 +21,34 @@ public class ZoomOverlay extends BaseOverlayButton {
 
     private boolean isZooming = false;
     private boolean initialized = false;
+    private boolean initializationScheduled = false;
     private boolean isHolding = false;
     private boolean lastInWorldState = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
+    private final Runnable initializationRunnable = () -> {
+        initializationScheduled = false;
+        if (initialized || !hasAttachedOverlay()) return;
+        try {
+            if (ZoomMod.init()) {
+                initialized = true;
+                applyZoomLevel();
+                Log.i(TAG, "Zoom native initialized successfully");
+            } else {
+                Log.e(TAG, "Failed to initialize zoom native");
+            }
+        } catch (LinkageError | RuntimeException error) {
+            initialized = false;
+            Log.e(TAG, "Zoom native became unavailable", error);
+        }
+    };
+
     private final Runnable holdRunnable = () -> {
+        if (!initialized || !hasAttachedOverlay()) {
+            isHolding = false;
+            return;
+        }
         isHolding = true;
         if (!isZooming) {
             isZooming = true;
@@ -39,6 +61,7 @@ public class ZoomOverlay extends BaseOverlayButton {
     private final Runnable worldPoller = new Runnable() {
         @Override
         public void run() {
+            if (!hasAttachedOverlay()) return;
             boolean inWorld = isHudClear();
             if (inWorld != lastInWorldState) {
                 lastInWorldState = inWorld;
@@ -81,24 +104,35 @@ public class ZoomOverlay extends BaseOverlayButton {
         }
     }
 
+    @Override
+    public void showImmediate(int startX, int startY) {
+        initializeForKeyboard();
+        super.showImmediate(startX, startY);
+    }
+
     private void initializeNative() {
-        handler.postDelayed(() -> {
-            if (ZoomMod.init()) {
-                initialized = true;
-                applyZoomLevel();
-                Log.i(TAG, "Zoom native initialized successfully");
-            } else {
-                Log.e(TAG, "Failed to initialize zoom native");
-            }
-        }, 1000);
+        if (initialized || initializationScheduled || activity.isFinishing() || activity.isDestroyed()) return;
+        initializationScheduled = true;
+        handler.postDelayed(initializationRunnable, 1000);
+    }
+
+    private boolean hasAttachedOverlay() {
+        return overlayView != null && overlayView.isAttachedToWindow()
+                && !activity.isFinishing() && !activity.isDestroyed();
     }
 
     private void applyZoomLevel() {
+        if (!initialized) return;
         int zoomPercent = InbuiltModManager.getInstance(activity).getZoomLevel();
-        long normalFov = 5360000000L;
-        long maxZoomFov = 5310000000L;
-        long zoomLevel = normalFov - (long) ((normalFov - maxZoomFov) * zoomPercent / 100.0);
+        float normalFov = 70.0f;
+        float minimumFov = 10.0f;
+        float zoomLevel = normalFov - (normalFov - minimumFov) * zoomPercent / 100.0f;
         ZoomMod.nativeSetZoomLevel(zoomLevel);
+    }
+
+    /** Reapplies the saved amount without changing zoom or input state. */
+    public void updateZoomLevel() {
+        applyZoomLevel();
     }
 
     private boolean isHoldModeEnabled() {
@@ -241,6 +275,7 @@ public class ZoomOverlay extends BaseOverlayButton {
     private void hideOutOfWorld() {
         if (overlayView == null) return;
         activity.runOnUiThread(() -> {
+            if (!hasAttachedOverlay()) return;
             overlayView.setVisibility(View.GONE);
             handler.removeCallbacks(holdRunnable);
             if (isZooming && initialized) {
@@ -254,7 +289,9 @@ public class ZoomOverlay extends BaseOverlayButton {
 
     private void showInWorld() {
         if (overlayView == null) return;
-        activity.runOnUiThread(() -> overlayView.setVisibility(View.VISIBLE));
+        activity.runOnUiThread(() -> {
+            if (hasAttachedOverlay()) overlayView.setVisibility(View.VISIBLE);
+        });
     }
 
     public void onScroll(float delta) {
@@ -263,13 +300,27 @@ public class ZoomOverlay extends BaseOverlayButton {
         }
     }
 
+    /** Releases transient input without removing the overlay from the screen. */
+    public void clearInputState() {
+        handler.removeCallbacks(holdRunnable);
+        if (isZooming && initialized) {
+            try {
+                ZoomMod.nativeOnKeyUp();
+            } catch (LinkageError | RuntimeException error) {
+                Log.e(TAG, "Could not release Zoom input", error);
+            }
+            updateButtonState(false);
+        }
+        isZooming = false;
+        isHolding = false;
+    }
+
     @Override
     public void hide() {
-        if (isZooming && initialized) {
-            ZoomMod.nativeOnKeyUp();
-            isZooming = false;
-        }
-        handler.removeCallbacks(holdRunnable);
+        handler.removeCallbacks(initializationRunnable);
+        initializationScheduled = false;
+        handler.removeCallbacks(worldPoller);
+        clearInputState();
         super.hide();
     }
 

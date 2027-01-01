@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <EGL/egl.h>
+#include <dlfcn.h>
 #include <chrono>
 #include <atomic>
 
@@ -57,20 +58,27 @@ static EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surf) {
 }
 
 static bool hookEglSwapBuffers() {
-    GHandle hEGL = GlossOpen("libEGL.so");
-    if (!hEGL) {
-        LOGE("Failed to open libEGL.so");
+    // Resolve EGL through the platform loader, not GlossHook's xdl linker.
+    // Keep the dlopen reference alive for as long as the hook is installed.
+    void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
+    if (eglHandle == nullptr) {
+        const char* error = dlerror();
+        LOGE("Failed to open libEGL.so: %s", error != nullptr ? error : "unknown error");
         return false;
     }
 
-    void* swap = (void*)GlossSymbol(hEGL, "eglSwapBuffers", nullptr);
-    if (!swap) {
-        LOGE("Failed to find eglSwapBuffers");
+    void* swap = dlsym(eglHandle, "eglSwapBuffers");
+    if (swap == nullptr) {
+        const char* error = dlerror();
+        LOGE("Failed to find eglSwapBuffers: %s", error != nullptr ? error : "unknown error");
         return false;
     }
 
-    GHook h = GlossHook(swap, (void*)hook_eglSwapBuffers, (void**)&g_orig_eglSwapBuffers);
-    if (!h) {
+    // Direct inline hooks do not require GlossHook's linker hooks.
+    GlossInit(false);
+    GHook h = GlossHook(swap, reinterpret_cast<void*>(&hook_eglSwapBuffers),
+            reinterpret_cast<void**>(&g_orig_eglSwapBuffers));
+    if (h == nullptr) {
         LOGE("Failed to hook eglSwapBuffers");
         return false;
     }
@@ -88,8 +96,6 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeIni
     }
 
     LOGI("Initializing FPS mod...");
-
-    GlossInit(true);
 
     if (!hookEglSwapBuffers()) {
         LOGE("Failed to hook eglSwapBuffers");

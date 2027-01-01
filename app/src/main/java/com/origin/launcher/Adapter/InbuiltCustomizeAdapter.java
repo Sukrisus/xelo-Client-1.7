@@ -6,6 +6,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -16,9 +17,12 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.origin.launcher.R;
+import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Launcher.inbuilt.overlay.ModMenuOverlay;
+import com.origin.launcher.Launcher.inbuilt.overlay.OverlayPreview;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -60,6 +64,7 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
         void onSizeChanged(String id, int sizeDp);
         void onOpacityChanged(String id, int opacity);
         void onItemClicked(String id);
+        void onArmorHudSettings(String id);
         int getZoomLevel(String id);
         void onZoomChanged(String id, int zoomLevel);
         String getKeyName(String id);
@@ -118,7 +123,7 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
     public void onBindViewHolder(@NonNull VH h, int position) {
         Item item = items.get(position);
 
-        h.title.setText(item.id);
+        h.title.setText(labelFor(item.id, h.itemView.getContext()));
         h.icon.setImageResource(item.iconRes);
 
         h.sizeSeek.setOnSeekBarChangeListener(null);
@@ -129,6 +134,23 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
 
         int sizeDp = callback.getSizeDp(item.id);
         int opacity = callback.getOpacity(item.id);
+
+        // Keystrokes and stats counters use their real overlay layouts here,
+        // rather than the generic icon button used by the other modules.
+        for (int i = h.previewContainer.getChildCount() - 1; i >= 0; --i) {
+            if (h.previewContainer.getChildAt(i) != h.icon) {
+                h.previewContainer.removeViewAt(i);
+            }
+        }
+        View preview = OverlayPreview.create(h.itemView.getContext(), item.id, sizeDp, opacity);
+        if (preview != null) {
+            h.icon.setVisibility(View.GONE);
+            h.previewContainer.addView(preview, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            h.icon.setVisibility(View.VISIBLE);
+        }
 
         h.sizeSeek.setProgress(sizeToProgress(sizeDp));
         h.opacitySeek.setProgress(opacityToProgress(opacity));
@@ -200,7 +222,8 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
 
         if (item.id.equals(ModIds.ZOOM)) {
             h.zoomContainer.setVisibility(View.VISIBLE);
-            int currentZoom = callback.getZoomLevel(item.id);
+            int currentZoom = Math.max(0, Math.min(100, callback.getZoomLevel(item.id)));
+            h.zoomSeek.setMax(100);
             h.zoomSeek.setProgress(currentZoom);
             h.zoomText.setText(currentZoom + "%");
 
@@ -241,6 +264,21 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
             h.tvKeybind.setVisibility(View.GONE);
             h.btnChangeKeybind.setVisibility(View.GONE);
         }
+
+        if (ModIds.ARMOR_HUD.equals(item.id)) {
+            h.armorHudContainer.setVisibility(View.VISIBLE);
+            h.btnArmorHudSettings.setOnClickListener(v -> callback.onArmorHudSettings(item.id));
+        } else {
+            h.armorHudContainer.setVisibility(View.GONE);
+            h.btnArmorHudSettings.setOnClickListener(null);
+        }
+    }
+
+    private String labelFor(String id, android.content.Context context) {
+        for (InbuiltMod mod : InbuiltModManager.getInstance(context).getAllMods(context)) {
+            if (mod.getId().equals(id)) return mod.getName();
+        }
+        return id;
     }
 
     private void updateStyleButtons(VH h, boolean usePng) {
@@ -313,6 +351,7 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
     static class VH extends RecyclerView.ViewHolder {
         final TextView title;
         final ImageButton icon;
+        final FrameLayout previewContainer;
         final SeekBar sizeSeek;
         final SeekBar opacitySeek;
         final LinearLayout buttonStyleContainer;
@@ -327,11 +366,14 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
         Button btnZoomModeHold;
         final LinearLayout modMenuContainer;
         final SeekBar modMenuOpacitySeek;
+        final LinearLayout armorHudContainer;
+        final Button btnArmorHudSettings;
 
         VH(@NonNull View itemView) {
             super(itemView);
             title = itemView.findViewById(R.id.mod_title);
             icon = itemView.findViewById(R.id.mod_icon);
+            previewContainer = itemView.findViewById(R.id.mod_preview_container);
             sizeSeek = itemView.findViewById(R.id.size_seek);
             opacitySeek = itemView.findViewById(R.id.opacity_seek);
             buttonStyleContainer = itemView.findViewById(R.id.config_button_style_container);
@@ -347,6 +389,8 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
             btnZoomModeHold = itemView.findViewById(R.id.btn_zoom_mode_hold);
             modMenuContainer = itemView.findViewById(R.id.config_mod_menu_container);
             modMenuOpacitySeek = itemView.findViewById(R.id.mod_menu_opacity_seek);
+            armorHudContainer = itemView.findViewById(R.id.config_armor_hud_container);
+            btnArmorHudSettings = itemView.findViewById(R.id.btn_armor_hud_settings);
         }
     }
 }

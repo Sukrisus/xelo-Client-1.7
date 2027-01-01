@@ -131,9 +131,32 @@ public class MainActivity extends BaseThemedActivity {
                 .replace(R.id.fragment_container, new HomeFragment())
                 .commit();
             setCurrentFragmentIndex(0);
+        } else if (isResourceIntent(getIntent())) {
+            // A recreated launcher must still honor a resource intent delivered to it.
+            navigateToFragmentWithAnimation(new HomeFragment(), false);
         }
     }
-    
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (isResourceIntent(intent)) {
+            // IntentHandler can reuse this activity. HomeFragment performs the existing
+            // ResourcepackHandler confirmation and Minecraft launch handoff.
+            navigateToFragmentWithAnimation(new HomeFragment(), false);
+        }
+    }
+
+    private boolean isResourceIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return false;
+        String path = intent.getData().getPath();
+        if (path == null) return false;
+        String lowerPath = path.toLowerCase();
+        return lowerPath.endsWith(".mcworld") || lowerPath.endsWith(".mcpack")
+                || lowerPath.endsWith(".mcaddon") || lowerPath.endsWith(".mctemplate");
+    }
+
     private int getCurrentFragmentIndex() {
         return currentFragmentIndex;
     }

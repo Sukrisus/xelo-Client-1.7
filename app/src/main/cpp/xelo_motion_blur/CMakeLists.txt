@@ -11,6 +11,7 @@ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--gc-sections,--
 
 set(SOURCES
     src/main.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../XeloOverlay/src/common/game_signatures.cpp
 )
 
 add_library(MotionBlur SHARED ${SOURCES})
@@ -18,6 +19,7 @@ add_library(MotionBlur SHARED ${SOURCES})
 target_include_directories(MotionBlur PRIVATE
     src
     ${CMAKE_CURRENT_SOURCE_DIR}/../Preloader/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/../XeloOverlay/src
 )
 
 find_library(log-lib log)
@@ -33,4 +35,5 @@ target_link_libraries(MotionBlur PRIVATE
     ${egl-lib}
     ${glesv3-lib}
     ${glesv2-lib}
+    dl
 )

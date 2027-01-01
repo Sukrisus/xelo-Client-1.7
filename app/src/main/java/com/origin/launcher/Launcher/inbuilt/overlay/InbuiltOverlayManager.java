@@ -16,7 +16,7 @@ import com.origin.launcher.Launcher.inbuilt.overlay.QuickDropOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.HotbarOneOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ToggleHudOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ZoomOverlay;
-import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
+import com.origin.launcher.Launcher.inbuilt.overlay.KeystrokesOverlay;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 
 import java.util.ArrayList;
@@ -45,10 +45,10 @@ public class InbuiltOverlayManager {
     private ZoomOverlay zoomOverlay;
     private FpsDisplayOverlay fpsDisplayOverlay;
     private CpsDisplayOverlay cpsDisplayOverlay;
+    private KeystrokesOverlay keystrokesOverlay;
     private ModMenuOverlay modMenuOverlay;
-    private WorldEditActionOverlay worldEditFillOverlay;
-    private WorldEditActionOverlay worldEditDeleteOverlay;
     private boolean modMenuOpen = false;
+    private boolean customizeOpen = false;
 
     public InbuiltOverlayManager(Activity activity) {
         this.activity = activity;
@@ -57,6 +57,11 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleKeyEvent(int keyCode, int action) {
+        if (keystrokesOverlay != null) {
+            // Observe first; a menu must not leave the HUD with stale key state.
+            keystrokesOverlay.handleKeyEvent(keyCode, action);
+        }
+        if (!isGameplayInputEnabled()) return false;
         boolean zoomEnabled = modManager.isModAdded(ModIds.ZOOM);
         if (!zoomEnabled || zoomOverlay == null) {
             return false;
@@ -75,6 +80,7 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleScrollEvent(float scrollDelta) {
+        if (!isGameplayInputEnabled()) return false;
         if (zoomOverlay != null && zoomOverlay.isZooming()) {
             zoomOverlay.onScroll(scrollDelta);
             return true;
@@ -83,6 +89,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleTouchEvent(MotionEvent event) {
+        if (keystrokesOverlay != null) keystrokesOverlay.handleTouchEvent(event);
+        if (!isGameplayInputEnabled()) return false;
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleTouchEvent(event);
         }
@@ -90,6 +98,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleMouseEvent(MotionEvent event) {
+        if (keystrokesOverlay != null) keystrokesOverlay.handleMouseEvent(event);
+        if (!isGameplayInputEnabled()) return false;
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleMouseEvent(event);
         }
@@ -105,7 +115,12 @@ public class InbuiltOverlayManager {
     }
 
     public static InbuiltOverlayManager getInstance() {
-        return instance;
+        InbuiltOverlayManager current = instance;
+        if (current != null && (current.activity.isFinishing() || current.activity.isDestroyed())) {
+            instance = null;
+            return null;
+        }
+        return current;
     }
 
     private int[] getStartPosition(String modId, int defaultX, int defaultY) {
@@ -118,7 +133,7 @@ public class InbuiltOverlayManager {
     }
 
     public void showEnabledOverlays() {
-        if (modMenuOpen) {
+        if (modMenuOpen || customizeOpen) {
             hideAllOverlays();
             return;
         }
@@ -259,21 +274,11 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             overlays.add(cpsDisplayOverlay);
             nextY += SPACING;
         }
-        if (com.origin.launcher.dialogs.WorldEdit.active()) {
-            int[] fillPos = getStartPosition("worldedit_fill", START_X, nextY);
-            if (worldEditFillOverlay == null) {
-                worldEditFillOverlay = new WorldEditActionOverlay(activity, "worldedit_fill", "Fill", 1);
-            }
-            worldEditFillOverlay.showImmediate(fillPos[0], fillPos[1]);
-            overlays.add(worldEditFillOverlay);
-            nextY += SPACING;
-
-            int[] deletePos = getStartPosition("worldedit_delete", START_X, nextY);
-            if (worldEditDeleteOverlay == null) {
-                worldEditDeleteOverlay = new WorldEditActionOverlay(activity, "worldedit_delete", "Delete", 2);
-            }
-            worldEditDeleteOverlay.showImmediate(deletePos[0], deletePos[1]);
-            overlays.add(worldEditDeleteOverlay);
+        if (modManager.isModAdded(ModIds.KEYSTROKES)) {
+            int[] pos = getStartPosition(ModIds.KEYSTROKES, START_X, nextY);
+            if (keystrokesOverlay == null) keystrokesOverlay = new KeystrokesOverlay(activity);
+            keystrokesOverlay.showImmediate(pos[0], pos[1]);
+            overlays.add(keystrokesOverlay);
             nextY += SPACING;
         }
     }
@@ -299,23 +304,30 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         }
     }
 
+    private boolean isNativeEffectMod(String modId) {
+        // setModEnabled() applies these patches directly. Do not apply the whole
+        // patch set again after a name tag or visual-effect toggle.
+        return ModIds.THIRD_PERSON_NAMETAG.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
+                || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId)
+                || ModIds.ARMOR_HUD.equals(modId);
+    }
+
     public void toggleMod(String modId) {
-        boolean targetEnabled = !modManager.isModAdded(modId);
-        if (targetEnabled) {
-            modManager.addMod(modId);
-        } else {
-            modManager.removeMod(modId);
-            if (ModIds.THIRD_PERSON_NAMETAG.equals(modId)) {
-                NameTagMod.unpatch();
-            }
+        final boolean targetEnabled = !modManager.isModAdded(modId);
+        if (!modManager.setModEnabled(modId, targetEnabled)) {
+            android.widget.Toast.makeText(activity, modId
+                    + " could not be applied. See the autosaved logcat for details.",
+                    android.widget.Toast.LENGTH_LONG).show();
+            showEnabledOverlays();
+            return;
         }
-        modManager.applyAllPatches();
+        if (!isNativeEffectMod(modId)) modManager.applyAllPatches(activity);
         if (targetEnabled && ModIds.FREELOOK.equals(modId) && !FreeLookMod.setEnabled(true)) {
             android.widget.Toast.makeText(activity, "FreeLook needs Minecraft 1.26.71 (64-bit).",
                     android.widget.Toast.LENGTH_LONG).show();
         }
         if (targetEnabled && ModIds.SKIN_LAYERS.equals(modId) && !modManager.applySkinLayers()) {
-            android.widget.Toast.makeText(activity, "3D Skin Layers needs Minecraft 1.26.66.1 (64-bit).",
+            android.widget.Toast.makeText(activity, "3D Skin Layers needs Minecraft 1.26.66.1, 1.26.70.3 or 1.26.71.1 (64-bit).",
                     android.widget.Toast.LENGTH_LONG).show();
         }
         showEnabledOverlays();
@@ -332,52 +344,62 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
 
     public void showAfterModMenu() {
         modMenuOpen = false;
-        showEnabledOverlays();
+        if (customizeOpen) hideAllOverlays();
+        else showEnabledOverlays();
     }
 
     public void hideForCustomize() {
+        customizeOpen = true;
         hideAllOverlays();
     }
 
     public void showAfterCustomize() {
-        showEnabledOverlays();
+        customizeOpen = false;
+        if (modMenuOpen) hideAllOverlays();
+        else showEnabledOverlays();
+    }
+
+    public boolean isGameplayInputEnabled() {
+        return !modMenuOpen && !customizeOpen;
+    }
+
+    public void clearInputState() {
+        if (keystrokesOverlay != null) keystrokesOverlay.clearInputState();
+        if (zoomOverlay != null) zoomOverlay.clearInputState();
     }
 
     public void updatePosition(String modId, float x, float y) {
+        // Position writes are editor commits only. Do not rebuild live overlays or
+        // interrupt a gameplay tap/hold while a position is being changed.
         InbuiltModSizeStore.getInstance().setPositionX(modId, x);
         InbuiltModSizeStore.getInstance().setPositionY(modId, y);
-        refreshPositions();
     }
 
     public void enableAllMods() {
         String[] allIds = {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
+            ModIds.ARMOR_HUD, ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
+            ModIds.FULLBRIGHT, ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
             ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,
         };
-        for (String id : allIds) {
-            modManager.addMod(id);
-        }
-        modManager.applyAllPatches();
+        modManager.setAllModsEnabled(allIds, true);
         showEnabledOverlays();
     }
 
     public void disableAllMods() {
-        modManager.removeAllPatches();
         String[] allIds = {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
+            ModIds.ARMOR_HUD, ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
+            ModIds.FULLBRIGHT, ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
             ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,
         };
-        for (String id : allIds) {
-            modManager.removeMod(id);
-        }
+        modManager.setAllModsEnabled(allIds, false);
         showEnabledOverlays();
     }
 }

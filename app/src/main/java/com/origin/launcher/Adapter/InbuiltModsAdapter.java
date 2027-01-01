@@ -22,6 +22,7 @@ import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.animation.DynamicAnim;
+import com.origin.launcher.dialogs.ArmorHudSettingsDialog;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -83,8 +84,15 @@ holder.description.setText(mod.getDescription());
             );
         }
 
+        holder.configSpinner.setVisibility(View.GONE);
+        holder.configSettingsButton.setVisibility(View.GONE);
+        holder.configLabel.setVisibility(View.VISIBLE);
+        holder.configLabel.setText(R.string.autosprint_key_label);
+        holder.configSpinner.setOnItemSelectedListener(null);
+
         if (mod.getId().equals(ModIds.AUTO_SPRINT) && isAdded) {
             holder.configContainer.setVisibility(View.VISIBLE);
+            holder.configSpinner.setVisibility(View.VISIBLE);
 
             String[] options = {
                     context.getString(R.string.autosprint_key_ctrl),
@@ -112,6 +120,12 @@ holder.description.setText(mod.getDescription());
                 @Override
                 public void onNothingSelected(AdapterView<?> parent) {}
             });
+        } else if (mod.getId().equals(ModIds.ARMOR_HUD)) {
+            holder.configContainer.setVisibility(View.VISIBLE);
+            holder.configLabel.setVisibility(View.GONE);
+            holder.configSettingsButton.setVisibility(View.VISIBLE);
+            holder.configSettingsButton.setOnClickListener(v ->
+                    ArmorHudSettingsDialog.show(context));
         } else {
             holder.configContainer.setVisibility(View.GONE);
         }
@@ -134,6 +148,8 @@ holder.description.setText(mod.getDescription());
         Button addButton;
         LinearLayout configContainer;
         Spinner configSpinner;
+        TextView configLabel;
+        Button configSettingsButton;
 
         ViewHolder(View itemView) {
             super(itemView);
@@ -142,6 +158,8 @@ holder.description.setText(mod.getDescription());
             addButton = itemView.findViewById(R.id.inbuilt_mod_add_button);
             configContainer = itemView.findViewById(R.id.config_container);
             configSpinner = itemView.findViewById(R.id.config_spinner);
+            configLabel = itemView.findViewById(R.id.config_label);
+            configSettingsButton = itemView.findViewById(R.id.config_settings_button);
         }
     }
 }

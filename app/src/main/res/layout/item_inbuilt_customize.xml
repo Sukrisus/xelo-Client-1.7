@@ -30,13 +30,21 @@
                 android:gravity="center_vertical"
                 android:layout_marginBottom="12dp">
 
-                <ImageButton
-                    android:id="@+id/mod_icon"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
+                <FrameLayout
+                    android:id="@+id/mod_preview_container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_marginEnd="16dp"
-                    android:background="@drawable/bg_overlay_button"
-                    android:scaleType="centerInside" />
+                    android:minWidth="48dp"
+                    android:minHeight="48dp">
+
+                    <ImageButton
+                        android:id="@+id/mod_icon"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_overlay_button"
+                        android:scaleType="centerInside" />
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/mod_title"
@@ -220,7 +228,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:layout_marginStart="8dp"
-                        android:max="200"
+                        android:max="100"
                         android:thumbTint="@android:color/white"
                         android:progressTint="@android:color/white" />
 
@@ -300,6 +308,23 @@
                         android:minWidth="72dp" />
 
                 </LinearLayout>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/config_armor_hud_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btn_armor_hud_settings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/armor_hud_edit_settings"
+                    android:textAllCaps="false" />
 
             </LinearLayout>
 

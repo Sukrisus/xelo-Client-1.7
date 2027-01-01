@@ -1,4 +1,5 @@
 #include "skinlayers/game/Runtime.hpp"
+#include "skinlayers/Version.hpp"
 
 #include <chrono>
 #include <condition_variable>
@@ -163,7 +164,9 @@ bool hkJsonParse(void* reader, const char* begin, const char* end, void* root, b
 
 struct SkinRecord {
     std::weak_ptr<void> geometryGroup;
-    std::weak_ptr<void> skin;  // SerializedSkinImpl
+    std::weak_ptr<void> skin;           // SerializedSkinImpl that requested the skin
+    std::weak_ptr<void> geometryOwner;  // SerializedSkinImpl holding the loaded geometry (+ its SemVersion)
+    bool refreshable = true;
     NonOwnerAbi loadMgr;
     std::string skinId;
     std::string geometryName;
@@ -215,6 +218,11 @@ struct Runtime::Impl {
         ModelHint hint;
         bool local;
     };
+    // Plain-text skin report next to skins.db (the settings page is hidden in this build).
+    std::filesystem::path reportPath;
+    bool reportDirty = false;
+    std::unordered_map<std::string, std::string> loggedStatus;
+
     std::thread worker;
     std::condition_variable cv;
     std::deque<Job> jobs;
@@ -303,6 +311,42 @@ struct Runtime::Impl {
             e.cubes = stats->voxelCubes;
         }
         db.putSkin(e);
+        reportDirty = true;
+        // One log line per skin and status change, so reports from users show why a skin is flat.
+        std::string& last = loggedStatus[r.skinId + "#" + std::to_string(e.contentHash)];
+        if (last != status) {
+            last = status;
+            say(0, "skin " + r.skinId + " " + std::to_string(e.width) + "x" + std::to_string(e.height) +
+                       (e.slim ? " slim" : "") + (e.persona ? " persona" : "") + " geometry '" + r.geometryName +
+                       "': " + status + (e.cubes ? " (" + std::to_string(e.cubes) + " cubes)" : ""));
+        }
+    }
+
+    void writeReport() {
+        std::filesystem::path path;
+        {
+            std::lock_guard lock(mutex);
+            if (!reportDirty || reportPath.empty()) return;
+            reportDirty = false;
+            path = reportPath;
+        }
+        const auto list = db.recentSkins(64);
+        const auto ds = db.stats();
+        std::string out = "3D Skin Layers - detected skins (newest first, your skin on top)\n";
+        out += std::to_string(ds.skins) + " skins known, " + std::to_string(ds.skins3d) + " in 3D\n\n";
+        for (const auto& e : list) {
+            out += (e.local ? "[you] " : "") + e.skinId + "  " + std::to_string(e.width) + "x" + std::to_string(e.height) +
+                   (e.slim ? " slim" : " wide") + (e.persona ? " persona" : "") + (e.customLayout ? " custom-model" : "") +
+                   "  geometry=" + (e.geometryName.empty() ? std::string("?") : e.geometryName) + "\n    " + e.status +
+                   (e.cubes ? " (" + std::to_string(e.cubes) + " cubes)" : "") + "\n";
+        }
+        const auto tmp = path.string() + ".tmp";
+        if (std::FILE* f = std::fopen(tmp.c_str(), "wb")) {
+            std::fwrite(out.data(), 1, out.size(), f);
+            std::fclose(f);
+            std::error_code ec;
+            std::filesystem::rename(tmp, path, ec);
+        }
     }
 
     void workerLoop() {
@@ -310,8 +354,13 @@ struct Runtime::Impl {
             Job job;
             {
                 std::unique_lock lock(mutex);
-                cv.wait(lock, [&] { return stopping || !jobs.empty(); });
+                cv.wait_for(lock, std::chrono::seconds(4), [&] { return stopping || !jobs.empty(); });
                 if (stopping) return;
+                if (jobs.empty()) {
+                    lock.unlock();
+                    writeReport();
+                    continue;
+                }
                 job = std::move(jobs.front());
                 jobs.pop_front();
             }
@@ -352,15 +401,15 @@ bool Runtime::install(LogFn log) {
     {
         std::lock_guard lock(I.mutex);
         I.st.buildId = I.mod.buildId;
-        I.st.hooksExpected = static_cast<int>(sigs::kTargets.size()) + 1;
+        I.st.hooksExpected = static_cast<int>(sigs::kMaxTargets) + 1;
+        if (I.mod.layout) I.st.gameVersion = std::string(I.mod.layout->gameVersion);
     }
     if (!I.mod.base) {
         I.say(2, "libminecraftpe.so not found in process; 3D skin layers inactive");
         return false;
     }
     if (!I.mod.layout) {
-        I.say(2, "Unsupported Minecraft build-id " + I.mod.buildId + " (verified: " + std::string(sigs::kBuildId) +
-                     " = " + std::string(sigs::kGameVersion) + "); hooks not installed, vanilla rendering kept");
+        I.say(2, "Unsupported Minecraft build-id " + I.mod.buildId + " (verified: " + std::string(skinlayers::kGameVersions) + "); hooks not installed, vanilla rendering kept");
         return false;
     }
     std::string err;
@@ -370,10 +419,16 @@ bool Runtime::install(LogFn log) {
     }
 
     const GameLayout& L = *I.mod.layout;
+    const sigs::BuildSigs* build = sigs::findBuild(L.buildId);
+    if (!build) {
+        I.say(2, "no signature table for build " + std::string(L.buildId) + "; hooks not installed");
+        return false;
+    }
     auto resolve = [&](const sigs::Target& t) -> std::uintptr_t {
         const std::uintptr_t expected = I.mod.addr(t.rva);
         if (matchesAt(expected, t.signature)) return expected;
-        const std::uintptr_t found = pl::memory::resolveSignature(t.signature, "libminecraftpe.so");
+        const char* modulePath = I.mod.path.empty() ? "libminecraftpe.so" : I.mod.path.c_str();
+        const std::uintptr_t found = pl::memory::resolveSignature(t.signature, modulePath);
         if (found != expected) {
             I.say(2, "signature " + std::string(t.id) + " did not resolve to its verified address; refusing hook");
             return 0;
@@ -401,8 +456,8 @@ bool Runtime::install(LogFn log) {
     int installed = 0;
     for (const Plan& p : plans) {
         const sigs::Target* target = nullptr;
-        for (const auto& t : sigs::kTargets)
-            if (t.id == p.id) target = &t;
+        for (std::size_t k = 0; k < build->count; ++k)
+            if (build->targets[k].id == p.id) target = &build->targets[k];
         const std::uintptr_t addr = target ? resolve(*target) : 0;
         if (!addr) {
             if (p.required) {
@@ -440,7 +495,15 @@ bool Runtime::install(LogFn log) {
     // Local-skin detection: the paper doll context (vtable slot 7) requests the local player's skin.
     bool localDetection = false;
     if (gOrigRequest) {
-        const std::uintptr_t fn = I.mod.addr(L.paperDollSlotRva);  // Xelo: verified RVA, install() is build-id gated
+        std::uintptr_t fn = 0;
+        if (L.paperDollVtableEntryRva) {
+            // Newer builds no longer export the context RTTI. Read the relocated vtable entry
+            // and require it to agree with the independently verified slot RVA.
+            fn = *reinterpret_cast<const std::uintptr_t*>(I.mod.addr(L.paperDollVtableEntryRva));
+        } else {
+            // Xelo's 1.26.66.1 layout already carries the verified slot RVA.
+            fn = I.mod.addr(L.paperDollSlotRva);
+        }
         if (fn && fn == I.mod.addr(L.paperDollSlotRva)) {
             I.paperDollLo = fn;
             I.paperDollHi = fn + L.paperDollSlotSize;
@@ -519,6 +582,11 @@ void Runtime::noteChange(const std::string& description) {
 }
 
 bool Runtime::openDatabase(const std::filesystem::path& file, std::size_t limitBytes, std::string& error) {
+    {
+        std::lock_guard lock(mImpl->mutex);
+        mImpl->reportPath = file.parent_path() / "skins_report.txt";
+        mImpl->reportDirty = true;
+    }
     return mImpl->db.open(file, limitBytes, error);
 }
 
@@ -603,11 +671,22 @@ void Runtime::onLoadSkinGeometry(void* gg, void* mgr, const void* json, const vo
         try {
             const GameLayout& L = *I.mod.layout;
             const auto* impl = *static_cast<const unsigned char* const*>(ctx->skinRef);
+            const auto* cs = static_cast<const unsigned char*>(ctx->clientSkin);
             std::string why;
+            // The loader's JSON and SemVersion live inside one SerializedSkinImpl. Usually that is the
+            // requesting skin; skins from installed skin packs / the Marketplace carry no geometry of
+            // their own, and _updateClientSkin copies the pack skin's geometry from the skin repository
+            // (0x9c3b710..0x9c3b7d0) into the ClientSkin's own skin before loading it.
+            const auto* geoImpl = static_cast<const unsigned char*>(json) - L.skinGeometryDataMutable;
+            const std::shared_ptr<void>* owner = nullptr;
             if (!impl) {
                 why = "null skin";
-            } else if (json != impl + L.skinGeometryDataMutable || sv != impl + L.skinGeometryEngineVersion) {
-                why = "skin layout check failed";  // not the call shape we verified: stay vanilla
+            } else if (sv != geoImpl + L.skinGeometryEngineVersion) {
+                why = "unexpected loader arguments";  // not the call shape we verified: stay vanilla
+            } else if (geoImpl == impl) {
+                owner = &asShared(ctx->skinRef);
+            } else if (geoImpl == asShared(cs + L.clientSkinSkinRef).get()) {
+                owner = &asShared(cs + L.clientSkinSkinRef);
             }
             std::optional<SkinImage> img;
             std::optional<std::string> text;
@@ -624,7 +703,7 @@ void Runtime::onLoadSkinGeometry(void* gg, void* mgr, const void* json, const vo
             if (!why.empty()) {
                 ++I.st.skinsVanilla;
                 I.st.lastSkipReason = why;
-                if (impl && why != "skin layout check failed") {
+                if (impl) {
                     SkinRecord tmp;
                     tmp.skinId = readGameString(impl + L.skinId);
                     tmp.geometryName = readGameString(impl + L.skinGeometryName);
@@ -639,6 +718,8 @@ void Runtime::onLoadSkinGeometry(void* gg, void* mgr, const void* json, const vo
                 rec = slot.get();
                 rec->geometryGroup = groupRef;
                 rec->skin = asShared(ctx->skinRef);
+                rec->geometryOwner = owner ? std::weak_ptr<void>(*owner) : std::weak_ptr<void>();
+                rec->refreshable = owner != nullptr;  // otherwise changes apply when the skin reloads
                 rec->loadMgr = *static_cast<const NonOwnerAbi*>(mgr);
                 rec->skinId = readGameString(impl + L.skinId);
                 rec->geometryName = readGameString(impl + L.skinGeometryName);
@@ -656,8 +737,8 @@ void Runtime::onLoadSkinGeometry(void* gg, void* mgr, const void* json, const vo
                 bool generated = false;
                 if (key) {
                     doc = I.lookup(key);
-                    const bool hd = rec->image->width() > 64;
-                    if (!doc && hd && I.backgroundHd) {
+                    const bool hd = rec->image->width() > 128;  // 64/128 generate in a few ms: no flat first frame
+                    if (!doc && hd && I.backgroundHd && rec->refreshable) {
                         // HD: show the original now, switch to 3D the moment the worker stores it.
                         if (I.queued.insert(key).second)
                             I.jobs.push_back({key, s, rec->originalGeometry, rec->geometryName, rec->image, rec->hint, rec->local});
@@ -740,8 +821,8 @@ void Runtime::onPrepareSkin(void* clientSkin) {
         }
         rec = it->second.get();
         group = rec->geometryGroup.lock();
-        skin = rec->skin.lock();
-        if (!group || !skin || group.get() != gg) {
+        skin = rec->geometryOwner.lock();  // SemVersion source for the reload
+        if (!group || group.get() != gg || (rec->refreshable && !skin)) {
             I.records.erase(it);
             return;
         }
@@ -787,6 +868,10 @@ void Runtime::onPrepareSkin(void* clientSkin) {
             }
         }
         if (!text || text->empty()) text = rec->originalGeometry;  // original geometry
+        if (!rec->refreshable || !skin) {
+            rec->applied = want;  // no safe SemVersion: the new geometry applies when the skin reloads
+            return;
+        }
         ++I.budgetUsed;
     }
 

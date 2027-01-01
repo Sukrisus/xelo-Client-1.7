@@ -1,25 +1,26 @@
 package com.origin.launcher.activity;
 
-import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.animation.Animation;
+import android.view.animation.AnimationUtils;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -28,11 +29,14 @@ import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.button.MaterialButton;
 import com.origin.launcher.Adapter.InbuiltCustomizeAdapter;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.manager.ArmorHudSettings;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModSizeStore;
-import com.origin.launcher.Launcher.inbuilt.model.ModIds;
+import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
+import com.origin.launcher.Launcher.inbuilt.overlay.OverlayPreview;
 import com.origin.launcher.dialogs.ButtonStyleDialog;
+import com.origin.launcher.dialogs.ArmorHudSettingsDialog;
+import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.manager.ThemeManager;
-import com.origin.launcher.activity.BaseThemedActivity;
 import com.origin.launcher.R;
 
 import java.util.ArrayList;
@@ -68,10 +72,6 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
     private FrameLayout adapterContainer;
     private TextView emptyAdapterText;
 
-    private int clampSize(int s) { return Math.max(MIN_SIZE_DP, Math.min(s, MAX_SIZE_DP)); }
-    private int clampOpacity(int o) { return Math.max(MIN_OPACITY, Math.min(o, MAX_OPACITY)); }
-    private int dpToPx(int dp) { return Math.round(dp * getResources().getDisplayMetrics().density); }
-
     private GradientDrawable makeBlackBg() {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
@@ -84,6 +84,15 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         return ButtonStyleDialog.isUsingPng(this, id)
                 ? R.drawable.bg_overlay_button_png
                 : R.drawable.bg_overlay_button;
+    }
+
+    private void restoreButton(View button, String id) {
+        if (button == null || id == null) return;
+        if (OverlayPreview.supports(id)) {
+            OverlayPreview.apply(button, id, getSizeDp(id), getOpacity(id));
+        } else {
+            button.setBackgroundResource(getButtonBgRes(id));
+        }
     }
 
     private void applyCyanHighlight(View v, String id) {
@@ -99,11 +108,12 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
 
     private void selectButton(View v, String id) {
         if (lastSelectedButton != null && lastSelectedButton != v) {
-            lastSelectedButton.setBackgroundResource(getButtonBgRes(lastSelectedId));
+            restoreButton(lastSelectedButton, lastSelectedId);
         }
         lastSelectedButton = v;
         lastSelectedId = id;
-        applyCyanHighlight(v, id);
+        // Preview layouts already have their own in-game backgrounds.
+        if (!OverlayPreview.supports(id)) applyCyanHighlight(v, id);
         boolean locked = InbuiltModSizeStore.getInstance().isLocked(id);
         isLocked = locked;
         lockButton.setText(locked ? "Locked" : "Lock");
@@ -117,9 +127,23 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
     }
 
     @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
+    protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         setContentView(R.layout.activity_inbuilt_mods_customize);
+
+        getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        );
 
         Button resetButton = findViewById(R.id.reset_button);
         Button doneButton = findViewById(R.id.done_button);
@@ -165,6 +189,10 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         doneButton.setBackgroundTintList(null);
         doneButton.setTextColor(Color.WHITE);
 
+        resetButton.setStateListAnimator(null);
+        customizeButton.setStateListAnimator(null);
+        doneButton.setStateListAnimator(null);
+
         int padding8dp = dpToPx(8);
         int padding16dp = dpToPx(16);
         int padding24dp = dpToPx(24);
@@ -172,6 +200,18 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         resetButton.setPadding(padding24dp, padding8dp, padding24dp, padding8dp);
         customizeButton.setPadding(padding16dp, padding8dp, padding16dp, padding8dp);
         doneButton.setPadding(padding24dp, padding8dp, padding24dp, padding8dp);
+
+        resetButton.setMinHeight(dpToPx(48));
+        customizeButton.setMinHeight(dpToPx(48));
+        doneButton.setMinHeight(dpToPx(48));
+        resetButton.setEllipsize(null);
+        customizeButton.setEllipsize(null);
+        doneButton.setEllipsize(null);
+
+        int buttonWidth = dpToPx(100);
+        customizeButton.setMinWidth(buttonWidth);
+        resetButton.setMinWidth(buttonWidth);
+        doneButton.setMinWidth(buttonWidth);
 
         adapter = new InbuiltCustomizeAdapter(this, MIN_SIZE_DP, MAX_SIZE_DP, MIN_OPACITY, MAX_OPACITY, SEEKBAR_MAX);
 
@@ -205,19 +245,15 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         adapterContainer.addView(adapterRecyclerView);
         adapterContainer.addView(emptyAdapterText);
 
-        ViewGroup rootContainer = findViewById(android.R.id.content);
-        rootContainer.addView(adapterContainer);
-        adapterContainer.measure(
-            View.MeasureSpec.makeMeasureSpec(dpToPx(280), View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        );
-        adapterContainer.layout(0, 0, adapterContainer.getMeasuredWidth(), adapterContainer.getMeasuredHeight());
+        FrameLayout panelContainer = findViewById(R.id.adapter_panel_container);
+        panelContainer.addView(adapterContainer);
+        panelContainer.bringToFront();
 
-        View rootTouch = findViewById(R.id.customize_background);
+        ImageView rootTouch = findViewById(R.id.customize_background);
         rootTouch.setOnTouchListener((v, event) -> {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 if (lastSelectedButton != null && lastSelectedId != null) {
-                    lastSelectedButton.setBackgroundResource(getButtonBgRes(lastSelectedId));
+                    restoreButton(lastSelectedButton, lastSelectedId);
                     lastSelectedButton = null;
                 }
                 lastSelectedId = null;
@@ -230,7 +266,7 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
             return false;
         });
 
-        InbuiltModSizeStore.getInstance().init(getApplicationContext());
+        InbuiltModSizeStore.getInstance().init(this.getApplicationContext());
 
         InbuiltModManager gridManager = InbuiltModManager.getInstance(this);
         if (gridManager.isModAdded(ModIds.MOD_MENU)) addModButton(grid, R.drawable.ic_modmenu, ModIds.MOD_MENU);
@@ -248,16 +284,30 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         if (gridManager.isModAdded(ModIds.HOTBAR_NINE)) addModButton(grid, getInitialIconForMod(ModIds.HOTBAR_NINE), ModIds.HOTBAR_NINE);
         if (gridManager.isModAdded(ModIds.CAMERA_PERSPECTIVE)) addModButton(grid, getInitialIconForMod(ModIds.CAMERA_PERSPECTIVE), ModIds.CAMERA_PERSPECTIVE);
         if (gridManager.isModAdded(ModIds.ZOOM)) addModButton(grid, getInitialIconForMod(ModIds.ZOOM), ModIds.ZOOM);
+        if (gridManager.isModAdded(ModIds.FPS_DISPLAY)) addModButton(grid, getInitialIconForMod(ModIds.FPS_DISPLAY), ModIds.FPS_DISPLAY);
+        if (gridManager.isModAdded(ModIds.CPS_DISPLAY)) addModButton(grid, getInitialIconForMod(ModIds.CPS_DISPLAY), ModIds.CPS_DISPLAY);
+        if (gridManager.isModAdded(ModIds.ARMOR_HUD)) addModButton(grid, getInitialIconForMod(ModIds.ARMOR_HUD), ModIds.ARMOR_HUD);
+        if (gridManager.isModAdded(ModIds.KEYSTROKES)) addModButton(grid, getInitialIconForMod(ModIds.KEYSTROKES), ModIds.KEYSTROKES);
 
         InbuiltModSizeStore sizeStore = InbuiltModSizeStore.getInstance();
         for (Map.Entry<String, View> e : modButtons.entrySet()) {
             String id = e.getKey();
             View btn = e.getValue();
-            float sx = sizeStore.getPositionX(id);
-            float sy = sizeStore.getPositionY(id);
+            float sx = ModIds.ARMOR_HUD.equals(id) ? ArmorHudSettings.getPositionX(this) : sizeStore.getPositionX(id);
+            float sy = ModIds.ARMOR_HUD.equals(id) ? ArmorHudSettings.getPositionY(this) : sizeStore.getPositionY(id);
+            if (ModIds.ARMOR_HUD.equals(id) && (sx < 0f || sy < 0f)) { sx = 24f; sy = 80f; }
+            if (ModIds.ARMOR_HUD.equals(id)) {
+                float density = getResources().getDisplayMetrics().density;
+                sx *= density;
+                sy *= density;
+            }
             if (sx >= 0f && sy >= 0f) {
-                btn.setX(sx);
-                btn.setY(sy);
+                grid.post(() -> {
+                    int[] gridLocation = new int[2];
+                    grid.getLocationOnScreen(gridLocation);
+                    btn.setX(sx - gridLocation[0]);
+                    btn.setY(sy - gridLocation[1]);
+                });
             }
         }
 
@@ -274,65 +324,82 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         adapter.submitList(getEnabledMods());
 
         customizeButton.setOnClickListener(v -> {
-            boolean show = !isAdapterVisible;
-            isAdapterVisible = show;
-            adapterContainer.post(() -> {
-                float panelW = adapterContainer.getWidth();
-                int duration = 200;
-                if (show) {
-                    boolean isEmpty = adapter.getItemCount() == 0;
-                    adapterRecyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
-                    emptyAdapterText.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
-                    adapterContainer.setVisibility(View.VISIBLE);
-                    adapterContainer.setTranslationX(panelW);
-                    adapterContainer.animate().translationX(0f).setDuration(duration).start();
-                    float slide = panelW - dpToPx(200);
-                    bottomButtons.animate().translationX(-slide).setDuration(duration).start();
-                } else {
-                    adapterContainer.animate().translationX(panelW).setDuration(duration).withEndAction(() -> adapterContainer.setVisibility(View.GONE)).start();
-                    bottomButtons.animate().translationX(0f).setDuration(duration).start();
-                }
-            });
+            Animation anim = AnimationUtils.loadAnimation(this, R.anim.button_pop);
+            v.startAnimation(anim);
+            v.postDelayed(() -> {
+                boolean show = !isAdapterVisible;
+                isAdapterVisible = show;
+                adapterContainer.post(() -> {
+                    float panelW = dpToPx(280);
+                    int duration = 200;
+                    if (show) {
+                        boolean isEmpty = adapter.getItemCount() == 0;
+                        adapterRecyclerView.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
+                        emptyAdapterText.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
+                        adapterContainer.setVisibility(View.VISIBLE);
+                        adapterContainer.setTranslationX(panelW);
+                        adapterContainer.animate().translationX(0f).setDuration(duration).start();
+                        bottomButtons.animate().translationX(-(panelW - dpToPx(200))).setDuration(duration).start();
+                    } else {
+                        adapterContainer.animate().translationX(panelW).setDuration(duration).withEndAction(() -> adapterContainer.setVisibility(View.GONE)).start();
+                        bottomButtons.animate().translationX(0f).setDuration(duration).start();
+                    }
+                });
+            }, 150);
         });
 
         resetButton.setOnClickListener(v -> {
-            isResetting = true;
-            resetAll(grid);
-            adapter.submitList(null);
-            adapter.submitList(getEnabledMods());
-            isResetting = false;
-            float panelW = dpToPx(280);
-            int duration = 200;
-            isAdapterVisible = false;
-            adapterContainer.animate().translationX(panelW).setDuration(duration).withEndAction(() -> adapterContainer.setVisibility(View.GONE)).start();
-            bottomButtons.animate().translationX(0f).setDuration(duration).start();
+            Animation anim = AnimationUtils.loadAnimation(this, R.anim.button_pop);
+            v.startAnimation(anim);
+            v.postDelayed(() -> {
+                isResetting = true;
+                resetAll(grid);
+                adapter.submitList(null);
+                adapter.submitList(getEnabledMods());
+                isResetting = false;
+                float panelW = dpToPx(280);
+                int duration = 200;
+                isAdapterVisible = false;
+                adapterContainer.animate().translationX(panelW).setDuration(duration).withEndAction(() -> adapterContainer.setVisibility(View.GONE)).start();
+                bottomButtons.animate().translationX(0f).setDuration(duration).start();
+            }, 150);
         });
 
         doneButton.setOnClickListener(v -> {
-            Intent result = new Intent();
-            InbuiltModManager manager = InbuiltModManager.getInstance(this);
-            for (Map.Entry<String, Integer> e : modSizes.entrySet()) {
-                String id = e.getKey();
-                int sizeDp = e.getValue();
-                manager.setOverlayButtonSize(id, sizeDp);
-                result.putExtra("size_" + id, sizeDp);
-                View btn = modButtons.get(id);
-                if (btn != null) {
-                    result.putExtra("posx_" + id, btn.getX());
-                    result.putExtra("posy_" + id, btn.getY());
+            Animation anim = AnimationUtils.loadAnimation(this, R.anim.button_pop);
+            v.startAnimation(anim);
+            v.postDelayed(() -> {
+                InbuiltModManager manager = InbuiltModManager.getInstance(this);
+                for (Map.Entry<String, Integer> e : modSizes.entrySet()) {
+                    String id = e.getKey();
+                    manager.setOverlayButtonSize(id, e.getValue());
+                    View btn = modButtons.get(id);
+                    if (btn != null) {
+                        int[] gridLoc = new int[2];
+                        grid.getLocationOnScreen(gridLoc);
+                        InbuiltModSizeStore.getInstance().setPositionX(id, btn.getX() + gridLoc[0]);
+                        InbuiltModSizeStore.getInstance().setPositionY(id, btn.getY() + gridLoc[1]);
+                        if (ModIds.ARMOR_HUD.equals(id)) {
+                            float density = getResources().getDisplayMetrics().density;
+                            ArmorHudSettings.setPosition(this, (btn.getX() + gridLoc[0]) / density,
+                                    (btn.getY() + gridLoc[1]) / density);
+                        }
+                    }
                 }
-            }
-            for (Map.Entry<String, Integer> e : modOpacity.entrySet()) {
-                result.putExtra("opacity_" + e.getKey(), e.getValue());
-            }
-            if (modZoomLevels.containsKey(ModIds.ZOOM)) manager.setZoomLevel(modZoomLevels.get(ModIds.ZOOM));
-            if (modZoomKeybinds.containsKey(ModIds.ZOOM)) manager.setZoomKeybind(modZoomKeybinds.get(ModIds.ZOOM));
-            setResult(RESULT_OK, result);
-            finish();
+                for (Map.Entry<String, Integer> e : modOpacity.entrySet()) {
+                    manager.setOverlayButtonOpacity(e.getKey(), e.getValue());
+                }
+                ArmorHudSettings.sync(this);
+                if (modZoomLevels.containsKey(ModIds.ZOOM)) manager.setZoomLevel(modZoomLevels.get(ModIds.ZOOM));
+                if (modZoomKeybinds.containsKey(ModIds.ZOOM)) manager.setZoomKeybind(modZoomKeybinds.get(ModIds.ZOOM));
+                InbuiltOverlayManager overlayManager = InbuiltOverlayManager.getInstance();
+                if (overlayManager != null) overlayManager.showEnabledOverlays();
+                setResult(RESULT_OK);
+                finish();
+            }, 150);
         });
     }
 
-    @NonNull
     private List<InbuiltCustomizeAdapter.Item> getEnabledMods() {
         List<InbuiltCustomizeAdapter.Item> list = new ArrayList<>();
         InbuiltModManager manager = InbuiltModManager.getInstance(this);
@@ -357,6 +424,10 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
             modZoomLevels.put(ModIds.ZOOM, savedZoom > 0 ? savedZoom : 50);
             modZoomKeybinds.put(ModIds.ZOOM, savedKeybind > 0 ? savedKeybind : KeyEvent.KEYCODE_C);
         }
+        if (manager.isModAdded(ModIds.FPS_DISPLAY)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.FPS_DISPLAY, getInitialIconForMod(ModIds.FPS_DISPLAY)));
+        if (manager.isModAdded(ModIds.CPS_DISPLAY)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.CPS_DISPLAY, getInitialIconForMod(ModIds.CPS_DISPLAY)));
+        if (manager.isModAdded(ModIds.ARMOR_HUD)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.ARMOR_HUD, getInitialIconForMod(ModIds.ARMOR_HUD)));
+        if (manager.isModAdded(ModIds.KEYSTROKES)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.KEYSTROKES, getInitialIconForMod(ModIds.KEYSTROKES)));
         return list;
     }
 
@@ -370,19 +441,27 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         modSizes.put(id, clamped);
         View btn = modButtons.get(id);
         if (btn != null) {
-            btn.setMinimumWidth(0);
-            btn.setMinimumHeight(0);
-            btn.setPadding(0, 0, 0, 0);
-            btn.setPaddingRelative(0, 0, 0, 0);
-            int px = dpToPx(clamped);
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) btn.getLayoutParams();
-            flp.width = px;
-            flp.height = px;
+            if (OverlayPreview.supports(id)) {
+                flp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
+                flp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
+            } else {
+                btn.setMinimumWidth(0);
+                btn.setMinimumHeight(0);
+                btn.setPadding(0, 0, 0, 0);
+                btn.setPaddingRelative(0, 0, 0, 0);
+                int px = dpToPx(clamped);
+                flp.width = px;
+                flp.height = px;
+            }
             flp.leftMargin = 0;
             flp.topMargin = 0;
             flp.rightMargin = 0;
             flp.bottomMargin = 0;
             btn.setLayoutParams(flp);
+            if (OverlayPreview.supports(id)) {
+                OverlayPreview.apply(btn, id, clamped, getOpacity(id));
+            }
             btn.requestLayout();
             btn.invalidate();
             if (btn instanceof ImageButton) ((ImageButton) btn).setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -395,12 +474,28 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         int clamped = clampOpacity(opacity);
         modOpacity.put(id, clamped);
         View btn = modButtons.get(id);
-        if (btn != null) btn.setAlpha(clamped / 100f);
+        if (btn != null) {
+            if (OverlayPreview.supports(id)) {
+                OverlayPreview.apply(btn, id, getSizeDp(id), clamped);
+            } else {
+                btn.setAlpha(clamped / 100f);
+            }
+        }
     }
 
     @Override public int getZoomLevel(String id) { return modZoomLevels.getOrDefault(id, 50); }
     @Override public void onZoomChanged(String id, int zoomLevel) { modZoomLevels.put(id, zoomLevel); }
     @Override public void onItemClicked(String id) { View btn = modButtons.get(id); if (btn != null) btn.performClick(); }
+
+    @Override public void onArmorHudSettings(String id) {
+        ArmorHudSettingsDialog.show(this, () -> {
+            modSizes.put(id, ArmorHudSettings.getSizeDp(this));
+            modOpacity.put(id, ArmorHudSettings.getOpacity(this));
+            onSizeChanged(id, getSizeDp(id));
+            onOpacityChanged(id, getOpacity(id));
+            if (adapter != null) adapter.notifyDataSetChanged();
+        });
+    }
 
     @Override
     public boolean getZoomHoldMode(String id) {
@@ -460,7 +555,13 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
             case ModIds.QUICK_DROP: return R.drawable.q_unpress;
             case ModIds.TOGGLE_HUD: return R.drawable.f1_unpress;
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.f5_unpress;
-            case ModIds.ZOOM: return R.drawable.zoom_unpress;
+            case ModIds.ZOOM: return R.drawable.ic_zoom;
+            case ModIds.FPS_DISPLAY: return R.drawable.ic_fps;
+            case ModIds.CPS_DISPLAY: return R.drawable.ic_cps;
+            case ModIds.ARMOR_HUD: return R.drawable.ic_armor_hud;
+            case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
+            case ModIds.NO_FOG: return R.drawable.ic_no_fog;
+            case ModIds.MOTION_BLUR: return R.drawable.ic_motion_blur;
             case ModIds.HOTBAR_ONE: return R.drawable.h1_unpress;
             case ModIds.HOTBAR_TWO: return R.drawable.h2_unpress;
             case ModIds.HOTBAR_THREE: return R.drawable.h3_unpress;
@@ -481,14 +582,20 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
             case ModIds.TOGGLE_HUD: return R.drawable.ic_hud;
             case ModIds.CAMERA_PERSPECTIVE: return R.drawable.ic_camera;
             case ModIds.ZOOM: return R.drawable.ic_zoom;
+            case ModIds.FPS_DISPLAY: return R.drawable.ic_fps;
+            case ModIds.CPS_DISPLAY: return R.drawable.ic_cps;
+            case ModIds.ARMOR_HUD: return R.drawable.ic_armor_hud;
+            case ModIds.KEYSTROKES: return R.drawable.ic_keystrokes;
+            case ModIds.NO_FOG: return R.drawable.ic_no_fog;
+            case ModIds.MOTION_BLUR: return R.drawable.ic_motion_blur;
             case ModIds.HOTBAR_ONE: return R.drawable.h1_unpress;
-            case ModIds.HOTBAR_TWO: return R.drawable.h2_unpress;
-            case ModIds.HOTBAR_THREE:return R.drawable.h3_unpress;
+            case ModIds.HOTBAR_TWO:return R.drawable.h2_unpress;
+            case ModIds.HOTBAR_THREE: return R.drawable.h3_unpress;
             case ModIds.HOTBAR_FOUR: return R.drawable.h4_unpress;
             case ModIds.HOTBAR_FIVE: return R.drawable.h5_unpress;
             case ModIds.HOTBAR_SIX: return R.drawable.h6_unpress;
             case ModIds.HOTBAR_SEVEN: return R.drawable.h7_unpress;
-            case ModIds.HOTBAR_EIGHT:return R.drawable.h8_unpress;
+            case ModIds.HOTBAR_EIGHT: return R.drawable.h8_unpress;
             case ModIds.HOTBAR_NINE: return R.drawable.h9_unpress;
             default: return R.drawable.ic_sprint;
         }
@@ -509,25 +616,25 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         builder.setMessage(R.string.zoom_keybind_press);
         builder.setCancelable(true);
         builder.setNegativeButton(R.string.dialog_negative_cancel, null);
-        AlertDialog dialog = builder.create();
+        AlertDialog kDialog = builder.create();
         GradientDrawable strokeBg = new GradientDrawable();
-        strokeBg.setColor(getResources().getColor(R.color.black, null));
-        strokeBg.setStroke(dpToPx(1), getResources().getColor(R.color.white, null));
+        strokeBg.setColor(this.getResources().getColor(R.color.black, null));
+        strokeBg.setStroke(dpToPx(1), this.getResources().getColor(R.color.white, null));
         strokeBg.setCornerRadius(dpToPx(16));
-        dialog.getWindow().setBackgroundDrawable(strokeBg);
-        dialog.setOnKeyListener((d, keyCode, event) -> {
+        kDialog.getWindow().setBackgroundDrawable(strokeBg);
+        kDialog.setOnKeyListener((d, keyCode, event) -> {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 if (!isKeyboardKey(keyCode)) return true;
-                if (keyCode == KeyEvent.KEYCODE_BACK) { dialog.dismiss(); return true; }
+                if (keyCode == KeyEvent.KEYCODE_BACK) { kDialog.dismiss(); return true; }
                 modZoomKeybinds.put(modId, keyCode);
                 adapter.notifyDataSetChanged();
-                dialog.dismiss();
+                kDialog.dismiss();
                 return true;
             }
             return false;
         });
-        dialog.show();
-        dialog.getWindow().getDecorView().post(() -> findAndColorTextViews(dialog.getWindow().getDecorView(), getResources().getColor(R.color.white, null)));
+        kDialog.show();
+        kDialog.getWindow().getDecorView().post(() -> findAndColorTextViews(kDialog.getWindow().getDecorView(), this.getResources().getColor(R.color.white, null)));
     }
 
     private void findAndColorTextViews(View view, int color) {
@@ -538,31 +645,52 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         }
     }
 
+    private boolean isKeyboardKey(int keyCode) {
+        return (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) ||
+               (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) ||
+               keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER;
+    }
+
     private void addModButton(FrameLayout grid, int iconResId, String id) {
-        ImageButton btn = new ImageButton(this);
-        btn.setImageResource(iconResId);
-        Bitmap themedBitmap = ThemeManager.getInstance().getOverlayButtonBitmap(id);
-        if (themedBitmap != null) btn.setImageBitmap(themedBitmap);
-        btn.setBackgroundResource(getButtonBgRes(id));
-        btn.setPadding(0, 0, 0, 0);
-        btn.setPaddingRelative(0, 0, 0, 0);
-        btn.setMinimumWidth(0);
-        btn.setMinimumHeight(0);
-
         InbuiltModManager manager = InbuiltModManager.getInstance(this);
-        int savedSizeDp = clampSize(manager.getOverlayButtonSize(id) <= 0 ? DEFAULT_SIZE_DP : manager.getOverlayButtonSize(id));
-        int savedOpacity = clampOpacity(manager.getOverlayButtonOpacity(id) <= 0 ? DEFAULT_OPACITY : manager.getOverlayButtonOpacity(id));
-        int sizePx = dpToPx(savedSizeDp);
+        int savedSizeDp = ModIds.ARMOR_HUD.equals(id) ? ArmorHudSettings.getSizeDp(this)
+                : clampSize(manager.getOverlayButtonSize(id) <= 0 ? DEFAULT_SIZE_DP : manager.getOverlayButtonSize(id));
+        int savedOpacity = ModIds.ARMOR_HUD.equals(id) ? ArmorHudSettings.getOpacity(this)
+                : clampOpacity(manager.getOverlayButtonOpacity(id) <= 0 ? DEFAULT_OPACITY : manager.getOverlayButtonOpacity(id));
 
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(sizePx, sizePx);
-        lp.leftMargin = 0;
-        lp.topMargin = 0;
-        btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        View previewView = OverlayPreview.create(this, id, savedSizeDp, savedOpacity);
+        final boolean isPreview = previewView != null;
+        final View btn;
+        if (isPreview) {
+            btn = previewView;
+        } else {
+            ImageButton imageButton = new ImageButton(this);
+            imageButton.setImageResource(iconResId);
+            Bitmap themedBitmap = ThemeManager.getInstance().getOverlayButtonBitmap(id);
+            if (themedBitmap != null) imageButton.setImageBitmap(themedBitmap);
+            imageButton.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            imageButton.setBackgroundResource(getButtonBgRes(id));
+            imageButton.setPadding(0, 0, 0, 0);
+            imageButton.setPaddingRelative(0, 0, 0, 0);
+            imageButton.setMinimumWidth(0);
+            imageButton.setMinimumHeight(0);
+            btn = imageButton;
+        }
+
+        FrameLayout.LayoutParams lp;
+        if (isPreview) {
+            lp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT);
+        } else {
+            int sizePx = dpToPx(savedSizeDp);
+            lp = new FrameLayout.LayoutParams(sizePx, sizePx);
+        }
         btn.setLayoutParams(lp);
 
         modSizes.put(id, savedSizeDp);
         modOpacity.put(id, savedOpacity);
-        btn.setAlpha(savedOpacity / 100f);
+        if (!isPreview) btn.setAlpha(savedOpacity / 100f);
         btn.setX(0f);
         btn.setY(0f);
         modButtons.put(id, btn);
@@ -570,7 +698,7 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         btn.setOnClickListener(v -> selectButton(v, id));
 
         btn.setOnTouchListener(new View.OnTouchListener() {
-            float dX, dY;
+            float dX, dY, startX, startY;
             boolean moved;
 
             @Override
@@ -578,13 +706,20 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         view.bringToFront();
-                        dX = event.getRawX() - view.getX();
-                        dY = event.getRawY() - view.getY();
+                        int[] viewLocation = new int[2];
+                        view.getLocationOnScreen(viewLocation);
+                        dX = event.getRawX() - viewLocation[0];
+                        dY = event.getRawY() - viewLocation[1];
+                        startX = view.getX();
+                        startY = view.getY();
                         moved = false;
                         return true;
                     case MotionEvent.ACTION_MOVE:
-                        float newX = event.getRawX() - dX;
-                        float newY = event.getRawY() - dY;
+                        if (InbuiltModSizeStore.getInstance().isLocked(id)) return true;
+                        int[] gridLocation = new int[2];
+                        grid.getLocationOnScreen(gridLocation);
+                        float newX = event.getRawX() - dX - gridLocation[0];
+                        float newY = event.getRawY() - dY - gridLocation[1];
                         newX = Math.max(0f, Math.min(newX, grid.getWidth() - view.getWidth()));
                         newY = Math.max(0f, Math.min(newY, grid.getHeight() - view.getHeight()));
                         view.setX(newX);
@@ -595,13 +730,12 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) {
-                            view.performClick();
-                        } else {
-                            InbuiltModSizeStore store = InbuiltModSizeStore.getInstance();
-                            store.setPositionX(id, view.getX());
-                            store.setPositionY(id, view.getY());
-                        }
+                        if (!moved) view.performClick();
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        view.setX(startX);
+                        view.setY(startY);
+                        moved = false;
                         return true;
                 }
                 return false;
@@ -612,25 +746,36 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
     }
 
     private void resetAll(FrameLayout grid) {
-        int defaultSizeDp = clampSize(DEFAULT_SIZE_DP);
-        int defaultSizePx = dpToPx(defaultSizeDp);
+        ArmorHudSettings.reset(this);
+        int defaultSizePx = dpToPx(clampSize(DEFAULT_SIZE_DP));
         for (Map.Entry<String, View> e : modButtons.entrySet()) {
             View c = e.getValue();
             String id = e.getKey();
+            InbuiltModSizeStore.getInstance().setLocked(id, false);
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) c.getLayoutParams();
-            flp.width = defaultSizePx;
-            flp.height = defaultSizePx;
+            boolean isPreview = OverlayPreview.supports(id);
+            if (isPreview) {
+                flp.width = FrameLayout.LayoutParams.WRAP_CONTENT;
+                flp.height = FrameLayout.LayoutParams.WRAP_CONTENT;
+            } else {
+                flp.width = defaultSizePx;
+                flp.height = defaultSizePx;
+            }
             flp.leftMargin = flp.topMargin = flp.rightMargin = flp.bottomMargin = 0;
             c.setLayoutParams(flp);
-            c.setBackgroundResource(getButtonBgRes(id));
-            c.setMinimumWidth(0);
-            c.setMinimumHeight(0);
-            ((ImageButton) c).setScaleType(ImageView.ScaleType.FIT_CENTER);
+            if (isPreview) {
+                OverlayPreview.apply(c, id, clampSize(DEFAULT_SIZE_DP), DEFAULT_OPACITY);
+            } else {
+                c.setBackgroundResource(getButtonBgRes(id));
+                c.setMinimumWidth(0);
+                c.setMinimumHeight(0);
+                c.setAlpha(DEFAULT_OPACITY / 100f);
+            }
+            if (c instanceof ImageButton) ((ImageButton) c).setScaleType(ImageView.ScaleType.FIT_CENTER);
             c.setX(0f);
             c.setY(0f);
-            c.setAlpha(DEFAULT_OPACITY / 100f);
         }
-        for (String key : modSizes.keySet()) modSizes.put(key, defaultSizeDp);
+        for (String key : modSizes.keySet()) modSizes.put(key, clampSize(DEFAULT_SIZE_DP));
         for (String key : modOpacity.keySet()) modOpacity.put(key, DEFAULT_OPACITY);
         lastSelectedButton = null;
         lastSelectedId = null;
@@ -641,15 +786,9 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         lockButton.setBackgroundTintList(null);
         isAdapterVisible = false;
         adapterContainer.setVisibility(View.GONE);
-        modZoomLevels.clear();
-        modZoomLevels.put(ModIds.ZOOM, 50);
-        modZoomKeybinds.clear();
-        modZoomKeybinds.put(ModIds.ZOOM, KeyEvent.KEYCODE_C);
     }
 
-    private boolean isKeyboardKey(int keyCode) {
-        return (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) ||
-               (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) ||
-               keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ENTER;
-    }
+    private int clampSize(int s) { return Math.max(MIN_SIZE_DP, Math.min(s, MAX_SIZE_DP)); }
+    private int clampOpacity(int o) { return Math.max(MIN_OPACITY, Math.min(o, MAX_OPACITY)); }
+    private int dpToPx(int dp) { return Math.round(dp * this.getResources().getDisplayMetrics().density); }
 }

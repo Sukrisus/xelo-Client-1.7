@@ -150,6 +150,7 @@ public class CpsDisplayOverlay {
             overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
             statsText = overlayView.findViewById(R.id.stats_text);
             statsText.setText("CPS: 0");
+            StatsDisplayOverlayStyle.apply(activity, overlayView, statsText, ModIds.CPS_DISPLAY);
 
             wmParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -183,6 +184,7 @@ public class CpsDisplayOverlay {
         overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
         statsText = overlayView.findViewById(R.id.stats_text);
         statsText.setText("CPS: 0");
+        StatsDisplayOverlayStyle.apply(activity, overlayView, statsText, ModIds.CPS_DISPLAY);
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
