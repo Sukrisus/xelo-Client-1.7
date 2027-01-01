@@ -21,6 +21,7 @@
 #include <bedrocktools/sdk/input/EntityStorage.hpp>
 #include <bedrocktools/sdk/offsets/Entity.hpp>
 #include <bedrocktools/sdk/offsets/Inventory.hpp>
+#include <bedrocktools/sdk/offsets/Render.hpp>
 #include <bedrocktools/sdk/offsets/UI.hpp>
 #include <bedrocktools/sdk/offsets/World.hpp>
 
@@ -270,6 +271,28 @@ void flushImages(void* context) {
     api.flushImages(context, {1.0f, 1.0f, 1.0f, 1.0f}, 1.0f, material);
 }
 
+// BedrockTools forces the item HUD shader to full opacity before submitting
+// item draws. Gameplay can otherwise have a zero HUD opacity even though the
+// editor preview renders normally.
+void setHudOpacity(void* context, float opacity) {
+    if (context == nullptr) return;
+    void* screenContext = readValue<void*>(context,
+            bedrocktools::sdk::offsets::ShulkerPreview::MinecraftUIRenderContextScreenContext);
+    if (screenContext == nullptr) return;
+    void* constantBuffers = readValue<void*>(screenContext,
+            bedrocktools::sdk::offsets::ScreenContext::mActorShaderConstants);
+    if (constantBuffers == nullptr) return;
+    void* shaderConstantBuffer = readValue<void*>(constantBuffers,
+            bedrocktools::sdk::offsets::ActorShaderConstants::mHudOpacity);
+    if (shaderConstantBuffer == nullptr) return;
+    float* opacityPtr = readValue<float*>(shaderConstantBuffer,
+            bedrocktools::sdk::offsets::ShaderConstant::mData);
+    if (opacityPtr == nullptr || *opacityPtr == opacity) return;
+    *opacityPtr = opacity;
+    *reinterpret_cast<std::uint8_t*>(static_cast<std::uint8_t*>(shaderConstantBuffer)
+            + bedrocktools::sdk::offsets::ShaderConstant::mDirty) = 1;
+}
+
 void* containerStack(void* container, std::size_t slot) {
     if (container == nullptr) return nullptr;
     const auto begin = readValue<std::uintptr_t>(container,
@@ -422,6 +445,7 @@ void renderHud(void* context) {
                 {0.035f, 0.035f, 0.055f, 1.0f}, opacity * 0.72f);
     }
     flushImages(context);
+    setHudOpacity(context, 1.0f);
     for (const auto& slot : slots) {
         api.renderItem(itemRenderer, renderContext, slot.stack, 0, false, 0,
                 slot.x, slot.y, 1.0f, 1.0f, slot.cell / kVanillaItemSize);
