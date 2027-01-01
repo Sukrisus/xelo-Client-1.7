@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <array>
+#include <chrono>
 #include <cctype>
 #include <cstdlib>
 #include <cstdio>
@@ -148,52 +149,148 @@ bool matches(const std::uint8_t* bytes, const Pattern& pattern) {
     return true;
 }
 
-struct ScanResult {
-    const Pattern* pattern = nullptr;
-    std::uintptr_t address = 0;
-    bool duplicate = false;
+constexpr std::size_t kBucketCount = 1u << 16;
+
+struct CompiledSignature {
+    Pattern pattern;
+    std::size_t anchorOffset = 0;
+    std::uint32_t anchor = 0;
+    bool hasAnchor = false;
 };
 
-void scanSegment(std::uintptr_t start, std::size_t size, ScanResult& result) {
-    const Pattern& pattern = *result.pattern;
-    if (size < pattern.value.size()) return;
-    const std::size_t alignment = (kInstructionSize - start % kInstructionSize) % kInstructionSize;
-    for (std::size_t offset = alignment;
-         offset + pattern.value.size() <= size;
+std::uint16_t bucketFor(std::uint32_t word) {
+    return static_cast<std::uint16_t>(word ^ (word >> 16));
+}
+
+CompiledSignature compileSignature(const SignatureSpec& spec) {
+    CompiledSignature result;
+    result.pattern = compile(spec);
+    if (result.pattern.value.empty()) return result;
+
+    // A fully fixed instruction gives us a cheap lookup key. The complete
+    // pattern is still checked before a match is accepted, so wildcards and
+    // duplicate detection retain the original resolver's semantics.
+    for (std::size_t offset = 0; offset + kInstructionSize <= result.pattern.value.size();
          offset += kInstructionSize) {
-        if (!matches(reinterpret_cast<const std::uint8_t*>(start + offset), pattern)) continue;
-        const std::intptr_t adjusted = static_cast<std::intptr_t>(offset) + pattern.adjustment;
-        if (adjusted < 0 || static_cast<std::size_t>(adjusted) + kInstructionSize > size) continue;
-        const std::uintptr_t address = start + static_cast<std::size_t>(adjusted);
-        if (result.address != 0 && result.address != address) {
-            result.duplicate = true;
-            return;
+        bool fixed = true;
+        for (std::size_t i = 0; i < kInstructionSize; ++i) {
+            if (result.pattern.mask[offset + i] != 0xFF) {
+                fixed = false;
+                break;
+            }
         }
-        result.address = address;
+        if (!fixed) continue;
+        std::memcpy(&result.anchor, result.pattern.value.data() + offset,
+                sizeof(result.anchor));
+        result.anchorOffset = offset;
+        result.hasAnchor = true;
+        break;
+    }
+    return result;
+}
+
+struct ScanState {
+    std::array<CompiledSignature, std::size(kSpecs)> signatures{};
+    std::array<std::uintptr_t, std::size(kSpecs)> addresses{};
+    std::array<bool, std::size(kSpecs)> duplicates{};
+    std::vector<std::vector<std::size_t>> buckets;
+    std::vector<std::size_t> unanchored;
+    bool moduleFound = false;
+
+    ScanState() : buckets(kBucketCount) {
+        for (std::size_t i = 0; i < std::size(kSpecs); ++i) {
+            signatures[i] = compileSignature(kSpecs[i]);
+            if (signatures[i].pattern.value.empty()) continue;
+            if (signatures[i].hasAnchor) {
+                buckets[bucketFor(signatures[i].anchor)].push_back(i);
+            } else {
+                unanchored.push_back(i);
+            }
+        }
+    }
+};
+
+void recordMatch(ScanState& scan, std::size_t index, std::uintptr_t address) {
+    if (scan.duplicates[index]) return;
+    if (scan.addresses[index] != 0 && scan.addresses[index] != address) {
+        scan.duplicates[index] = true;
+        scan.addresses[index] = 0;
+        return;
+    }
+    scan.addresses[index] = address;
+}
+
+void testPattern(ScanState& scan, const std::uint8_t* bytes, std::size_t size,
+        std::uintptr_t start, std::size_t offset, std::size_t index, bool anchored,
+        std::uint32_t word) {
+    auto& entry = scan.signatures[index];
+    if (entry.pattern.value.empty() || scan.duplicates[index]) return;
+
+    std::size_t first = offset;
+    if (anchored) {
+        if (!entry.hasAnchor || word != entry.anchor || offset < entry.anchorOffset) return;
+        first = offset - entry.anchorOffset;
+    } else if (entry.hasAnchor) {
+        return;
+    }
+    if (first > size || entry.pattern.value.size() > size - first) return;
+    if (!matches(bytes + first, entry.pattern)) return;
+
+    const std::intptr_t adjusted = static_cast<std::intptr_t>(first) + entry.pattern.adjustment;
+    if (adjusted < 0 || static_cast<std::size_t>(adjusted) + kInstructionSize > size) return;
+    const std::uintptr_t address = start + static_cast<std::size_t>(adjusted);
+    if (address % kInstructionSize != 0) return;
+    recordMatch(scan, index, address);
+}
+
+void scanSegment(std::uintptr_t start, std::size_t size, ScanState& scan) {
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(start);
+    const std::size_t alignment = (kInstructionSize - start % kInstructionSize) % kInstructionSize;
+    for (std::size_t offset = alignment; offset + kInstructionSize <= size;
+         offset += kInstructionSize) {
+        std::uint32_t word = 0;
+        std::memcpy(&word, bytes + offset, sizeof(word));
+        const auto bucket = bucketFor(word);
+        for (const std::size_t index : scan.buckets[bucket]) {
+            testPattern(scan, bytes, size, start, offset, index, true, word);
+        }
+        // Current profiles all have a fixed instruction anchor. Keep a fallback
+        // for a future profile without one rather than silently losing it.
+        for (const std::size_t index : scan.unanchored) {
+            testPattern(scan, bytes, size, start, offset, index, false, word);
+        }
     }
 }
 
 int visitModule(dl_phdr_info* info, std::size_t, void* data) {
     if (!isGameLibrary(info->dlpi_name)) return 0;
-    auto& result = *static_cast<ScanResult*>(data);
+    auto& scan = *static_cast<ScanState*>(data);
+    scan.moduleFound = true;
     for (int i = 0; i < info->dlpi_phnum; ++i) {
         const auto& header = info->dlpi_phdr[i];
         if (header.p_type != PT_LOAD ||
             (header.p_flags & (PF_X | PF_R)) != (PF_X | PF_R) || header.p_filesz == 0) continue;
-        scanSegment(info->dlpi_addr + header.p_vaddr, header.p_filesz, result);
-        if (result.duplicate) return 1;
+        scanSegment(info->dlpi_addr + header.p_vaddr, header.p_filesz, scan);
     }
-    // A game library can be loaded more than once through different linker
-    // namespaces. Use the first instance, just like the reference resolver;
-    // scanning every instance would turn one match into a false duplicate.
+    // Use the first game-library instance, just like the original resolver.
+    // Scanning another linker namespace would create false duplicates.
     return 1;
 }
 
-std::uintptr_t findSignature(const Pattern& pattern) {
-    ScanResult result;
-    result.pattern = &pattern;
-    dl_iterate_phdr(visitModule, &result);
-    return result.duplicate ? 0 : result.address;
+bool scanAllSignatures(std::array<std::uintptr_t, std::size(kSpecs)>& resolved) {
+    const auto started = std::chrono::steady_clock::now();
+    ScanState scan;
+    dl_iterate_phdr(visitModule, &scan);
+    if (!scan.moduleFound) return false;
+    resolved = scan.addresses;
+    std::size_t count = 0;
+    for (const auto address : resolved) if (address != 0) ++count;
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+    __android_log_print(ANDROID_LOG_INFO, kLogTag,
+            "Resolved ARM64 signature table: %zu/%zu signatures in %lld ms",
+            count, std::size(kSpecs), static_cast<long long>(elapsed));
+    return true;
 }
 
 int protectionsAt(std::uintptr_t address) {
@@ -220,19 +317,22 @@ std::uintptr_t resolveGameSignature(GameSignature signature) {
     static std::mutex lock;
     std::lock_guard<std::mutex> guard(lock);
     static std::array<std::uintptr_t, std::size(kSpecs)> resolved{};
+    static bool scanComplete = false;
     const std::size_t index = indexOf(signature);
     if (index >= resolved.size()) return 0;
-    if (resolved[index] != 0) return resolved[index];
 
-    const Pattern pattern = compile(kSpecs[index]);
-    if (pattern.value.empty()) return 0;
-    const std::uintptr_t address = findSignature(pattern);
+    // Resolve the table in one pass over the first game library. The old
+    // per-signature path rescanned every executable segment for each request,
+    // which made Armor HUD initialization take several seconds on a large
+    // libminecraftpe.so. A failed scan is retried only when no library was
+    // visible yet; an unknown build is not rescanned on every call.
+    if (!scanComplete) scanComplete = scanAllSignatures(resolved);
+    const std::uintptr_t address = resolved[index];
     if (address == 0) {
         __android_log_print(ANDROID_LOG_WARN, kLogTag,
                 "No unique ARM64 match for signature %zu; game library or build may differ", index);
         return 0;
     }
-    resolved[index] = address;
     __android_log_print(ANDROID_LOG_INFO, kLogTag,
             "Resolved signature %zu at %p", index, reinterpret_cast<void*>(address));
     return address;
