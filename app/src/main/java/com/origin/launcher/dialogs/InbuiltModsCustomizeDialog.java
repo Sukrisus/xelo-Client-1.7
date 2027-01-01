@@ -309,7 +309,7 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             float sy = ModIds.ARMOR_HUD.equals(id) ? ArmorHudSettings.getPositionY(getContext()) : sizeStore.getPositionY(id);
             if (ModIds.ARMOR_HUD.equals(id) && (sx < 0f || sy < 0f)) { sx = 24f; sy = 80f; }
             if (ModIds.ARMOR_HUD.equals(id)) {
-                float density = getResources().getDisplayMetrics().density;
+                float density = getContext().getResources().getDisplayMetrics().density;
                 sx *= density;
                 sy *= density;
             }
@@ -392,7 +392,7 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                         InbuiltModSizeStore.getInstance().setPositionX(id, btn.getX() + gridLoc[0]);
                         InbuiltModSizeStore.getInstance().setPositionY(id, btn.getY() + gridLoc[1]);
                         if (ModIds.ARMOR_HUD.equals(id)) {
-                            float density = getResources().getDisplayMetrics().density;
+                            float density = getContext().getResources().getDisplayMetrics().density;
                             ArmorHudSettings.setPosition(getContext(), (btn.getX() + gridLoc[0]) / density,
                                     (btn.getY() + gridLoc[1]) / density);
                         }
