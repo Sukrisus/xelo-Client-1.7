@@ -22,6 +22,9 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ArmorHudMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FpsMod;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -33,7 +36,6 @@ public class InbuiltModManager {
     private static final String KEY_ADDED_MODS = "added_mods";
     private static final String KEY_AUTOSPRINT_KEY = "autosprint_key";
     private static final String KEY_OVERLAY_BUTTON_SIZE_PREFIX = "overlay_button_size_";
-    private static final String KEY_OVERLAY_BUTTON_SIZE_GLOBAL = "overlay_button_size";
     private static final String KEY_OVERLAY_BUTTON_OPACITY_PREFIX = "overlay_button_opacity_";
     private static final String KEY_ZOOM_LEVEL = "zoom_level";
     private static final String KEY_MOTION_BLUR_AMOUNT = "motion_blur_amount";
@@ -70,16 +72,237 @@ public class InbuiltModManager {
         appContext = context;
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         addedMods = new HashSet<>(prefs.getStringSet(KEY_ADDED_MODS, new HashSet<>()));
-        migrateModMenu();
-        if (UnViableTweaksSettings.migrateLegacy(appContext, prefs, addedMods)) savePrefs();
+        boolean hadPreferenceSelection = prefs.contains(KEY_ADDED_MODS);
+        JSONObject initialConfig = ModConfigStore.read();
+        boolean hadConfigModMenu = initialConfig != null && initialConfig.has(ModIds.MOD_MENU);
+
+        // JSON wins when it contains a value. Preferences are only a fallback
+        // for installations which predate the shared file.
+        importConfig();
+        migrateModMenu(hadPreferenceSelection, hadConfigModMenu);
+        UnViableTweaksSettings.migrateLegacy(appContext, prefs, addedMods);
+        prefs.edit().putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods)).commit();
+        exportConfig();
     }
 
-    private void migrateModMenu() {
-        if (!prefs.getBoolean(KEY_MOD_MENU_MIGRATED, false)) {
-            addedMods.add(ModIds.MOD_MENU);
-            savePrefs();
-            prefs.edit().putBoolean(KEY_MOD_MENU_MIGRATED, true).apply();
+    /** Imports values written by another launcher/game process or an older version. */
+    public void reloadFromConfig() {
+        importConfig();
+    }
+
+    private void importConfig() {
+        JSONObject config = ModConfigStore.read();
+        if (config == null) return;
+        boolean selectionChanged = false;
+        for (String modId : ModIds.allIds()) {
+            if (!config.has(modId)) continue;
+            Boolean enabled = booleanValue(config.opt(modId));
+            // A malformed value is left untouched rather than turning a saved
+            // module off because of a type error.
+            if (enabled == null) continue;
+            boolean changed = enabled != addedMods.contains(modId);
+            if (enabled) addedMods.add(modId);
+            else addedMods.remove(modId);
+            selectionChanged |= changed;
         }
+
+        JSONObject settings = config.optJSONObject("settings");
+        SharedPreferences.Editor editor = prefs.edit();
+        if (settings != null) {
+            importInt(settings, ModIds.AUTO_SPRINT, "key_code", editor, KEY_AUTOSPRINT_KEY);
+            importInt(settings, ModIds.ZOOM, "zoom_level", editor, KEY_ZOOM_LEVEL);
+            importInt(settings, ModIds.ZOOM, "keybind", editor, KEY_ZOOM_KEYBIND);
+            importBoolean(settings, ModIds.ZOOM, "hold_mode", editor, KEY_ZOOM_HOLD_MODE);
+            importInt(settings, ModIds.MOTION_BLUR, "amount", editor, KEY_MOTION_BLUR_AMOUNT);
+            importInt(settings, ModIds.MOD_MENU, "panel_opacity", editor, KEY_MOD_MENU_PANEL_OPACITY);
+            importInt(settings, ModIds.MOD_MENU, "card_opacity", editor, KEY_MOD_MENU_CARD_OPACITY);
+            importInt(settings, ModIds.MOD_MENU, "tab_opacity", editor, KEY_MOD_MENU_TAB_OPACITY);
+            importInt(settings, ModIds.MOD_MENU, "slide_in_duration", editor,
+                    KEY_MOD_MENU_SLIDE_IN_DURATION);
+            importInt(settings, ModIds.MOD_MENU, "slide_out_duration", editor,
+                    KEY_MOD_MENU_SLIDE_OUT_DURATION);
+
+            // button_opacity is shared by the customize screen and the overlay.
+            // opacity was the old Mod Menu-specific name and is a fallback only.
+            boolean hasButtonOpacity = hasInt(settings, ModIds.MOD_MENU, "button_opacity");
+            importInt(settings, ModIds.MOD_MENU, "button_opacity", editor, KEY_MOD_MENU_OPACITY);
+            importInt(settings, ModIds.MOD_MENU, "button_opacity", editor,
+                    KEY_OVERLAY_BUTTON_OPACITY_PREFIX + ModIds.MOD_MENU);
+            if (!hasButtonOpacity) {
+                importInt(settings, ModIds.MOD_MENU, "opacity", editor, KEY_MOD_MENU_OPACITY);
+                importInt(settings, ModIds.MOD_MENU, "opacity", editor,
+                        KEY_OVERLAY_BUTTON_OPACITY_PREFIX + ModIds.MOD_MENU);
+            }
+            for (String modId : ModIds.allIds()) {
+                importInt(settings, modId, "size_dp", editor, KEY_OVERLAY_BUTTON_SIZE_PREFIX + modId);
+                importInt(settings, modId, "button_opacity", editor,
+                        KEY_OVERLAY_BUTTON_OPACITY_PREFIX + modId);
+                importBoolean(settings, modId, "locked", editor, "lock_" + modId);
+            }
+        }
+        if (selectionChanged) {
+            editor.putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods));
+        }
+        editor.apply();
+    }
+
+    private void importInt(JSONObject settings, String modId, String key,
+                           SharedPreferences.Editor editor, String preferenceKey) {
+        JSONObject values = settings.optJSONObject(modId);
+        if (values == null) return;
+        Integer value = intValue(values.opt(key));
+        if (value != null) editor.putInt(preferenceKey, value);
+    }
+
+    private boolean hasInt(JSONObject settings, String modId, String key) {
+        JSONObject values = settings.optJSONObject(modId);
+        return values != null && intValue(values.opt(key)) != null;
+    }
+
+    private void importBoolean(JSONObject settings, String modId, String key,
+                               SharedPreferences.Editor editor, String preferenceKey) {
+        JSONObject values = settings.optJSONObject(modId);
+        if (values == null) return;
+        Boolean value = booleanValue(values.opt(key));
+        if (value != null) editor.putBoolean(preferenceKey, value);
+    }
+
+    private Integer intValue(Object value) {
+        if (value instanceof Number) return ((Number) value).intValue();
+        if (value != null) {
+            try {
+                return Integer.parseInt(value.toString());
+            } catch (NumberFormatException ignored) {}
+        }
+        return null;
+    }
+
+    private Boolean booleanValue(Object value) {
+        if (value instanceof Boolean) return (Boolean) value;
+        if (value != null) {
+            String text = value.toString();
+            if ("true".equalsIgnoreCase(text)) return true;
+            if ("false".equalsIgnoreCase(text)) return false;
+        }
+        return null;
+    }
+
+    /**
+     * Fills values which exist only in the compatibility preferences. Existing
+     * JSON values are never replaced during initialization or a screen reload.
+     */
+    private void exportConfig() {
+        ModConfigStore.mutate(config -> {
+            if (config.has("settings") && !(config.opt("settings") instanceof JSONObject)) return;
+            for (String modId : ModIds.allIds()) {
+                // Preferences are a fallback for missing legacy values only.
+                // Never replace a selection which another process already wrote.
+                if (!config.has(modId)) config.put(modId, addedMods.contains(modId));
+            }
+            JSONObject settings = config.optJSONObject("settings");
+            if (settings == null) {
+                settings = new JSONObject();
+                config.put("settings", settings);
+            }
+            // Migrate an existing JSON value before considering preferences so
+            // the file remains authoritative during the transition.
+            migrateModMenuOpacity(settings);
+
+            exportIntIfPresent(settings, ModIds.AUTO_SPRINT, "key_code", KEY_AUTOSPRINT_KEY);
+            exportIntIfPresent(settings, ModIds.ZOOM, "zoom_level", KEY_ZOOM_LEVEL);
+            exportIntIfPresent(settings, ModIds.ZOOM, "keybind", KEY_ZOOM_KEYBIND);
+            exportBooleanIfPresent(settings, ModIds.ZOOM, "hold_mode", KEY_ZOOM_HOLD_MODE);
+            exportIntIfPresent(settings, ModIds.MOTION_BLUR, "amount", KEY_MOTION_BLUR_AMOUNT);
+            exportIntIfPresent(settings, ModIds.MOD_MENU, "panel_opacity", KEY_MOD_MENU_PANEL_OPACITY);
+            exportIntIfPresent(settings, ModIds.MOD_MENU, "card_opacity", KEY_MOD_MENU_CARD_OPACITY);
+            exportIntIfPresent(settings, ModIds.MOD_MENU, "tab_opacity", KEY_MOD_MENU_TAB_OPACITY);
+            exportIntIfPresent(settings, ModIds.MOD_MENU, "slide_in_duration",
+                    KEY_MOD_MENU_SLIDE_IN_DURATION);
+            exportIntIfPresent(settings, ModIds.MOD_MENU, "slide_out_duration",
+                    KEY_MOD_MENU_SLIDE_OUT_DURATION);
+            for (String modId : ModIds.allIds()) {
+                exportIntIfPresent(settings, modId, "size_dp",
+                        KEY_OVERLAY_BUTTON_SIZE_PREFIX + modId);
+                exportIntIfPresent(settings, modId, "button_opacity",
+                        KEY_OVERLAY_BUTTON_OPACITY_PREFIX + modId);
+                exportBooleanIfPresent(settings, modId, "locked", "lock_" + modId);
+            }
+            // The generic per-module preference is canonical; the old Mod Menu
+            // preference is used only when no button value exists yet.
+            exportIntIfPresent(settings, ModIds.MOD_MENU, "button_opacity", KEY_MOD_MENU_OPACITY);
+            migrateModMenuOpacity(settings);
+        });
+    }
+
+    private void exportIntIfPresent(JSONObject settings, String modId, String key,
+                                    String preferenceKey) throws JSONException {
+        Integer value = preferenceInt(preferenceKey);
+        if (value != null) putConfigIntIfMissing(settings, modId, key, value);
+    }
+
+    private void exportBooleanIfPresent(JSONObject settings, String modId, String key,
+                                        String preferenceKey) throws JSONException {
+        if (!prefs.contains(preferenceKey)) return;
+        try {
+            putConfigBooleanIfMissing(settings, modId, key, prefs.getBoolean(preferenceKey, false));
+        } catch (ClassCastException ignored) {}
+    }
+
+    private Integer preferenceInt(String preferenceKey) {
+        if (!prefs.contains(preferenceKey)) return null;
+        try {
+            return prefs.getInt(preferenceKey, 0);
+        } catch (ClassCastException ignored) {
+            return null;
+        }
+    }
+
+    private void putConfigIntIfMissing(JSONObject settings, String modId, String key, int value)
+            throws JSONException {
+        JSONObject values = settings.optJSONObject(modId);
+        if (values != null && values.has(key)) return;
+        if (settings.has(modId) && !(settings.opt(modId) instanceof JSONObject)) return;
+        if (values == null) {
+            values = new JSONObject();
+            settings.put(modId, values);
+        }
+        values.put(key, value);
+    }
+
+    private void putConfigBooleanIfMissing(JSONObject settings, String modId, String key,
+                                           boolean value) throws JSONException {
+        JSONObject values = settings.optJSONObject(modId);
+        if (values != null && values.has(key)) return;
+        if (settings.has(modId) && !(settings.opt(modId) instanceof JSONObject)) return;
+        if (values == null) {
+            values = new JSONObject();
+            settings.put(modId, values);
+        }
+        values.put(key, value);
+    }
+
+    /** Moves the old Mod Menu overlay opacity into the shared button key once. */
+    private void migrateModMenuOpacity(JSONObject settings) throws JSONException {
+        JSONObject menu = settings.optJSONObject(ModIds.MOD_MENU);
+        if (menu == null || !menu.has("opacity")) return;
+        Integer legacy = intValue(menu.opt("opacity"));
+        if (legacy == null) return;
+        if (!menu.has("button_opacity")) {
+            menu.put("button_opacity", legacy);
+            menu.remove("opacity");
+        } else if (intValue(menu.opt("button_opacity")) != null) {
+            // A valid canonical value wins over the legacy one. If the canonical
+            // value is malformed, leave both untouched for manual inspection.
+            menu.remove("opacity");
+        }
+    }
+
+    private void migrateModMenu(boolean hadPreferenceSelection, boolean hadConfigModMenu) {
+        if (prefs.getBoolean(KEY_MOD_MENU_MIGRATED, false)) return;
+        // The old first-run default must not override an explicit JSON false or
+        // an intentionally empty preferences selection.
+        if (!hadPreferenceSelection && !hadConfigModMenu) addedMods.add(ModIds.MOD_MENU);
+        prefs.edit().putBoolean(KEY_MOD_MENU_MIGRATED, true).apply();
     }
 
     public static InbuiltModManager getInstance(Context context) {
@@ -94,6 +317,7 @@ public class InbuiltModManager {
     }
 
     public List<InbuiltMod> getAllMods(Context context) {
+        importConfig();
         List<InbuiltMod> mods = new ArrayList<>();
         mods.add(new InbuiltMod(
                 ModIds.MOD_MENU,
@@ -382,24 +606,27 @@ public class InbuiltModManager {
     }
 
     public void addMod(String modId) {
+        reloadFromConfig();
         addedMods.add(modId);
-        savePrefs();
+        savePrefs(modId);
         ModStateSync.send(appContext, addedMods);
     }
 
     public void removeMod(String modId) {
+        reloadFromConfig();
         addedMods.remove(modId);
-        savePrefs();
+        savePrefs(modId);
         ModStateSync.send(appContext, addedMods);
     }
 
     /** Applies a bulk selection with one preference write and one game-process update. */
     public void setAllModsEnabled(String[] modIds, boolean enabled) {
+        reloadFromConfig();
         for (String modId : modIds) {
             if (enabled) addedMods.add(modId);
             else addedMods.remove(modId);
         }
-        savePrefs();
+        savePrefs(modIds);
         ModStateSync.send(appContext, addedMods);
         if (!NativeModRuntime.isGameProcessReady()) return;
         if (enabled) applyAllPatches(appContext);
@@ -463,10 +690,11 @@ public class InbuiltModManager {
 
     /** Changes one mod and restores the previous state if its native patch fails. */
     public boolean setModEnabled(String modId, boolean enabled) {
+        reloadFromConfig();
         final boolean previous = addedMods.contains(modId);
         if (enabled) addedMods.add(modId);
         else addedMods.remove(modId);
-        savePrefs();
+        savePrefs(modId);
 
         // The settings activity is not necessarily in the game process. Persist
         // the choice and let the game-side receiver apply it there.
@@ -481,7 +709,7 @@ public class InbuiltModManager {
         }
         if (previous) addedMods.add(modId);
         else addedMods.remove(modId);
-        savePrefs();
+        savePrefs(modId);
         applyModPatch(modId);
         ModStateSync.send(appContext, addedMods);
         return false;
@@ -591,7 +819,7 @@ public class InbuiltModManager {
         if (!NativeModRuntime.isGameProcessReady()) return;
         addedMods.clear();
         addedMods.addAll(mods);
-        prefs.edit().putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods)).apply();
+        savePrefs();
         applyAllPatches(appContext);
         InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
         if (overlays != null) overlays.showEnabledOverlays();
@@ -621,112 +849,150 @@ public class InbuiltModManager {
         return addedMods.contains(modId);
     }
 
+    private int getIntPreference(String preferenceKey, String modId, String configKey,
+                                 int fallback) {
+        JSONObject values = ModConfigStore.getSettings(modId);
+        if (values.has(configKey)) {
+            Integer value = intValue(values.opt(configKey));
+            // A present malformed value is not a missing legacy preference.
+            return value != null ? value : fallback;
+        }
+        try {
+            return prefs.getInt(preferenceKey, fallback);
+        } catch (ClassCastException error) {
+            return fallback;
+        }
+    }
+
+    private void setIntPreference(String preferenceKey, String modId, String configKey, int value) {
+        prefs.edit().putInt(preferenceKey, value).apply();
+        ModConfigStore.putSetting(modId, configKey, value);
+    }
+
+    private boolean getBooleanPreference(String preferenceKey, String modId, String configKey,
+                                         boolean fallback) {
+        JSONObject values = ModConfigStore.getSettings(modId);
+        if (values.has(configKey)) {
+            Boolean value = booleanValue(values.opt(configKey));
+            return value != null ? value : fallback;
+        }
+        try {
+            return prefs.getBoolean(preferenceKey, fallback);
+        } catch (ClassCastException error) {
+            return fallback;
+        }
+    }
+
+    private void setBooleanPreference(String preferenceKey, String modId, String configKey,
+                                      boolean value) {
+        prefs.edit().putBoolean(preferenceKey, value).apply();
+        ModConfigStore.putSetting(modId, configKey, value);
+    }
+
     public int getAutoSprintKey() {
-        return prefs.getInt(KEY_AUTOSPRINT_KEY, KeyEvent.KEYCODE_CTRL_LEFT);
+        return getIntPreference(KEY_AUTOSPRINT_KEY, ModIds.AUTO_SPRINT, "key_code",
+                KeyEvent.KEYCODE_CTRL_LEFT);
     }
 
     public void setAutoSprintKey(int keyCode) {
-        prefs.edit().putInt(KEY_AUTOSPRINT_KEY, keyCode).apply();
+        setIntPreference(KEY_AUTOSPRINT_KEY, ModIds.AUTO_SPRINT, "key_code", keyCode);
     }
 
     public int getZoomLevel() {
-        try {
-            return Math.max(0, Math.min(100, prefs.getInt(KEY_ZOOM_LEVEL, DEFAULT_ZOOM_LEVEL)));
-        } catch (ClassCastException e) {
-            prefs.edit().remove(KEY_ZOOM_LEVEL).apply();
-            return DEFAULT_ZOOM_LEVEL;
-        }
+        return Math.max(0, Math.min(100, getIntPreference(KEY_ZOOM_LEVEL, ModIds.ZOOM,
+                "zoom_level", DEFAULT_ZOOM_LEVEL)));
     }
 
     public void setZoomLevel(int level) {
-        prefs.edit().putInt(KEY_ZOOM_LEVEL, Math.max(0, Math.min(100, level))).apply();
+        setIntPreference(KEY_ZOOM_LEVEL, ModIds.ZOOM, "zoom_level",
+                Math.max(0, Math.min(100, level)));
     }
 
     public int getMotionBlurAmount() {
-        try {
-            return Math.max(0, Math.min(100,
-                    prefs.getInt(KEY_MOTION_BLUR_AMOUNT, DEFAULT_MOTION_BLUR_AMOUNT)));
-        } catch (ClassCastException e) {
-            prefs.edit().remove(KEY_MOTION_BLUR_AMOUNT).apply();
-            return DEFAULT_MOTION_BLUR_AMOUNT;
-        }
+        return Math.max(0, Math.min(100, getIntPreference(KEY_MOTION_BLUR_AMOUNT,
+                ModIds.MOTION_BLUR, "amount", DEFAULT_MOTION_BLUR_AMOUNT)));
     }
 
     public void setMotionBlurAmount(int amount) {
         int clamped = Math.max(0, Math.min(100, amount));
-        prefs.edit().putInt(KEY_MOTION_BLUR_AMOUNT, clamped).apply();
+        setIntPreference(KEY_MOTION_BLUR_AMOUNT, ModIds.MOTION_BLUR, "amount", clamped);
         MotionBlurMod.setAmount(clamped);
     }
 
     public int getZoomKeybind() {
-        return prefs.getInt(KEY_ZOOM_KEYBIND, KeyEvent.KEYCODE_C);
+        return getIntPreference(KEY_ZOOM_KEYBIND, ModIds.ZOOM, "keybind", KeyEvent.KEYCODE_C);
     }
 
     public void setZoomKeybind(int keyCode) {
-        prefs.edit().putInt(KEY_ZOOM_KEYBIND, keyCode).apply();
+        setIntPreference(KEY_ZOOM_KEYBIND, ModIds.ZOOM, "keybind", keyCode);
     }
 
     public boolean getZoomHoldMode() {
-        return prefs.getBoolean(KEY_ZOOM_HOLD_MODE, false);
+        return getBooleanPreference(KEY_ZOOM_HOLD_MODE, ModIds.ZOOM, "hold_mode", false);
     }
 
     public void setZoomHoldMode(boolean holdMode) {
-        prefs.edit().putBoolean(KEY_ZOOM_HOLD_MODE, holdMode).apply();
+        setBooleanPreference(KEY_ZOOM_HOLD_MODE, ModIds.ZOOM, "hold_mode", holdMode);
     }
 
     public int getModMenuOpacity() {
-        return prefs.getInt(KEY_MOD_MENU_OPACITY, DEFAULT_MOD_MENU_OPACITY);
+        // This control changes the Mod Menu overlay button, just like the
+        // generic button-opacity control. Keep one JSON value for both.
+        return getOverlayButtonOpacity(ModIds.MOD_MENU, DEFAULT_MOD_MENU_OPACITY);
     }
 
     public void setModMenuOpacity(int opacity) {
-        prefs.edit().putInt(KEY_MOD_MENU_OPACITY, Math.max(20, Math.min(100, opacity))).apply();
+        setOverlayButtonOpacity(ModIds.MOD_MENU, Math.max(20, Math.min(100, opacity)));
     }
 
     public int getModMenuPanelOpacity() {
-        return prefs.getInt(KEY_MOD_MENU_PANEL_OPACITY, DEFAULT_MOD_MENU_PANEL_OPACITY);
+        return getIntPreference(KEY_MOD_MENU_PANEL_OPACITY, ModIds.MOD_MENU, "panel_opacity",
+                DEFAULT_MOD_MENU_PANEL_OPACITY);
     }
 
     public void setModMenuPanelOpacity(int opacity) {
-        prefs.edit().putInt(KEY_MOD_MENU_PANEL_OPACITY,
-                Math.max(20, Math.min(100, opacity))).apply();
+        setIntPreference(KEY_MOD_MENU_PANEL_OPACITY, ModIds.MOD_MENU, "panel_opacity",
+                Math.max(20, Math.min(100, opacity)));
     }
 
     public int getModMenuCardOpacity() {
-        return prefs.getInt(KEY_MOD_MENU_CARD_OPACITY, DEFAULT_MOD_MENU_CARD_OPACITY);
+        return getIntPreference(KEY_MOD_MENU_CARD_OPACITY, ModIds.MOD_MENU, "card_opacity",
+                DEFAULT_MOD_MENU_CARD_OPACITY);
     }
 
     public void setModMenuCardOpacity(int opacity) {
-        prefs.edit().putInt(KEY_MOD_MENU_CARD_OPACITY,
-                Math.max(20, Math.min(100, opacity))).apply();
+        setIntPreference(KEY_MOD_MENU_CARD_OPACITY, ModIds.MOD_MENU, "card_opacity",
+                Math.max(20, Math.min(100, opacity)));
     }
 
     public int getModMenuTabOpacity() {
-        return prefs.getInt(KEY_MOD_MENU_TAB_OPACITY, DEFAULT_MOD_MENU_TAB_OPACITY);
+        return getIntPreference(KEY_MOD_MENU_TAB_OPACITY, ModIds.MOD_MENU, "tab_opacity",
+                DEFAULT_MOD_MENU_TAB_OPACITY);
     }
 
     public void setModMenuTabOpacity(int opacity) {
-        prefs.edit().putInt(KEY_MOD_MENU_TAB_OPACITY,
-                Math.max(20, Math.min(100, opacity))).apply();
+        setIntPreference(KEY_MOD_MENU_TAB_OPACITY, ModIds.MOD_MENU, "tab_opacity",
+                Math.max(20, Math.min(100, opacity)));
     }
 
     public int getModMenuSlideInDuration() {
-        return prefs.getInt(KEY_MOD_MENU_SLIDE_IN_DURATION,
-                DEFAULT_MOD_MENU_SLIDE_IN_DURATION);
+        return getIntPreference(KEY_MOD_MENU_SLIDE_IN_DURATION, ModIds.MOD_MENU,
+                "slide_in_duration", DEFAULT_MOD_MENU_SLIDE_IN_DURATION);
     }
 
     public void setModMenuSlideInDuration(int duration) {
-        prefs.edit().putInt(KEY_MOD_MENU_SLIDE_IN_DURATION,
-                clampAnimationDuration(duration)).apply();
+        setIntPreference(KEY_MOD_MENU_SLIDE_IN_DURATION, ModIds.MOD_MENU,
+                "slide_in_duration", clampAnimationDuration(duration));
     }
 
     public int getModMenuSlideOutDuration() {
-        return prefs.getInt(KEY_MOD_MENU_SLIDE_OUT_DURATION,
-                DEFAULT_MOD_MENU_SLIDE_OUT_DURATION);
+        return getIntPreference(KEY_MOD_MENU_SLIDE_OUT_DURATION, ModIds.MOD_MENU,
+                "slide_out_duration", DEFAULT_MOD_MENU_SLIDE_OUT_DURATION);
     }
 
     public void setModMenuSlideOutDuration(int duration) {
-        prefs.edit().putInt(KEY_MOD_MENU_SLIDE_OUT_DURATION,
-                clampAnimationDuration(duration)).apply();
+        setIntPreference(KEY_MOD_MENU_SLIDE_OUT_DURATION, ModIds.MOD_MENU,
+                "slide_out_duration", clampAnimationDuration(duration));
     }
 
     private int clampAnimationDuration(int duration) {
@@ -734,20 +1000,12 @@ public class InbuiltModManager {
                 Math.min(MAX_MOD_MENU_ANIMATION_DURATION, duration));
     }
 
-    public int getOverlayButtonSize() {
-        return prefs.getInt(KEY_OVERLAY_BUTTON_SIZE_GLOBAL, DEFAULT_OVERLAY_BUTTON_SIZE);
-    }
-
-    public void setOverlayButtonSize(int sizeDp) {
-        prefs.edit().putInt(KEY_OVERLAY_BUTTON_SIZE_GLOBAL, sizeDp).apply();
-    }
-
     public int getOverlayButtonSize(String modId) {
         return getOverlayButtonSize(modId, DEFAULT_OVERLAY_BUTTON_SIZE);
     }
 
     public int getOverlayButtonSize(String modId, int defaultSize) {
-        return prefs.getInt(KEY_OVERLAY_BUTTON_SIZE_PREFIX + modId, defaultSize);
+        return getIntPreference(KEY_OVERLAY_BUTTON_SIZE_PREFIX + modId, modId, "size_dp", defaultSize);
     }
 
     public void setOverlayButtonSize(String modId, int sizeDp) {
@@ -755,8 +1013,12 @@ public class InbuiltModManager {
     }
 
     public void setOverlayButtonSize(String modId, int sizeDp, boolean synchronous) {
-        if (synchronous) prefs.edit().putInt(KEY_OVERLAY_BUTTON_SIZE_PREFIX + modId, sizeDp).commit();
-        else prefs.edit().putInt(KEY_OVERLAY_BUTTON_SIZE_PREFIX + modId, sizeDp).apply();
+        if (synchronous) {
+            prefs.edit().putInt(KEY_OVERLAY_BUTTON_SIZE_PREFIX + modId, sizeDp).commit();
+        } else {
+            prefs.edit().putInt(KEY_OVERLAY_BUTTON_SIZE_PREFIX + modId, sizeDp).apply();
+        }
+        ModConfigStore.putSetting(modId, "size_dp", sizeDp);
     }
 
     public int getOverlayButtonOpacity(String modId) {
@@ -764,7 +1026,29 @@ public class InbuiltModManager {
     }
 
     public int getOverlayButtonOpacity(String modId, int defaultOpacity) {
-        return prefs.getInt(KEY_OVERLAY_BUTTON_OPACITY_PREFIX + modId, defaultOpacity);
+        if (ModIds.MOD_MENU.equals(modId)) {
+            JSONObject menu = ModConfigStore.getSettings(modId);
+            Object configured = null;
+            if (menu.has("button_opacity")) {
+                configured = menu.opt("button_opacity");
+            } else if (menu.has("opacity")) {
+                // Read the old JSON key only when the canonical key is absent.
+                configured = menu.opt("opacity");
+            }
+            if (configured != null || menu.has("button_opacity") || menu.has("opacity")) {
+                Integer value = intValue(configured);
+                return value != null ? value : defaultOpacity;
+            }
+            try {
+                String key = KEY_OVERLAY_BUTTON_OPACITY_PREFIX + modId;
+                if (prefs.contains(key)) return prefs.getInt(key, defaultOpacity);
+                return prefs.getInt(KEY_MOD_MENU_OPACITY, defaultOpacity);
+            } catch (ClassCastException error) {
+                return defaultOpacity;
+            }
+        }
+        return getIntPreference(KEY_OVERLAY_BUTTON_OPACITY_PREFIX + modId, modId, "button_opacity",
+                defaultOpacity);
     }
 
     public void setOverlayButtonOpacity(String modId, int opacity) {
@@ -772,20 +1056,35 @@ public class InbuiltModManager {
     }
 
     public void setOverlayButtonOpacity(String modId, int opacity, boolean synchronous) {
-        if (synchronous) prefs.edit().putInt(KEY_OVERLAY_BUTTON_OPACITY_PREFIX + modId, opacity).commit();
-        else prefs.edit().putInt(KEY_OVERLAY_BUTTON_OPACITY_PREFIX + modId, opacity).apply();
+        SharedPreferences.Editor editor = prefs.edit()
+                .putInt(KEY_OVERLAY_BUTTON_OPACITY_PREFIX + modId, opacity);
+        if (ModIds.MOD_MENU.equals(modId)) editor.putInt(KEY_MOD_MENU_OPACITY, opacity);
+        if (synchronous) editor.commit();
+        else editor.apply();
+        boolean saved = ModConfigStore.putSetting(modId, "button_opacity", opacity);
+        if (saved && ModIds.MOD_MENU.equals(modId)) ModConfigStore.removeSetting(modId, "opacity");
     }
 
-    private void savePrefs() {
-        // A synchronous write makes the selection available to a game process
-        // that starts immediately after a settings-activity toggle. The broadcast
-        // carries the full set as well, so no MODE_MULTI_PROCESS flag is needed.
+    private void savePrefs(String... modIds) {
+        // A synchronous preference write makes the selection available to a
+        // game process which starts immediately after a settings toggle.
         if (!prefs.edit().putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods)).commit()) {
             Log.w(TAG, "Could not persist inbuilt mod selection");
         }
+        if (modIds == null || modIds.length == 0) return;
+        ModConfigStore.mutate(config -> {
+            // Only write the requested IDs. In particular, do not replace the
+            // other root flags with a stale in-memory snapshot.
+            for (String modId : modIds) config.put(modId, addedMods.contains(modId));
+        });
+    }
+
+    private void savePrefs() {
+        savePrefs(ModIds.allIds());
     }
 
     public void setOverlayButtonLocked(String modId, boolean locked) {
         prefs.edit().putBoolean("lock_" + modId, locked).apply();
+        ModConfigStore.putSetting(modId, "locked", locked);
     }
 }

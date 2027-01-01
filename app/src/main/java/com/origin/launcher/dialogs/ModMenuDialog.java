@@ -163,6 +163,7 @@ public class ModMenuDialog {
         InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
         if (manager != null) manager.hideForModMenu();
         InbuiltModManager modManager = InbuiltModManager.getInstance(activity);
+        modManager.reloadFromConfig();
         panelOpacity = Math.max(20, Math.min(100, modManager.getModMenuPanelOpacity()));
         cardOpacity = Math.max(20, Math.min(100, modManager.getModMenuCardOpacity()));
         tabOpacity = Math.max(20, Math.min(100, modManager.getModMenuTabOpacity()));
@@ -672,15 +673,19 @@ public class ModMenuDialog {
                 return new String[0];
             case 3: // Misc
             default:
-                return new String[]{ModIds.FORCE_GLOBAL_RP, ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO,
-                        ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR, ModIds.HOTBAR_FIVE,
-                        ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
-                        ModIds.HOTBAR_NINE};
+                return new String[]{ModIds.MOD_MENU, ModIds.VIA, ModIds.FORCE_GLOBAL_RP,
+                        ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE,
+                        ModIds.HOTBAR_FOUR, ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX,
+                        ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT, ModIds.HOTBAR_NINE};
         }
     }
 
     private String getModLabel(String modId) {
         switch (modId) {
+            case ModIds.MOD_MENU:
+                return activity.getString(R.string.inbuilt_mod_mod_menu);
+            case ModIds.VIA:
+                return activity.getString(R.string.inbuilt_mod_via);
             case ModIds.QUICK_DROP:
                 return activity.getString(R.string.inbuilt_mod_quick_drop);
             case ModIds.CPS_DISPLAY:

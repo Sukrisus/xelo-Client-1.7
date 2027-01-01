@@ -385,36 +385,12 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     }
 
     public void enableAllMods() {
-        String[] allIds = {
-            ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
-            ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.ARMOR_HUD, ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
-            ModIds.FULLBRIGHT, ModIds.FORCE_GLOBAL_RP, ModIds.NO_PARTICLES, ModIds.NO_FLIPBOOK,
-            ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER, ModIds.NO_STARS,
-            ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR, ModIds.SHADOW_COLOR_OVERRIDE,
-            ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
-            ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
-            ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
-            ModIds.HOTBAR_NINE,
-        };
-        modManager.setAllModsEnabled(allIds, true);
+        modManager.setAllModsEnabled(ModIds.allIds(), true);
         showEnabledOverlays();
     }
 
     public void disableAllMods() {
-        String[] allIds = {
-            ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
-            ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.ARMOR_HUD, ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
-            ModIds.FULLBRIGHT, ModIds.FORCE_GLOBAL_RP, ModIds.NO_PARTICLES, ModIds.NO_FLIPBOOK,
-            ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER, ModIds.NO_STARS,
-            ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR, ModIds.SHADOW_COLOR_OVERRIDE,
-            ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
-            ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
-            ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
-            ModIds.HOTBAR_NINE,
-        };
-        modManager.setAllModsEnabled(allIds, false);
+        modManager.setAllModsEnabled(ModIds.allIds(), false);
         showEnabledOverlays();
     }
 }

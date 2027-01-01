@@ -269,6 +269,7 @@ public class InbuiltModsCustomizeActivity extends BaseThemedActivity implements 
         InbuiltModSizeStore.getInstance().init(this.getApplicationContext());
 
         InbuiltModManager gridManager = InbuiltModManager.getInstance(this);
+        gridManager.reloadFromConfig();
         if (gridManager.isModAdded(ModIds.MOD_MENU)) addModButton(grid, R.drawable.ic_modmenu, ModIds.MOD_MENU);
         if (gridManager.isModAdded(ModIds.AUTO_SPRINT)) addModButton(grid, getInitialIconForMod(ModIds.AUTO_SPRINT), ModIds.AUTO_SPRINT);
         if (gridManager.isModAdded(ModIds.QUICK_DROP)) addModButton(grid, getInitialIconForMod(ModIds.QUICK_DROP), ModIds.QUICK_DROP);

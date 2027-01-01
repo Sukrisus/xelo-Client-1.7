@@ -8,13 +8,8 @@ import android.os.Bundle;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.UnViableTweaksMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 
-import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
-import java.io.IOException;
 import java.util.Set;
 
 /** Persisted OpenGL visual settings shared by the launcher and game process. */
@@ -26,8 +21,7 @@ public final class UnViableTweaksSettings {
     private static final String NAMETAG_COLOR = "nametag_color";
     private static final String SHADOW_COLOR = "shadow_color";
     private static final String LEGACY_MIGRATED = "legacy_config_migrated";
-    private static final String LEGACY_CONFIG =
-            "/storage/emulated/0/games/xelo_client/xelo_mods/config.json";
+    private static final String LEGACY_CONFIG_GROUP = "unviable_tweaks";
 
     private UnViableTweaksSettings() {}
 
@@ -47,54 +41,151 @@ public final class UnViableTweaksSettings {
         return Color.parseColor("#4DFF0000");
     }
 
+    private static Boolean booleanValue(Object value) {
+        if (value instanceof Boolean) return (Boolean) value;
+        if (value != null) {
+            String text = value.toString();
+            if ("true".equalsIgnoreCase(text)) return true;
+            if ("false".equalsIgnoreCase(text)) return false;
+        }
+        return null;
+    }
+
+    private static Integer intValue(Object value) {
+        if (value instanceof Number) return ((Number) value).intValue();
+        if (value != null) {
+            try {
+                return Integer.parseInt(value.toString());
+            } catch (NumberFormatException ignored) {}
+        }
+        return null;
+    }
+
+    private static Integer colorValue(Object value) {
+        Integer color = intValue(value);
+        if (color != null) return color;
+        if (value != null) {
+            try {
+                return Color.parseColor(value.toString());
+            } catch (RuntimeException ignored) {}
+        }
+        return null;
+    }
+
+    /** Reads the new per-module value, then the old shared group as a fallback. */
+    private static Object configuredValue(String modId, String key) {
+        Object value = ModConfigStore.getSetting(modId, key, null);
+        if (value == null) value = ModConfigStore.getSetting(LEGACY_CONFIG_GROUP, key, null);
+        return value;
+    }
+
+    private static boolean getBoolean(Context context, String modId, String key,
+                                      String preferenceKey, boolean fallback) {
+        Boolean configured = booleanValue(configuredValue(modId, key));
+        if (configured != null) return configured;
+        try {
+            return prefs(context).getBoolean(preferenceKey, fallback);
+        } catch (ClassCastException error) {
+            return fallback;
+        }
+    }
+
+    private static int getInt(Context context, String modId, String key,
+                              String preferenceKey, int fallback) {
+        Integer configured = intValue(configuredValue(modId, key));
+        if (configured != null) return configured;
+        try {
+            return prefs(context).getInt(preferenceKey, fallback);
+        } catch (ClassCastException error) {
+            return fallback;
+        }
+    }
+
+    private static int getColor(Context context, String modId, String key,
+                                String preferenceKey, int fallback) {
+        Integer configured = colorValue(configuredValue(modId, key));
+        if (configured != null) return configured;
+        try {
+            return prefs(context).getInt(preferenceKey, fallback);
+        } catch (ClassCastException error) {
+            return fallback;
+        }
+    }
+
+    private static void putBoolean(Context context, String modId, String key,
+                                   String preferenceKey, boolean value) {
+        prefs(context).edit().putBoolean(preferenceKey, value).commit();
+        ModConfigStore.putSetting(modId, key, value);
+    }
+
+    private static void putColor(Context context, String modId, String key,
+                                 String preferenceKey, int value) {
+        prefs(context).edit().putInt(preferenceKey, value).commit();
+        ModConfigStore.putSetting(modId, key, value);
+    }
+
     public static boolean isOutlineRgbEnabled(Context context) {
-        return prefs(context).getBoolean(OUTLINE_RGB, false);
+        return getBoolean(context, ModIds.BLOCK_OUTLINE, OUTLINE_RGB, OUTLINE_RGB, false);
     }
 
     public static void setOutlineRgbEnabled(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean(OUTLINE_RGB, enabled).commit();
+        putBoolean(context, ModIds.BLOCK_OUTLINE, OUTLINE_RGB, OUTLINE_RGB, enabled);
         sync(context);
     }
 
     public static int getOutlineColor(Context context) {
-        return prefs(context).getInt(OUTLINE_COLOR, defaultOutlineColor());
+        return getColor(context, ModIds.BLOCK_OUTLINE, OUTLINE_COLOR, OUTLINE_COLOR,
+                defaultOutlineColor());
     }
 
     public static void setOutlineColor(Context context, int color) {
-        prefs(context).edit().putInt(OUTLINE_COLOR, color).commit();
+        putColor(context, ModIds.BLOCK_OUTLINE, OUTLINE_COLOR, OUTLINE_COLOR, color);
         sync(context);
     }
 
     public static boolean isNametagRgbEnabled(Context context) {
-        return prefs(context).getBoolean(NAMETAG_RGB, false);
+        return getBoolean(context, ModIds.NAMETAG_COLOR, NAMETAG_RGB, NAMETAG_RGB, false);
     }
 
     public static void setNametagRgbEnabled(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean(NAMETAG_RGB, enabled).commit();
+        putBoolean(context, ModIds.NAMETAG_COLOR, NAMETAG_RGB, NAMETAG_RGB, enabled);
         sync(context);
     }
 
     public static int getNametagColor(Context context) {
-        return prefs(context).getInt(NAMETAG_COLOR, defaultNametagColor());
+        return getColor(context, ModIds.NAMETAG_COLOR, NAMETAG_COLOR, NAMETAG_COLOR,
+                defaultNametagColor());
     }
 
     public static void setNametagColor(Context context, int color) {
-        prefs(context).edit().putInt(NAMETAG_COLOR, color).commit();
+        putColor(context, ModIds.NAMETAG_COLOR, NAMETAG_COLOR, NAMETAG_COLOR, color);
         sync(context);
     }
 
     public static int getShadowColor(Context context) {
-        return prefs(context).getInt(SHADOW_COLOR, defaultShadowColor());
+        return getColor(context, ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR, SHADOW_COLOR,
+                defaultShadowColor());
     }
 
     public static void setShadowColor(Context context, int color) {
-        prefs(context).edit().putInt(SHADOW_COLOR, color).commit();
+        putColor(context, ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR, SHADOW_COLOR, color);
         sync(context);
     }
 
     public static void reset(Context context) {
         prefs(context).edit().clear().commit();
+        resetModule(ModIds.BLOCK_OUTLINE, OUTLINE_RGB, OUTLINE_COLOR);
+        resetModule(ModIds.NAMETAG_COLOR, NAMETAG_RGB, NAMETAG_COLOR);
+        resetModule(ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR);
         sync(context);
+    }
+
+    private static void resetModule(String modId, String... keys) {
+        for (String key : keys) {
+            ModConfigStore.removeSetting(modId, key);
+            // Also remove the old fallback so reset cannot resurrect a value.
+            ModConfigStore.removeSetting(LEGACY_CONFIG_GROUP, key);
+        }
     }
 
     /** Primitive values only, so this bundle is safe to send between processes. */
@@ -115,18 +206,28 @@ public final class UnViableTweaksSettings {
             SharedPreferences.Editor editor = prefs(context).edit();
             if (values.containsKey("outline_rgb")) {
                 editor.putBoolean(OUTLINE_RGB, values.getBoolean("outline_rgb"));
+                ModConfigStore.putSetting(ModIds.BLOCK_OUTLINE, OUTLINE_RGB,
+                        values.getBoolean("outline_rgb"));
             }
             if (values.containsKey("outline_color")) {
                 editor.putInt(OUTLINE_COLOR, values.getInt("outline_color"));
+                ModConfigStore.putSetting(ModIds.BLOCK_OUTLINE, OUTLINE_COLOR,
+                        values.getInt("outline_color"));
             }
             if (values.containsKey("nametag_rgb")) {
                 editor.putBoolean(NAMETAG_RGB, values.getBoolean("nametag_rgb"));
+                ModConfigStore.putSetting(ModIds.NAMETAG_COLOR, NAMETAG_RGB,
+                        values.getBoolean("nametag_rgb"));
             }
             if (values.containsKey("nametag_color")) {
                 editor.putInt(NAMETAG_COLOR, values.getInt("nametag_color"));
+                ModConfigStore.putSetting(ModIds.NAMETAG_COLOR, NAMETAG_COLOR,
+                        values.getInt("nametag_color"));
             }
             if (values.containsKey("shadow_color")) {
                 editor.putInt(SHADOW_COLOR, values.getInt("shadow_color"));
+                ModConfigStore.putSetting(ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR,
+                        values.getInt("shadow_color"));
             }
             editor.commit();
             UnViableTweaksMod.syncSettings(context);
@@ -142,28 +243,20 @@ public final class UnViableTweaksSettings {
     }
 
     /**
-     * Imports the old config-only switches once. The four old IDs are retained
-     * as the new native mod IDs, while the other supplied switches are added.
+     * Imports old root/group values once. Existing per-module JSON values win;
+     * preferences are used only when no shared-file value exists.
      */
     static boolean migrateLegacy(Context context, SharedPreferences preferences, Set<String> addedMods) {
         SharedPreferences settings = prefs(context);
         if (preferences.getBoolean(LEGACY_MIGRATED, false)) return false;
-        File file = new File(LEGACY_CONFIG);
-        if (!file.exists()) {
+        if (!ModConfigStore.getFile().exists()) {
+            boolean changed = exportPreferences(settings);
             preferences.edit().putBoolean(LEGACY_MIGRATED, true).apply();
-            return false;
+            return changed;
         }
 
-        final JSONObject config;
-        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            StringBuilder content = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) content.append(line);
-            config = new JSONObject(content.toString());
-        } catch (IOException | JSONException error) {
-            return false;
-        }
-
+        final JSONObject config = ModConfigStore.read();
+        if (config == null) return false;
         boolean changed = false;
         changed |= migrateMod(config, addedMods, "particles_disabler", ModIds.NO_PARTICLES);
         changed |= migrateMod(config, addedMods, "no_flipbook_animations", ModIds.NO_FLIPBOOK);
@@ -174,54 +267,153 @@ public final class UnViableTweaksSettings {
         changed |= migrateMod(config, addedMods, "nametag_enabled", ModIds.NAMETAG_COLOR);
         changed |= migrateMod(config, addedMods, "shadow_override_color",
                 ModIds.SHADOW_COLOR_OVERRIDE);
+        changed |= migrateMod(config, addedMods, ModIds.BLOCK_OUTLINE, ModIds.BLOCK_OUTLINE);
+        changed |= migrateWhiteOutlineColor(config, settings);
 
-        if (config.has("white_block_outline")) {
-            boolean enabled = config.optBoolean("white_block_outline", false);
-            if (enabled) addedMods.add(ModIds.BLOCK_OUTLINE);
-            else addedMods.remove(ModIds.BLOCK_OUTLINE);
-            // The old entry was specifically a white outline.
-            if (enabled) settings.edit().putInt(OUTLINE_COLOR, Color.WHITE).apply();
-            changed = true;
-        }
+        changed |= migrateRootBoolean(config, "outline_rgb", ModIds.BLOCK_OUTLINE,
+                OUTLINE_RGB, settings, OUTLINE_RGB);
+        changed |= migrateRootBoolean(config, "nametag_rgb", ModIds.NAMETAG_COLOR,
+                NAMETAG_RGB, settings, NAMETAG_RGB);
+        changed |= migrateRootColor(config, "outline_color", ModIds.BLOCK_OUTLINE,
+                OUTLINE_COLOR, settings, OUTLINE_COLOR);
+        changed |= migrateRootColor(config, "nametag_color", ModIds.NAMETAG_COLOR,
+                NAMETAG_COLOR, settings, NAMETAG_COLOR);
+        changed |= migrateRootColor(config, "shadow_color", ModIds.SHADOW_COLOR_OVERRIDE,
+                SHADOW_COLOR, settings, SHADOW_COLOR);
 
-        changed |= migrateBoolean(settings, config, "outline_rgb", OUTLINE_RGB);
-        changed |= migrateBoolean(settings, config, "nametag_rgb", NAMETAG_RGB);
-        changed |= migrateColor(settings, config, "outline_color", OUTLINE_COLOR,
-                defaultOutlineColor());
-        changed |= migrateColor(settings, config, "nametag_color", NAMETAG_COLOR,
-                defaultNametagColor());
-        changed |= migrateColor(settings, config, "shadow_color", SHADOW_COLOR,
-                defaultShadowColor());
+        // Values written by the intermediate shared-group implementation are
+        // migrated too, without replacing a newer per-module value.
+        changed |= migrateGroupValue(config, OUTLINE_RGB, ModIds.BLOCK_OUTLINE,
+                OUTLINE_RGB, settings, OUTLINE_RGB, false);
+        changed |= migrateGroupValue(config, OUTLINE_COLOR, ModIds.BLOCK_OUTLINE,
+                OUTLINE_COLOR, settings, OUTLINE_COLOR, true);
+        changed |= migrateGroupValue(config, NAMETAG_RGB, ModIds.NAMETAG_COLOR,
+                NAMETAG_RGB, settings, NAMETAG_RGB, false);
+        changed |= migrateGroupValue(config, NAMETAG_COLOR, ModIds.NAMETAG_COLOR,
+                NAMETAG_COLOR, settings, NAMETAG_COLOR, true);
+        changed |= migrateGroupValue(config, SHADOW_COLOR, ModIds.SHADOW_COLOR_OVERRIDE,
+                SHADOW_COLOR, settings, SHADOW_COLOR, true);
 
+        changed |= exportPreferences(settings);
         preferences.edit().putBoolean(LEGACY_MIGRATED, true).apply();
         return changed;
     }
 
     private static boolean migrateMod(JSONObject config, Set<String> addedMods,
-            String oldKey, String newId) {
+                                      String oldKey, String newId) {
         if (!config.has(oldKey)) return false;
-        if (config.optBoolean(oldKey, false)) addedMods.add(newId);
+        // Do not let an old alias overwrite an explicit canonical selection.
+        if (!oldKey.equals(newId) && config.has(newId)) return false;
+        Boolean enabled = booleanValue(config.opt(oldKey));
+        if (enabled == null) return false;
+        boolean changed = enabled != addedMods.contains(newId);
+        if (enabled) addedMods.add(newId);
         else addedMods.remove(newId);
-        return true;
+        return changed;
     }
 
-    private static boolean migrateBoolean(SharedPreferences preferences, JSONObject config,
-            String oldKey, String newKey) {
-        if (!config.has(oldKey)) return false;
-        preferences.edit().putBoolean(newKey, config.optBoolean(oldKey, false)).apply();
-        return true;
+    private static boolean migrateWhiteOutlineColor(JSONObject config,
+                                                     SharedPreferences settings) {
+        if (!config.has(ModIds.BLOCK_OUTLINE)) return false;
+        Boolean enabled = booleanValue(config.opt(ModIds.BLOCK_OUTLINE));
+        if (enabled == null || !enabled) return false;
+        // The old white-outline switch used white as its color. Do not replace
+        // an explicitly saved color from preferences or either JSON location.
+        if (config.has("outline_color")
+                || ModConfigStore.getSettings(ModIds.BLOCK_OUTLINE).has(OUTLINE_COLOR)
+                || ModConfigStore.getSettings(LEGACY_CONFIG_GROUP).has(OUTLINE_COLOR)
+                || settings.contains(OUTLINE_COLOR)) return false;
+        settings.edit().putInt(OUTLINE_COLOR, Color.WHITE).apply();
+        return ModConfigStore.putSetting(ModIds.BLOCK_OUTLINE, OUTLINE_COLOR, Color.WHITE);
     }
 
-    private static boolean migrateColor(SharedPreferences preferences, JSONObject config,
-            String oldKey, String newKey, int fallback) {
+    private static boolean migrateRootBoolean(JSONObject config, String oldKey, String modId,
+                                              String newKey, SharedPreferences settings,
+                                              String preferenceKey) {
         if (!config.has(oldKey)) return false;
-        int color = fallback;
-        try {
-            color = Color.parseColor(config.optString(oldKey, ""));
-        } catch (RuntimeException ignored) {
-            // Keep the supplied default for malformed legacy colors.
+        Boolean value = booleanValue(config.opt(oldKey));
+        if (value == null) return false;
+        return migrateValue(modId, newKey, value, settings, preferenceKey, false);
+    }
+
+    private static boolean migrateRootColor(JSONObject config, String oldKey, String modId,
+                                            String newKey, SharedPreferences settings,
+                                            String preferenceKey) {
+        if (!config.has(oldKey)) return false;
+        Integer value = colorValue(config.opt(oldKey));
+        if (value == null) return false;
+        return migrateValue(modId, newKey, value, settings, preferenceKey, true);
+    }
+
+    private static boolean migrateGroupValue(JSONObject config, String oldKey, String modId,
+                                             String newKey, SharedPreferences settings,
+                                             String preferenceKey, boolean color) {
+        JSONObject settingsObject = config.optJSONObject("settings");
+        JSONObject group = settingsObject == null ? null : settingsObject.optJSONObject(LEGACY_CONFIG_GROUP);
+        if (group == null || !group.has(oldKey)) return false;
+        Object raw = group.opt(oldKey);
+        if (color) {
+            Integer value = colorValue(raw);
+            if (value == null) return false;
+            return migrateValue(modId, newKey, value, settings, preferenceKey, true);
         }
-        preferences.edit().putInt(newKey, color).apply();
-        return true;
+        Boolean value = booleanValue(raw);
+        if (value == null) return false;
+        return migrateValue(modId, newKey, value, settings, preferenceKey, false);
+    }
+
+    private static boolean migrateValue(String modId, String key, Object value,
+                                        SharedPreferences settings, String preferenceKey,
+                                        boolean color) {
+        if (ModConfigStore.getSettings(modId).has(key)) {
+            // Mirror the authoritative JSON value into the old preference too.
+            if (color) {
+                Integer current = ModConfigStore.getIntSetting(modId, key, null);
+                if (current != null) settings.edit().putInt(preferenceKey, current).apply();
+            } else if (value instanceof Boolean) {
+                Boolean current = ModConfigStore.getBooleanSetting(modId, key, null);
+                if (current != null) settings.edit().putBoolean(preferenceKey, current).apply();
+            } else {
+                Integer current = ModConfigStore.getIntSetting(modId, key, null);
+                if (current != null) settings.edit().putInt(preferenceKey, current).apply();
+            }
+            return false;
+        }
+        if (value instanceof Boolean) settings.edit().putBoolean(preferenceKey, (Boolean) value).apply();
+        else settings.edit().putInt(preferenceKey, ((Number) value).intValue()).apply();
+        return ModConfigStore.putSetting(modId, key, value);
+    }
+
+    /** Exports only preferences which have no corresponding JSON value. */
+    private static boolean exportPreferences(SharedPreferences settings) {
+        boolean changed = false;
+        changed |= exportBoolean(settings, ModIds.BLOCK_OUTLINE, OUTLINE_RGB, OUTLINE_RGB);
+        changed |= exportInt(settings, ModIds.BLOCK_OUTLINE, OUTLINE_COLOR, OUTLINE_COLOR);
+        changed |= exportBoolean(settings, ModIds.NAMETAG_COLOR, NAMETAG_RGB, NAMETAG_RGB);
+        changed |= exportInt(settings, ModIds.NAMETAG_COLOR, NAMETAG_COLOR, NAMETAG_COLOR);
+        changed |= exportInt(settings, ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR, SHADOW_COLOR);
+        return changed;
+    }
+
+    private static boolean exportBoolean(SharedPreferences settings, String modId,
+                                         String key, String preferenceKey) {
+        if (!settings.contains(preferenceKey)
+                || ModConfigStore.getSettings(modId).has(key)) return false;
+        try {
+            return ModConfigStore.putSetting(modId, key, settings.getBoolean(preferenceKey, false));
+        } catch (ClassCastException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean exportInt(SharedPreferences settings, String modId,
+                                     String key, String preferenceKey) {
+        if (!settings.contains(preferenceKey)
+                || ModConfigStore.getSettings(modId).has(key)) return false;
+        try {
+            return ModConfigStore.putSetting(modId, key, settings.getInt(preferenceKey, 0));
+        } catch (ClassCastException ignored) {
+            return false;
+        }
     }
 }

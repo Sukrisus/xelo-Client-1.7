@@ -42,6 +42,26 @@ public final class ModIds {
     public static final String FREELOOK = "freelook";
     public static final String MOD_MENU = "mod_menu";
 
+    /** Every module owned by InbuiltModManager, in stable config-key form. */
+    private static final String[] ALL_IDS = {
+            MOD_MENU, QUICK_DROP, HOTBAR_ONE, HOTBAR_TWO, HOTBAR_THREE, HOTBAR_FOUR,
+            HOTBAR_FIVE, HOTBAR_SIX, HOTBAR_SEVEN, HOTBAR_EIGHT, HOTBAR_NINE,
+            CAMERA_PERSPECTIVE, TOGGLE_HUD, AUTO_SPRINT, ZOOM, FPS_DISPLAY, CPS_DISPLAY,
+            ARMOR_HUD, THIRD_PERSON_NAMETAG, MOTION_BLUR, NO_FOG, FULLBRIGHT,
+            FORCE_GLOBAL_RP, NO_PARTICLES, NO_FLIPBOOK, NO_SHADOWS, BLOCK_OUTLINE,
+            NO_WEATHER, NO_STARS, NO_SUN_MOON, NAMETAG_COLOR, SHADOW_COLOR_OVERRIDE,
+            KEYSTROKES, SKIN_LAYERS, VIA, FREELOOK
+    };
+
+    public static String[] allIds() {
+        return ALL_IDS.clone();
+    }
+
+    public static boolean isKnownMod(String id) {
+        for (String known : ALL_IDS) if (known.equals(id)) return true;
+        return false;
+    }
+
     public static boolean isUnViableTweaks(String id) {
         return NO_PARTICLES.equals(id) || NO_FLIPBOOK.equals(id) || NO_SHADOWS.equals(id)
                 || BLOCK_OUTLINE.equals(id) || NO_WEATHER.equals(id) || NO_STARS.equals(id)
@@ -62,8 +82,10 @@ public final class ModIds {
     }
 
     public static boolean hasModuleSettings(String id) {
-        return AUTO_SPRINT.equals(id) || ZOOM.equals(id) || MOTION_BLUR.equals(id)
-                || ARMOR_HUD.equals(id) || isUnViableTweaksSetting(id);
+        // Every inbuilt module has a settings destination. Modules without
+        // extra parameters expose their real enable switch there; modules with
+        // options use the shared controller's module-specific controls.
+        return isKnownMod(id);
     }
 
     private ModIds() {}

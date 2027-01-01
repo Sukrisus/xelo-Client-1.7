@@ -39,6 +39,7 @@ import com.origin.launcher.R;
 import com.origin.launcher.activity.InbuiltModsActivity;
 import com.origin.launcher.activity.InbuiltModSettingsActivity;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.manager.ModConfigStore;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.manager.ThemeManager;
@@ -47,19 +48,17 @@ import com.origin.launcher.utils.ThemeUtils;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ModulesFragment extends BaseThemedFragment {
 
-    private File configFile;
     private ScrollView modulesScrollView;
     private LinearLayout modulesContainer;
     private List<ModuleItem> moduleItems;
@@ -461,9 +460,6 @@ public class ModulesFragment extends BaseThemedFragment {
     }
 
     private void initializeModules(View view) {
-        // Initialize config file path
-        configFile = new File("/storage/emulated/0/games/xelo_client/xelo_mods/config.json");
-
         // Get ScrollView and container
         modulesScrollView = view.findViewById(R.id.modulesScrollView);
         modulesContainer = view.findViewById(R.id.modulesContainer);
@@ -989,9 +985,7 @@ public class ModulesFragment extends BaseThemedFragment {
     }
 
     private boolean isManagedModule(String configKey) {
-        return ModIds.NO_FOG.equals(configKey) || ModIds.FULLBRIGHT.equals(configKey)
-                || ModIds.FORCE_GLOBAL_RP.equals(configKey) || ModIds.isUnViableTweaks(configKey)
-                || ModIds.THIRD_PERSON_NAMETAG.equals(configKey) || ModIds.ARMOR_HUD.equals(configKey);
+        return ModIds.isModulesScreenMod(configKey);
     }
 
     private void onModuleToggle(ModuleItem module, boolean isEnabled,
@@ -1035,123 +1029,58 @@ public class ModulesFragment extends BaseThemedFragment {
 
 
     private void loadModuleStates() {
+        // Fill only missing legacy defaults before the manager exports its
+        // initial state; otherwise a new install loses xelo_title's default.
+        createDefaultConfig();
         InbuiltModManager manager = InbuiltModManager.getInstance(requireContext());
+        manager.reloadFromConfig();
         for (ModuleItem module : moduleItems) {
             if (isManagedModule(module.getConfigKey())) {
                 module.setEnabled(manager.isModAdded(module.getConfigKey()));
             }
         }
-        try {
-            if (!configFile.exists()) {
-                // Create directory if it doesn't exist
-                File parentDir = configFile.getParentFile();
-                if (parentDir != null && !parentDir.exists()) {
-                    parentDir.mkdirs();
-                }
-                // Create default config
-                createDefaultConfig();
-                return;
+
+        JSONObject config = ModConfigStore.read();
+        if (config == null) {
+            Toast.makeText(requireContext(), "Failed to load module config: malformed JSON",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        for (ModuleItem module : moduleItems) {
+            if (isManagedModule(module.getConfigKey())) continue;
+            String key = module.getConfigKey();
+            if (!config.has(key)) continue;
+            try {
+                module.setEnabled(config.getBoolean(key));
+            } catch (JSONException ignored) {
+                // Keep the current state when an individual value is malformed.
             }
-
-            // Read existing config
-            StringBuilder content = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new FileReader(configFile))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    content.append(line);
-                }
-            }
-
-            JSONObject config = new JSONObject(content.toString());
-
-            // Update module states
-            for (ModuleItem module : moduleItems) {
-                if (isManagedModule(module.getConfigKey())) continue;
-                if (config.has(module.getConfigKey())) {
-                    module.setEnabled(config.getBoolean(module.getConfigKey()));
-                }
-            }
-
-        } catch (IOException | JSONException e) {
-            Toast.makeText(requireContext(), "Failed to load module config: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
         }
     }
 
     private void createDefaultConfig() {
-        try {
-            // Create parent directory if it doesn't exist
-            File parentDir = configFile.getParentFile();
-            if (parentDir != null && !parentDir.exists()) {
-                boolean created = parentDir.mkdirs();
-                if (!created) {
-                    Toast.makeText(requireContext(), "Failed to create config directory", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-            }
-
-            JSONObject defaultConfig = new JSONObject();
-            defaultConfig.put("Nohurtcam", false);
-            defaultConfig.put(ModIds.NO_FOG, false);
-            defaultConfig.put(ModIds.FULLBRIGHT, false);
-            defaultConfig.put(ModIds.ARMOR_HUD, false);
-            defaultConfig.put("java_clouds", false);
-            //defaultConfig.put("java_cubemap", false);
-            defaultConfig.put("classic_skins", false);
-            defaultConfig.put("no_spyglass_overlay", false);
-            defaultConfig.put("no_pumpkin_overlay", false);
-            defaultConfig.put("double_tppview", false);
-            defaultConfig.put("xelo_title", true);
-            defaultConfig.put("custom_cross_hair", false);
-
-            try (FileWriter writer = new FileWriter(configFile)) {
-                writer.write(defaultConfig.toString(2)); // Pretty print with indent
-            }
-
-        } catch (IOException | JSONException e) {
-            Toast.makeText(requireContext(), "Failed to create default config: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+        Map<String, Object> defaults = new LinkedHashMap<>();
+        defaults.put("Nohurtcam", false);
+        defaults.put(ModIds.NO_FOG, false);
+        defaults.put(ModIds.FULLBRIGHT, false);
+        defaults.put(ModIds.ARMOR_HUD, false);
+        defaults.put("java_clouds", false);
+        defaults.put("classic_skins", false);
+        defaults.put("no_spyglass_overlay", false);
+        defaults.put("no_pumpkin_overlay", false);
+        defaults.put("double_tppview", false);
+        defaults.put("xelo_title", true);
+        defaults.put("custom_cross_hair", false);
+        if (!ModConfigStore.putValuesIfMissing(defaults)) {
+            Toast.makeText(requireContext(), "Failed to initialize module config",
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
     private void updateConfigFile(String key, boolean value) {
-        try {
-            JSONObject config;
-
-            if (configFile.exists()) {
-                // Read existing config
-                StringBuilder content = new StringBuilder();
-                try (BufferedReader reader = new BufferedReader(new FileReader(configFile))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        content.append(line);
-                    }
-                }
-                config = new JSONObject(content.toString());
-            } else {
-                // Create new config and ensure directory exists
-                config = new JSONObject();
-                File parentDir = configFile.getParentFile();
-                if (parentDir != null && !parentDir.exists()) {
-                    boolean created = parentDir.mkdirs();
-                    if (!created) {
-                        Toast.makeText(requireContext(), "Failed to create config directory", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                }
-            }
-
-            // Update the specific key
-            config.put(key, value);
-
-            // Write back to file
-            try (FileWriter writer = new FileWriter(configFile)) {
-                writer.write(config.toString(2)); // Pretty print with indent
-            }
-
-        } catch (IOException | JSONException e) {
-            Toast.makeText(requireContext(), "Failed to update config: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+        if (!ModConfigStore.putValue(key, value)) {
+            Toast.makeText(requireContext(), "Failed to update module config",
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
