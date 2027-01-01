@@ -10,13 +10,10 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.Spinner;
-import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.core.content.res.ResourcesCompat;
 
@@ -40,7 +37,6 @@ public final class ModuleSettingsController {
     private final String modId;
     private final Runnable onBack;
     private InbuiltModManager manager;
-    private boolean restoringSwitch;
 
     public ModuleSettingsController(Activity activity, LinearLayout container,
                                     String modId, Runnable onBack) {
@@ -76,23 +72,13 @@ public final class ModuleSettingsController {
         container.addView(description, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        if (ModIds.MOD_MENU.equals(modId)) {
-            addModMenuSettings();
-            addDisplaySettings();
-        } else {
-            if (ModIds.AUTO_SPRINT.equals(modId)) addAutoSprintSetting();
-            if (ModIds.ZOOM.equals(modId)) {
-                addAmountSlider("Zoom amount", manager.getZoomLevel(), true);
-                addZoomOptions();
-            } else if (ModIds.MOTION_BLUR.equals(modId)) {
-                addAmountSlider("Motion Blur amount", manager.getMotionBlurAmount(), false);
-            }
-            if (hasDisplaySettings(modId)) addDisplaySettings();
+        if (ModIds.AUTO_SPRINT.equals(modId)) {
+            addAutoSprintSetting();
+        } else if (ModIds.ZOOM.equals(modId) || ModIds.MOTION_BLUR.equals(modId)) {
+            boolean zoom = ModIds.ZOOM.equals(modId);
+            int initialValue = zoom ? manager.getZoomLevel() : manager.getMotionBlurAmount();
+            addAmountSlider(zoom ? "Zoom amount" : "Motion Blur amount", initialValue, zoom);
         }
-
-        // Even a switch-only module has a real, persisted setting here. This
-        // avoids adding settings buttons which do nothing for native modules.
-        addModuleEnabledSwitch();
         addActions(false);
     }
 
@@ -105,104 +91,11 @@ public final class ModuleSettingsController {
 
     private String descriptionFor(String id) {
         if (ModIds.AUTO_SPRINT.equals(id)) {
-            return "Choose which key modifier activates AutoSprint and style its overlay button.";
+            return "Choose which key modifier activates AutoSprint.";
         }
-        if (ModIds.ZOOM.equals(id)) {
-            return "Adjust zoom, its keybind/hold behavior, and the overlay button.";
-        }
+        if (ModIds.ZOOM.equals(id)) return "Adjust how far the camera zooms in.";
         if (ModIds.MOTION_BLUR.equals(id)) return "Adjust the strength of the motion blur effect.";
-        if (ModIds.MOD_MENU.equals(id)) {
-            return "Configure the menu background, cards, animation speed, and overlay button.";
-        }
-        for (InbuiltMod mod : manager.getAllMods(activity)) {
-            if (mod.getId().equals(id)) return mod.getDescription();
-        }
-        return "Enable this module and configure its available options.";
-    }
-
-    private boolean hasDisplaySettings(String id) {
-        switch (id) {
-            case ModIds.MOD_MENU:
-            case ModIds.QUICK_DROP:
-            case ModIds.CAMERA_PERSPECTIVE:
-            case ModIds.TOGGLE_HUD:
-            case ModIds.HOTBAR_ONE:
-            case ModIds.HOTBAR_TWO:
-            case ModIds.HOTBAR_THREE:
-            case ModIds.HOTBAR_FOUR:
-            case ModIds.HOTBAR_FIVE:
-            case ModIds.HOTBAR_SIX:
-            case ModIds.HOTBAR_SEVEN:
-            case ModIds.HOTBAR_EIGHT:
-            case ModIds.HOTBAR_NINE:
-            case ModIds.AUTO_SPRINT:
-            case ModIds.ZOOM:
-            case ModIds.FPS_DISPLAY:
-            case ModIds.CPS_DISPLAY:
-            case ModIds.KEYSTROKES:
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private void addModuleEnabledSwitch() {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(8), dp(12), dp(8));
-        row.setBackground(shape(CARD_COLOR, dp(12)));
-        TextView label = text("Enabled", 14);
-        row.addView(label, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Switch toggle = new Switch(activity);
-        toggle.setChecked(manager.isModAdded(modId));
-        toggle.setOnCheckedChangeListener((button, checked) -> {
-            if (restoringSwitch) return;
-            if (!manager.setModEnabled(modId, checked)) {
-                restoringSwitch = true;
-                toggle.setChecked(!checked);
-                restoringSwitch = false;
-                Toast.makeText(activity, modName() + " could not be applied",
-                        Toast.LENGTH_LONG).show();
-                return;
-            }
-            refreshOverlays();
-        });
-        row.addView(toggle);
-        container.addView(row, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    }
-
-    private void addDisplaySettings() {
-        addSectionTitle("Overlay button");
-        addSlider("Button size", manager.getOverlayButtonSize(modId), 32, 96, " dp",
-                value -> manager.setOverlayButtonSize(modId, value), this::refreshOverlays);
-        addSlider("Button opacity", manager.getOverlayButtonOpacity(modId), 20, 100, "%",
-                value -> manager.setOverlayButtonOpacity(modId, value), this::refreshOverlays);
-    }
-
-    private void addModMenuSettings() {
-        addSectionTitle("Menu appearance");
-        addSlider("Background opacity", manager.getModMenuPanelOpacity(), 20, 100, "%",
-                manager::setModMenuPanelOpacity, null);
-        addSlider("Mod cards opacity", manager.getModMenuCardOpacity(), 20, 100, "%",
-                manager::setModMenuCardOpacity, null);
-        addSlider("Tab cards opacity", manager.getModMenuTabOpacity(), 20, 100, "%",
-                manager::setModMenuTabOpacity, null);
-        addSectionTitle("Animation");
-        addSlider("Slide in speed", manager.getModMenuSlideInDuration(), 80, 500, " ms",
-                manager::setModMenuSlideInDuration, null);
-        addSlider("Slide out speed", manager.getModMenuSlideOutDuration(), 80, 500, " ms",
-                manager::setModMenuSlideOutDuration, null);
-    }
-
-    private void addSectionTitle(String value) {
-        TextView title = text(value, 13);
-        title.setTextColor(TEXT_SECONDARY);
-        title.setPadding(dp(4), dp(12), dp(4), dp(4));
-        container.addView(title, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return "Configure this module.";
     }
 
     private void addAutoSprintSetting() {
@@ -238,60 +131,7 @@ public final class ModuleSettingsController {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    private void addZoomOptions() {
-        TextView label = text("Zoom keybind", 13);
-        label.setTextColor(TEXT_SECONDARY);
-        label.setPadding(dp(12), dp(8), dp(12), dp(4));
-        container.addView(label);
-
-        String[] options = {"C", "Ctrl", "Shift"};
-        int[] keys = {KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_SHIFT_LEFT};
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(activity,
-                android.R.layout.simple_spinner_item, options);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        Spinner spinner = new Spinner(activity);
-        spinner.setAdapter(adapter);
-        int selected = 0;
-        for (int i = 0; i < keys.length; ++i) {
-            if (keys[i] == manager.getZoomKeybind()) selected = i;
-        }
-        spinner.setSelection(selected);
-        spinner.setBackground(shape(CARD_COLOR, dp(10)));
-        spinner.setPadding(dp(12), dp(8), dp(12), dp(8));
-        spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, android.view.View view,
-                                       int position, long id) {
-                manager.setZoomKeybind(keys[position]);
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        container.addView(spinner, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        CheckBox holdMode = new CheckBox(activity);
-        holdMode.setText("Hold to zoom");
-        holdMode.setTextColor(TEXT_PRIMARY);
-        holdMode.setChecked(manager.getZoomHoldMode());
-        holdMode.setOnCheckedChangeListener((button, checked) -> manager.setZoomHoldMode(checked));
-        container.addView(holdMode);
-    }
-
-    private interface IntChange {
-        void changed(int value);
-    }
-
     private void addAmountSlider(String label, int initialValue, boolean zoom) {
-        if (zoom) {
-            addSlider(label, initialValue, 0, 100, "%", value -> saveAmount(value, true),
-                    this::updateZoomOverlay);
-        } else {
-            addSlider(label, initialValue, 0, 100, "%", value -> saveAmount(value, false), null);
-        }
-    }
-
-    private void addSlider(String label, int initialValue, int minValue, int maxValue,
-                           String suffix, IntChange listener, Runnable onStopped) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -303,11 +143,10 @@ public final class ModuleSettingsController {
         row.addView(labelView, new LinearLayout.LayoutParams(
                 dp(120), ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        int initial = Math.max(minValue, Math.min(maxValue, initialValue));
         SeekBar seekBar = new SeekBar(activity);
-        seekBar.setMin(minValue);
-        seekBar.setMax(maxValue);
-        seekBar.setProgress(initial);
+        seekBar.setMin(0);
+        seekBar.setMax(100);
+        seekBar.setProgress(initialValue);
         seekBar.setMinHeight(dp(48));
         seekBar.setThumbTintList(ColorStateList.valueOf(TEXT_PRIMARY));
         seekBar.setProgressTintList(ColorStateList.valueOf(TEXT_SECONDARY));
@@ -315,24 +154,31 @@ public final class ModuleSettingsController {
         row.addView(seekBar, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-        TextView valueView = text(initial + suffix, 13);
+        TextView valueView = text(initialValue + "%", 13);
         valueView.setGravity(Gravity.CENTER);
         row.addView(valueView, new LinearLayout.LayoutParams(
-                dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
+                dp(48), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                valueView.setText(progress + suffix);
-                if (fromUser) listener.changed(progress);
+                valueView.setText(progress + "%");
+                if (fromUser) saveAmount(progress, zoom);
             }
 
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {}
 
             @Override
             public void onStopTrackingTouch(SeekBar bar) {
-                listener.changed(bar.getProgress());
-                if (onStopped != null) onStopped.run();
+                int value = bar.getProgress();
+                saveAmount(value, zoom);
+                if (zoom) {
+                    InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
+                    if (overlays != null && overlays.getZoomOverlay() != null) {
+                        overlays.getZoomOverlay().updateZoomLevel();
+                    }
+                }
             }
         });
         container.addView(row, new LinearLayout.LayoutParams(
@@ -342,18 +188,6 @@ public final class ModuleSettingsController {
     private void saveAmount(int value, boolean zoom) {
         if (zoom) manager.setZoomLevel(value);
         else manager.setMotionBlurAmount(value);
-    }
-
-    private void updateZoomOverlay() {
-        InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
-        if (overlays != null && overlays.getZoomOverlay() != null) {
-            overlays.getZoomOverlay().updateZoomLevel();
-        }
-    }
-
-    private void refreshOverlays() {
-        InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
-        if (overlays != null) overlays.refreshPositions();
     }
 
     private void addActions(boolean resettable) {

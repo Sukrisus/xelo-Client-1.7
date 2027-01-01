@@ -57,11 +57,6 @@ public final class ModIds {
         return ALL_IDS.clone();
     }
 
-    public static boolean isKnownMod(String id) {
-        for (String known : ALL_IDS) if (known.equals(id)) return true;
-        return false;
-    }
-
     public static boolean isUnViableTweaks(String id) {
         return NO_PARTICLES.equals(id) || NO_FLIPBOOK.equals(id) || NO_SHADOWS.equals(id)
                 || BLOCK_OUTLINE.equals(id) || NO_WEATHER.equals(id) || NO_STARS.equals(id)
@@ -82,10 +77,8 @@ public final class ModIds {
     }
 
     public static boolean hasModuleSettings(String id) {
-        // Every inbuilt module has a settings destination. Modules without
-        // extra parameters expose their real enable switch there; modules with
-        // options use the shared controller's module-specific controls.
-        return isKnownMod(id);
+        return AUTO_SPRINT.equals(id) || ZOOM.equals(id) || MOTION_BLUR.equals(id)
+                || ARMOR_HUD.equals(id) || isUnViableTweaksSetting(id);
     }
 
     private ModIds() {}
