@@ -410,18 +410,13 @@ void hookGlUniform4fv(GLint location, GLsizei count, const GLfloat* value) {
         if (isHit) {
             RGBA color = colorFromInt(config.hitColor);
             float r = color.r, g = color.g, b = color.b;
-            float colorAlpha = color.a;
             if (config.hitRgb) {
                 currentRgb(r, g, b);
-                colorAlpha = 1.f;
             }
-            // OverlayColor.a is also the hurt fade/strength. Preserve that fade
-            // and apply both the selected color alpha and the separate opacity
-            // slider; 100% therefore keeps the original behavior.
+            // The slider directly controls tint alpha. Do not multiply by
+            // OverlayColor.a: that is the game's fade and makes 100% look faint.
             float opacity = static_cast<float>(config.hitOpacity) / 100.f;
-            float replacement[4] = {
-                r, g, b, value[3] * colorAlpha * opacity
-            };
+            float replacement[4] = {r, g, b, opacity};
             orig_glUniform4fv(location, count, replacement);
             return;
         }

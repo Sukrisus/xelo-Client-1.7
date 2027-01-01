@@ -91,6 +91,14 @@ public class InbuiltModManager {
         exportConfig();
     }
 
+    /** Replaces the in-memory selection after a complete config import. */
+    public void syncImportedConfig() {
+        addedMods.clear();
+        importConfig();
+        prefs.edit().putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods)).commit();
+        ModStateSync.send(appContext, addedMods);
+    }
+
     /** Imports values written by another launcher/game process or an older version. */
     public void reloadFromConfig() {
         importConfig();

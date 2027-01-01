@@ -1,6 +1,7 @@
 package com.origin.launcher.fragments;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -48,11 +49,15 @@ import com.origin.launcher.utils.ThemeUtils;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +68,11 @@ public class ModulesFragment extends BaseThemedFragment {
     private LinearLayout modulesContainer;
     private List<ModuleItem> moduleItems;
     private ActivityResultLauncher<Intent> imagePickerLauncher;
+    private ActivityResultLauncher<Intent> exportConfigLauncher;
+    private ActivityResultLauncher<Intent> importConfigLauncher;
     private AlertDialog storageWarningDialog;
+    private AlertDialog configDialog;
+    private ImageButton configMenuButton;
     private boolean restoringModuleSwitch;
     
     private MaterialButton uploadCrosshairButton;
@@ -401,6 +410,11 @@ public class ModulesFragment extends BaseThemedFragment {
             storageWarningDialog.dismiss();
             storageWarningDialog = null;
         }
+        if (configDialog != null) {
+            configDialog.dismiss();
+            configDialog = null;
+        }
+        configMenuButton = null;
         super.onDestroyView();
     }
 
@@ -420,14 +434,32 @@ public class ModulesFragment extends BaseThemedFragment {
                 }
             }
         );
+
+        exportConfigLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == Activity.RESULT_OK
+                            && result.getData() != null && result.getData().getData() != null) {
+                        exportConfigTo(result.getData().getData());
+                    }
+                });
+        importConfigLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == Activity.RESULT_OK
+                            && result.getData() != null && result.getData().getData() != null) {
+                        importConfigFrom(result.getData().getData());
+                    }
+                });
     }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_modules, container, false);
 
-        // Initialize back button
+        // Initialize back button and config actions
         initializeBackButton(view);
+        initializeConfigMenuButton(view);
 
         // Initialize modules
         initializeModules(view);
@@ -456,6 +488,14 @@ public class ModulesFragment extends BaseThemedFragment {
                     }
                 }
             });
+        }
+    }
+
+    private void initializeConfigMenuButton(View view) {
+        configMenuButton = view.findViewById(R.id.config_menu_button);
+        if (configMenuButton != null) {
+            configMenuButton.setColorFilter(ThemeManager.getInstance().getColor("onBackground"));
+            configMenuButton.setOnClickListener(v -> showConfigDialog());
         }
     }
 
@@ -629,6 +669,204 @@ public class ModulesFragment extends BaseThemedFragment {
                 spacer.setLayoutParams(params);
                 modulesContainer.addView(spacer);
             }
+        }
+    }
+
+    private void showConfigDialog() {
+        if (getContext() == null || (configDialog != null && configDialog.isShowing())) return;
+
+        LinearLayout dialogLayout = new LinearLayout(requireContext());
+        dialogLayout.setOrientation(LinearLayout.VERTICAL);
+        int padding = (int) (24 * getResources().getDisplayMetrics().density);
+        dialogLayout.setPadding(padding, padding, padding, padding);
+
+        TextView titleText = new TextView(requireContext());
+        titleText.setText("Module config");
+        titleText.setTextSize(18);
+        titleText.setTypeface(null, Typeface.BOLD);
+        titleText.setTextColor(ThemeManager.getInstance().getColor("onSurface"));
+        dialogLayout.addView(titleText);
+
+        TextView messageText = new TextView(requireContext());
+        messageText.setText("Export or import your Xelo module configuration.");
+        messageText.setTextSize(14);
+        messageText.setTextColor(ThemeManager.getInstance().getColor("onSurfaceVariant"));
+        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        messageParams.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+        messageText.setLayoutParams(messageParams);
+        dialogLayout.addView(messageText);
+
+        MaterialButton exportButton = createConfigDialogButton("Export config");
+        MaterialButton importButton = createConfigDialogButton("Import config");
+        dialogLayout.addView(exportButton);
+        dialogLayout.addView(importButton);
+
+        GradientDrawable dialogBg = new GradientDrawable();
+        dialogBg.setShape(GradientDrawable.RECTANGLE);
+        dialogBg.setColor(ThemeManager.getInstance().getColor("surface"));
+        dialogBg.setCornerRadius(16 * getResources().getDisplayMetrics().density);
+        dialogBg.setStroke(
+                (int) (1 * getResources().getDisplayMetrics().density),
+                ThemeManager.getInstance().getColor("outline"));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext());
+        builder.setView(dialogLayout);
+        builder.setCancelable(true);
+        configDialog = builder.create();
+        if (configDialog.getWindow() != null) {
+            configDialog.getWindow().setBackgroundDrawable(dialogBg);
+        }
+        configDialog.setOnDismissListener(dialog -> {
+            if (configDialog == dialog) configDialog = null;
+        });
+
+        exportButton.setOnClickListener(v ->
+                dismissConfigDialog(dialogLayout, this::openConfigExport));
+        importButton.setOnClickListener(v ->
+                dismissConfigDialog(dialogLayout, this::openConfigImport));
+
+        configDialog.show();
+        Animation popUp = AnimationUtils.loadAnimation(requireContext(), R.anim.pop_up);
+        dialogLayout.startAnimation(popUp);
+    }
+
+    private MaterialButton createConfigDialogButton(String text) {
+        MaterialButton button = new MaterialButton(requireContext());
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setStateListAnimator(null);
+        ThemeUtils.applyThemeToButton(button, requireContext());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+        button.setLayoutParams(params);
+        return button;
+    }
+
+    private void dismissConfigDialog(LinearLayout dialogLayout, Runnable action) {
+        if (getContext() == null) return;
+        Animation popDown = AnimationUtils.loadAnimation(requireContext(), R.anim.pop_down);
+        popDown.setAnimationListener(new Animation.AnimationListener() {
+            @Override public void onAnimationStart(Animation animation) {}
+            @Override public void onAnimationRepeat(Animation animation) {}
+            @Override
+            public void onAnimationEnd(Animation animation) {
+                if (configDialog != null) {
+                    configDialog.dismiss();
+                    configDialog = null;
+                }
+                if (action != null) action.run();
+            }
+        });
+        dialogLayout.startAnimation(popDown);
+    }
+
+    private void openConfigExport() {
+        if (exportConfigLauncher == null || getContext() == null) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "xelo-config.json");
+            exportConfigLauncher.launch(intent);
+        } catch (RuntimeException error) {
+            showConfigMessage("Could not open export picker: " + error.getMessage());
+        }
+    }
+
+    private void openConfigImport() {
+        if (importConfigLauncher == null || getContext() == null) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                    new String[]{"application/json", "text/plain", "application/octet-stream"});
+            importConfigLauncher.launch(intent);
+        } catch (RuntimeException error) {
+            showConfigMessage("Could not open import picker: " + error.getMessage());
+        }
+    }
+
+    private void exportConfigTo(Uri uri) {
+        if (getContext() == null) return;
+        try {
+            JSONObject config = ModConfigStore.read();
+            if (config == null) {
+                showConfigMessage("Export failed: the current config is malformed");
+                return;
+            }
+            byte[] data = config.toString(2).getBytes(StandardCharsets.UTF_8);
+            try (OutputStream output = requireContext().getContentResolver()
+                    .openOutputStream(uri, "wt")) {
+                if (output == null) throw new IOException("Could not open destination");
+                output.write(data);
+            }
+            showConfigMessage("Config exported successfully");
+        } catch (IOException | JSONException | RuntimeException error) {
+            showConfigMessage("Export failed: " + error.getMessage());
+        }
+    }
+
+    private void importConfigFrom(Uri uri) {
+        if (getContext() == null) return;
+        try {
+            String content;
+            try (InputStream input = requireContext().getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException("Could not open selected file");
+                content = readConfigContent(input);
+            }
+            JSONObject imported = new JSONObject(content);
+            if (!isValidImportedConfig(imported)) {
+                showConfigMessage("Import failed: invalid config structure");
+                return;
+            }
+            // ModConfigStore refuses to replace an existing malformed file.
+            if (!ModConfigStore.write(imported)) {
+                showConfigMessage("Import failed: could not safely replace the config");
+                return;
+            }
+            InbuiltModManager.getInstance(requireContext()).syncImportedConfig();
+            loadModuleStates();
+            populateModules();
+            showConfigMessage("Config imported successfully");
+        } catch (IOException | JSONException | RuntimeException error) {
+            showConfigMessage("Import failed: " + error.getMessage());
+        }
+    }
+
+    private String readConfigContent(InputStream input) throws IOException {
+        final int maxBytes = 1024 * 1024;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            if (output.size() + count > maxBytes) {
+                throw new IOException("Config file is too large");
+            }
+            output.write(buffer, 0, count);
+        }
+        return new String(output.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private boolean isValidImportedConfig(JSONObject config) {
+        if (!config.has("settings")) return true;
+        Object settingsValue = config.opt("settings");
+        if (!(settingsValue instanceof JSONObject)) return false;
+        JSONObject settings = (JSONObject) settingsValue;
+        Iterator<String> keys = settings.keys();
+        while (keys.hasNext()) {
+            if (!(settings.opt(keys.next()) instanceof JSONObject)) return false;
+        }
+        return true;
+    }
+
+    private void showConfigMessage(String message) {
+        if (getContext() != null) {
+            Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1112,6 +1350,9 @@ public class ModulesFragment extends BaseThemedFragment {
         ImageView backButton = rootView != null ? rootView.findViewById(R.id.back_button) : null;
         if (backButton != null) {
             backButton.setColorFilter(ThemeManager.getInstance().getColor("onBackground"));
+        }
+        if (configMenuButton != null) {
+            configMenuButton.setColorFilter(ThemeManager.getInstance().getColor("onBackground"));
         }
 
         // Apply theme to ScrollView and modules container background

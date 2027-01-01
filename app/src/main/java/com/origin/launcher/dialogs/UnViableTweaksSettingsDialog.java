@@ -99,7 +99,7 @@ public final class UnViableTweaksSettingsDialog {
 
         TextView hint = new TextView(context);
         if (ModIds.HIT_COLOR.equals(modId)) {
-            hint.setText("Colors use #AARRGGBB. Opacity scales the hit-flash fade; "
+            hint.setText("Hit tint opacity: 100% is fully opaque; lower values fade the tint. "
                     + "RGB Cycle overrides the selected color.");
         } else if (ModIds.FOG_COLOR.equals(modId)) {
             hint.setText("Colors use #AARRGGBB. RGB Cycle overrides the selected fog color.");

@@ -101,6 +101,7 @@
     <string name="inbuilt_mod_armor_hud">Armor HUD</string>
     <string name="inbuilt_mod_armor_hud_desc">Shows equipped armor and durability in a compact equipment HUD</string>
     <string name="armor_hud_settings">Armor HUD settings</string>
+    <string name="module_config_options">Module config options</string>
     <string name="armor_hud_edit_settings">Edit Armor HUD</string>
 
 <!-- ResourcepackHandler -->
