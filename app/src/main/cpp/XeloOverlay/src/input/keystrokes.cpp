@@ -53,6 +53,7 @@ std::mutex installMutex;
 std::atomic_bool initialized{false};
 std::atomic_bool active{false};
 std::atomic_bool stateValid{false};
+std::atomic<void*> activeClient{nullptr};
 std::atomic<std::uint32_t> inputState{0};
 std::atomic<std::uint64_t> lastSampleMs{0};
 std::atomic<std::uint64_t> inputEpoch{0};
@@ -181,6 +182,7 @@ void updateInput(void* player, std::uint64_t epoch) {
 
 bool clientUpdateDetour(void* client, bool first, bool second) {
     if (clientUpdateOriginal == nullptr) return false;
+    activeClient.store(client, std::memory_order_release);
     const std::uint64_t epoch = inputEpoch.load(std::memory_order_acquire);
     const bool result = clientUpdateOriginal(client, first, second);
     if (active.load(std::memory_order_acquire)
@@ -280,6 +282,18 @@ bool install() {
 }
 
 } // namespace
+
+bool keystrokesInstallReader() {
+    return install();
+}
+
+std::uintptr_t keystrokesReaderGameBase() {
+    return gameBase;
+}
+
+void* keystrokesReaderActiveClient() {
+    return activeClient.load(std::memory_order_acquire);
+}
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_KeystrokesMod_nativeSetEnabled(

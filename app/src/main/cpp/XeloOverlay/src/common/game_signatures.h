@@ -25,6 +25,7 @@ enum class GameSignature {
     PlayerGetCarriedItem,
     ActorGetOffhandSlot,
     ItemStackBaseGetDamageValue,
+    NbtTreeFind,
     ItemGetMaxDamage,
     BaseActorRenderContextCtor,
     BaseActorRenderContextDtor,

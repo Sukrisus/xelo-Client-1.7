@@ -26,6 +26,7 @@
 #include <bedrocktools/sdk/offsets/World.hpp>
 
 #include "common/game_signatures.h"
+#include "../input/native_client.h"
 #include "pl/Gloss.h"
 
 namespace {
@@ -159,7 +160,6 @@ static_assert(sizeof(ActorEquipmentComponent) == 0x10);
 
 using DrawTextFn = void (*)(void*, Font&, const Rectangle&, std::string&&,
         const Color&, float, TextAlignment, const TextMeasureData&, const CaretMeasureData&);
-using ClientUpdateFn = bool (*)(void*, bool, bool);
 using FinishFn = void (*)(void*);
 using FillRectangleFn = void (*)(void*, const Rectangle&, const Color&, float);
 using ClippingRectangleFn = Rectangle (*)(void*);
@@ -170,6 +170,11 @@ using RenderContextDtorFn = void (*)(void*);
 using RenderItemFn = void (*)(void*, void*, void*, unsigned int, bool, unsigned int,
         float, float, float, float, float);
 using DamageFn = short (*)(void*);
+struct NbtTreeKey {
+    const char* data;
+    std::size_t length;
+};
+using NbtTreeFindFn = void* (*)(void*, const NbtTreeKey*);
 using FlushImagesFn = void (*)(void*, const Color&, float, const HashedString&);
 using FlushTextFn = void (*)(void*, float, std::optional<float>);
 
@@ -184,7 +189,7 @@ struct GameApi {
     RenderContextCtorFn renderContextCtor = nullptr;
     RenderContextDtorFn renderContextDtor = nullptr;
     RenderItemFn renderItem = nullptr;
-    DamageFn damage = nullptr;
+    NbtTreeFindFn nbtTreeFind = nullptr;
     DamageFn maxDamage = nullptr;
     FlushImagesFn flushImages = nullptr;
     FlushTextFn flushText = nullptr;
@@ -192,12 +197,9 @@ struct GameApi {
 
 GameApi api;
 DrawTextFn originalDrawText = nullptr;
-ClientUpdateFn originalClientUpdate = nullptr;
 FinishFn originalFinish = nullptr;
 GHook drawTextHook = nullptr;
-GHook clientUpdateHook = nullptr;
 GHook finishHook = nullptr;
-std::atomic<void*> activeClient{nullptr};
 std::atomic_bool ready{false};
 std::atomic_bool enabled{false};
 std::mutex initializationMutex;
@@ -320,6 +322,30 @@ void* stackItem(void* stack) {
             : nullptr;
 }
 
+// Match HUDium's ArmorHUD durability path: read the NBT tag instead of
+// treating ItemStackBase::mAuxValue as damage.
+int stackDamage(void* stack) {
+    if (stack == nullptr || api.nbtTreeFind == nullptr) return 0;
+    void* compound = readValue<void*>(stack,
+            bedrocktools::sdk::offsets::ShulkerPreview::ItemStackBaseUserData);
+    if (compound == nullptr) return 0;
+
+    const NbtTreeKey key{"Damage", 6};
+    void* treeRoot = static_cast<std::uint8_t*>(compound)
+            + bedrocktools::sdk::offsets::ShulkerPreview::CompoundTagTreeRoot;
+    void* treeEnd = static_cast<std::uint8_t*>(compound)
+            + bedrocktools::sdk::offsets::ShulkerPreview::CompoundTagTreeEnd;
+    void* node = api.nbtTreeFind(treeRoot, &key);
+    if (node == nullptr || node == treeEnd) return 0;
+
+    const auto type = readValue<std::uint32_t>(node,
+            bedrocktools::sdk::offsets::ShulkerPreview::NbtNodeType);
+    if (type != 3) return 0; // TAG_Int
+    const auto damage = readValue<std::int32_t>(node,
+            bedrocktools::sdk::offsets::ShulkerPreview::NbtNodeNumericValue);
+    return std::max(0, static_cast<int>(damage));
+}
+
 bool equipmentStacks(void* player, std::array<void*, kSlotCount>& stacks) {
     stacks.fill(nullptr);
     if (player == nullptr) return false;
@@ -371,10 +397,10 @@ void renderHud(void* context) {
     void* client = readValue<void*>(context,
             bedrocktools::sdk::offsets::MinecraftUIRenderContext::mClient);
     if (client == nullptr || api.localPlayer == nullptr) return;
-    // BedrockTools renders only the active client's UI pass. Without an update
-    // hook there is no active-client snapshot, so retain the safe fallback.
-    void* currentClient = activeClient.load(std::memory_order_acquire);
-    if (currentClient != nullptr && client != currentClient) return;
+    // Keystrokes owns the shared ClientInstance detour. Render only the client
+    // that actually updated; never fall back to rendering every UI pass.
+    void* currentClient = nativeClientActiveClient();
+    if (currentClient == nullptr || client != currentClient) return;
     void* player = api.localPlayer(client);
     if (player == nullptr) return;
 
@@ -400,7 +426,7 @@ void renderHud(void* context) {
         if ((current.visibleSlots & (1 << i)) == 0 || stackItem(stacks[i]) == nullptr) continue;
         DrawSlot slot;
         slot.stack = stacks[i];
-        if (api.damage != nullptr) slot.damage = std::max(0, static_cast<int>(api.damage(stacks[i])));
+        slot.damage = stackDamage(stacks[i]);
         if (api.maxDamage != nullptr) slot.maximum = std::max(0, static_cast<int>(api.maxDamage(stacks[i])));
         slot.damage = slot.maximum > 0 ? std::min(slot.damage, slot.maximum) : 0;
         slots.push_back(slot);
@@ -493,12 +519,6 @@ void renderHud(void* context) {
     api.renderContextDtor(renderContext);
 }
 
-bool clientUpdateDetour(void* client, bool first, bool second) {
-    if (client != nullptr) activeClient.store(client, std::memory_order_release);
-    return originalClientUpdate != nullptr
-            ? originalClientUpdate(client, first, second) : false;
-}
-
 void finishDetour(void* context) {
     if (ready.load(std::memory_order_acquire) && enabled.load(std::memory_order_acquire)
             && !renderingArmorHud) {
@@ -522,7 +542,6 @@ bool initialize() {
                 "Armor HUD requires the verified ARM64 game profile; vanilla rendering kept");
         return false;
     }
-
     GameApi candidate;
     candidate.localPlayer = reinterpret_cast<PointerFunctionFn>(resolveArmorHudSignature(
             GameSignature::ClientInstanceGetLocalPlayer));
@@ -544,8 +563,8 @@ bool initialize() {
             GameSignature::BaseActorRenderContextDtor));
     candidate.renderItem = reinterpret_cast<RenderItemFn>(resolveArmorHudSignature(
             GameSignature::ItemRendererRenderGuiItemNew));
-    candidate.damage = reinterpret_cast<DamageFn>(resolveArmorHudSignature(
-            GameSignature::ItemStackBaseGetDamageValue));
+    candidate.nbtTreeFind = reinterpret_cast<NbtTreeFindFn>(resolveArmorHudSignature(
+            GameSignature::NbtTreeFind));
     candidate.maxDamage = reinterpret_cast<DamageFn>(resolveArmorHudSignature(
             GameSignature::ItemGetMaxDamage));
     candidate.flushImages = reinterpret_cast<FlushImagesFn>(resolveArmorHudSignature(
@@ -556,36 +575,43 @@ bool initialize() {
             GameSignature::MinecraftUIRenderContextFinish);
     const std::uintptr_t textAddress = resolveArmorHudSignature(
             GameSignature::MinecraftUIRenderContextDrawText);
-    const std::uintptr_t clientUpdateAddress = resolveArmorHudSignature(
-            GameSignature::ClientInstanceUpdate);
 
-    // Item rendering only needs the player, render context, item renderer and
-    // finish hook. Equipment getters, scaling, background/durability drawing,
-    // flushing and durability text are optional and guarded at their call sites.
+    // The ENTT equipment path and NBT durability reader are required. Do not
+    // enable a partially working HUD when any of these game functions is absent.
     const bool complete = candidate.localPlayer && candidate.minecraftGame
-            && candidate.clippingRectangle && candidate.renderContextCtor
-            && candidate.renderContextDtor && candidate.renderItem && finishAddress != 0;
+            && candidate.carriedItem && candidate.offhandItem
+            && candidate.clippingRectangle && candidate.guiScale && candidate.fillRectangle
+            && candidate.renderContextCtor && candidate.renderContextDtor
+            && candidate.renderItem && candidate.nbtTreeFind && candidate.maxDamage
+            && candidate.flushImages && candidate.flushText && textAddress != 0
+            && finishAddress != 0;
     if (!complete) {
         __android_log_print(ANDROID_LOG_WARN, kLogTag,
                 "Armor HUD is unavailable for this game build; no hooks installed");
         return false;
     }
-
-    // The finish hook drives item rendering and is required. The text hook only
-    // supplies a font for durability numbers, so a missing/failed text hook must
-    // not disable the rest of the HUD.
-    if (!installHook(finishAddress, reinterpret_cast<void*>(&finishDetour),
-            finishHook, reinterpret_cast<void**>(&originalFinish))) return false;
-    if (textAddress != 0 && !installHook(textAddress, reinterpret_cast<void*>(&drawTextDetour),
-            drawTextHook, reinterpret_cast<void**>(&originalDrawText))) {
-        __android_log_print(ANDROID_LOG_WARN, kLogTag,
-                "Armor HUD durability text is unavailable; item rendering kept");
+    if (!installNativeClientReader() || nativeClientGameBase() != gameBase) {
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                "Armor HUD could not install the shared client reader; Armor HUD remains disabled");
+        return false;
     }
-    if (clientUpdateAddress != 0 && !installHook(clientUpdateAddress,
-            reinterpret_cast<void*>(&clientUpdateDetour), clientUpdateHook,
-            reinterpret_cast<void**>(&originalClientUpdate))) {
-        __android_log_print(ANDROID_LOG_WARN, kLogTag,
-                "Armor HUD active-client tracking unavailable; using all UI passes");
+
+    // Both rendering hooks are required: finish drives item rendering and draw
+    // text supplies the font used by durability labels. Roll back if either
+    // hook cannot be installed rather than enabling a partial HUD.
+    if (!installHook(textAddress, reinterpret_cast<void*>(&drawTextDetour),
+            drawTextHook, reinterpret_cast<void**>(&originalDrawText))) {
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                "Armor HUD text hook unavailable; Armor HUD remains disabled");
+        return false;
+    }
+    if (!installHook(finishAddress, reinterpret_cast<void*>(&finishDetour),
+            finishHook, reinterpret_cast<void**>(&originalFinish))) {
+        removeHook(drawTextHook);
+        originalDrawText = nullptr;
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                "Armor HUD finish hook unavailable; Armor HUD remains disabled");
+        return false;
     }
     api = candidate;
     ready.store(true, std::memory_order_release);
