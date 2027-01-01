@@ -7,8 +7,11 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <time.h>
+#include <cmath>
 
 #include "common/game_signatures.h"
+#include "misc/fog_color.h"
 #include "pl/Gloss.h"
 
 namespace {
@@ -74,40 +77,84 @@ using SetupFogFn = void (*)(void*, void*, float);
 SetupFogFn setupFogOriginal = nullptr;
 GHook setupFogHook = nullptr;
 std::atomic_bool noFogEnabled{false};
+std::atomic_bool fogColorEnabled{false};
+std::atomic_bool fogMenuSuspended{false};
+std::mutex fogConfigMutex;
+bool fogRgbEnabled = false;
+std::uint32_t fogColor = 0xFFFFFFFF; // #AARRGGBB; alpha is deliberately preserved.
 
 // Offsets for the ARM64 LevelRendererPlayer layout used by this client.
+constexpr std::size_t kFogColorRedOffset = 0x424;
+constexpr std::size_t kFogColorGreenOffset = 0x428;
+constexpr std::size_t kFogColorBlueOffset = 0x42C;
 constexpr std::size_t kFogStartOffset = 0x434;
 constexpr std::size_t kFogEndOffset = 0x438;
 constexpr std::size_t kFogDensityOffset = 0x45C;
 
+float fogChannel(std::uint32_t color, int shift) {
+    return static_cast<float>((color >> shift) & 0xFF) / 255.f;
+}
+
+void fogRgbColor(float& r, float& g, float& b) {
+    // Match the animated RGB cycle used by the other color-override mods.
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    float t = fmodf(((float)ts.tv_sec + (float)ts.tv_nsec * 1e-9f) * 0.5f * 6.0f, 6.0f);
+    int i = static_cast<int>(t);
+    float f = t - static_cast<float>(i);
+    r = 1.f; g = 0.f; b = 0.f;
+    switch (i % 6) {
+        case 0: r = 1.f; g = f; b = 0.f; break;
+        case 1: r = 1.f - f; g = 1.f; b = 0.f; break;
+        case 2: r = 0.f; g = 1.f; b = f; break;
+        case 3: r = 0.f; g = 1.f - f; b = 1.f; break;
+        case 4: r = f; g = 0.f; b = 1.f; break;
+        default: r = 1.f; g = 0.f; b = 1.f - f; break;
+    }
+}
+
 void setupFogDetour(void* renderer, void* screenContext, float value) {
     if (setupFogOriginal == nullptr) return;
     setupFogOriginal(renderer, screenContext, value);
-    if (!noFogEnabled.load(std::memory_order_acquire) || renderer == nullptr) return;
+    if (renderer == nullptr) return;
+
+    const bool removeFog = noFogEnabled.load(std::memory_order_acquire);
+    const bool recolorFog = fogColorEnabled.load(std::memory_order_acquire)
+            && !fogMenuSuspended.load(std::memory_order_acquire);
+    if (!removeFog && !recolorFog) return;
 
     auto* base = reinterpret_cast<std::uint8_t*>(renderer);
-    *reinterpret_cast<float*>(base + kFogStartOffset) = 999999.0f;
-    *reinterpret_cast<float*>(base + kFogEndOffset) = 1000000.0f;
-    *reinterpret_cast<float*>(base + kFogDensityOffset) = 0.0f;
+    if (removeFog) {
+        *reinterpret_cast<float*>(base + kFogStartOffset) = 999999.0f;
+        *reinterpret_cast<float*>(base + kFogEndOffset) = 1000000.0f;
+        *reinterpret_cast<float*>(base + kFogDensityOffset) = 0.0f;
+    }
+    if (recolorFog) {
+        bool rgb = false;
+        std::uint32_t color = 0xFFFFFFFF;
+        {
+            std::lock_guard<std::mutex> lock(fogConfigMutex);
+            rgb = fogRgbEnabled;
+            color = fogColor;
+        }
+        float r = 0.f, g = 0.f, b = 0.f;
+        if (rgb) fogRgbColor(r, g, b);
+        else {
+            r = fogChannel(color, 16);
+            g = fogChannel(color, 8);
+            b = fogChannel(color, 0);
+        }
+        *reinterpret_cast<float*>(base + kFogColorRedOffset) = r;
+        *reinterpret_cast<float*>(base + kFogColorGreenOffset) = g;
+        *reinterpret_cast<float*>(base + kFogColorBlueOffset) = b;
+        // Keep the renderer's alpha at 0x430 unchanged.
+    }
 }
 
-bool setNoFog(bool enabled) {
-    if (!enabled) {
-        // The original function runs on every call, so the next fog update restores
-        // the game's values. Keeping the hook installed also avoids unhook races.
-        noFogEnabled.store(false, std::memory_order_release);
-        return true;
-    }
-    if (setupFogHook != nullptr) {
-        noFogEnabled.store(true, std::memory_order_release);
-        return true;
-    }
-
+bool ensureFogHook() {
+    if (setupFogHook != nullptr) return true;
     std::lock_guard<std::mutex> guard(patchMutex);
-    if (setupFogHook != nullptr) {
-        noFogEnabled.store(true, std::memory_order_release);
-        return true;
-    }
+    if (setupFogHook != nullptr) return true;
     const std::uintptr_t address = xelo::resolveGameSignature(GameSignature::SetupFogPlayer);
     if (address == 0) return false;
     // Direct inline hooks do not require GlossHook's linker hooks.
@@ -122,11 +169,46 @@ bool setNoFog(bool enabled) {
         return false;
     }
     setupFogHook = hook;
+    return true;
+}
+
+bool setNoFog(bool enabled) {
+    if (!enabled) {
+        // The original function runs on every call, so the next fog update restores
+        // the game's values. Keeping the hook installed also avoids unhook races.
+        noFogEnabled.store(false, std::memory_order_release);
+        return true;
+    }
+    if (!ensureFogHook()) return false;
     noFogEnabled.store(true, std::memory_order_release);
     return true;
 }
 
 } // namespace
+
+namespace xelo::fog {
+
+bool setEnabled(bool enabled) {
+    if (!enabled) {
+        fogColorEnabled.store(false, std::memory_order_release);
+        return true;
+    }
+    if (!ensureFogHook()) return false;
+    fogColorEnabled.store(true, std::memory_order_release);
+    return true;
+}
+
+void setConfig(bool rgbEnabled, std::uint32_t color) {
+    std::lock_guard<std::mutex> lock(fogConfigMutex);
+    fogRgbEnabled = rgbEnabled;
+    fogColor = color;
+}
+
+void setMenuSuspended(bool suspended) {
+    fogMenuSuspended.store(suspended, std::memory_order_release);
+}
+
+} // namespace xelo::fog
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FullbrightMod_nativeSetEnabled(

@@ -668,12 +668,14 @@ public class ModMenuDialog {
                         ModIds.FULLBRIGHT, ModIds.NO_PARTICLES, ModIds.NO_FLIPBOOK,
                         ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
                         ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
-                        ModIds.HIT_COLOR, ModIds.SHADOW_COLOR_OVERRIDE, ModIds.SKIN_LAYERS};
+                        ModIds.HIT_COLOR, ModIds.FOG_COLOR, ModIds.SHADOW_COLOR_OVERRIDE,
+                        ModIds.SKIN_LAYERS};
             case SETTINGS_PAGE:
                 return new String[0];
             case 3: // Misc
             default:
-                return new String[]{ModIds.FORCE_GLOBAL_RP, ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO,
+                return new String[]{ModIds.FORCE_GLOBAL_RP, ModIds.INGAME_PACK_SWITCHER,
+                        ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO,
                         ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR, ModIds.HOTBAR_FIVE,
                         ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
                         ModIds.HOTBAR_NINE};
@@ -708,6 +710,8 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_fullbright);
             case ModIds.FORCE_GLOBAL_RP:
                 return activity.getString(R.string.inbuilt_mod_force_global_rp);
+            case ModIds.INGAME_PACK_SWITCHER:
+                return activity.getString(R.string.inbuilt_mod_ingame_pack_switcher);
             case ModIds.NO_PARTICLES:
                 return activity.getString(R.string.inbuilt_mod_no_particles);
             case ModIds.NO_FLIPBOOK:
@@ -726,6 +730,8 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_nametag_color);
             case ModIds.HIT_COLOR:
                 return activity.getString(R.string.inbuilt_mod_hit_color);
+            case ModIds.FOG_COLOR:
+                return activity.getString(R.string.inbuilt_mod_fog_color);
             case ModIds.SHADOW_COLOR_OVERRIDE:
                 return activity.getString(R.string.inbuilt_mod_shadow_color_override);
             case ModIds.KEYSTROKES:

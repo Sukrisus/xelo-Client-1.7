@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "pl/Gloss.h"
+#include "fog_color.h"
 
 namespace {
 
@@ -42,7 +43,13 @@ struct TweakConfig {
     std::uint32_t nametagColor = 0xFFFFFFFF;
 
     bool hitColorEnabled = false;
+    bool hitRgb = false;
+    int hitOpacity = 100;
     std::uint32_t hitColor = 0xFFFF0000; // #AARRGGBB — opaque red
+
+    bool fogColorEnabled = false;
+    bool fogRgb = false;
+    std::uint32_t fogColor = 0xFFFFFFFF;
 
     bool shadowOverride = false;
     std::uint32_t shadowColor = 0x4DFF0000;
@@ -62,6 +69,8 @@ struct ConfigSnapshot {
     bool nametagRgb;
     std::uint32_t nametagColor;
     bool hitColorEnabled;
+    bool hitRgb;
+    int hitOpacity;
     std::uint32_t hitColor;
     bool shadowOverride;
     std::uint32_t shadowColor;
@@ -78,7 +87,7 @@ ConfigSnapshot snapshotConfig() {
         g_config.noWeather, g_config.noStars, g_config.noSunMoon,
         g_config.outlineEnabled, g_config.outlineRgb, g_config.outlineColor,
         g_config.nametagEnabled, g_config.nametagRgb, g_config.nametagColor,
-        g_config.hitColorEnabled, g_config.hitColor,
+        g_config.hitColorEnabled, g_config.hitRgb, g_config.hitOpacity, g_config.hitColor,
         g_config.shadowOverride, g_config.shadowColor
     };
 }
@@ -400,11 +409,18 @@ void hookGlUniform4fv(GLint location, GLsizei count, const GLfloat* value) {
                 && value[3] > 0.f;
         if (isHit) {
             RGBA color = colorFromInt(config.hitColor);
-            // OverlayColor.a is also the hurt fade/strength. Scale it instead
-            // of replacing it so the game's fade remains intact; opaque colors
-            // leave the original alpha unchanged.
+            float r = color.r, g = color.g, b = color.b;
+            float colorAlpha = color.a;
+            if (config.hitRgb) {
+                currentRgb(r, g, b);
+                colorAlpha = 1.f;
+            }
+            // OverlayColor.a is also the hurt fade/strength. Preserve that fade
+            // and apply both the selected color alpha and the separate opacity
+            // slider; 100% therefore keeps the original behavior.
+            float opacity = static_cast<float>(config.hitOpacity) / 100.f;
             float replacement[4] = {
-                color.r, color.g, color.b, value[3] * color.a
+                r, g, b, value[3] * colorAlpha * opacity
             };
             orig_glUniform4fv(location, count, replacement);
             return;
@@ -614,6 +630,14 @@ void updateHookRequest() {
 
 bool setFeature(const char* id, bool enabled) {
     if (!id) return false;
+    // Fog uses the renderer's CPU-side fog setup hook, not a GLES uniform.
+    // Keep it independent so enabling Fog Color does not require GLES hooks.
+    if (strcmp(id, "fog_color") == 0) {
+        if (!xelo::fog::setEnabled(enabled)) return false;
+        std::lock_guard<std::mutex> lock(g_configMutex);
+        g_config.fogColorEnabled = enabled;
+        return true;
+    }
     {
         std::lock_guard<std::mutex> lock(g_configMutex);
         if (strcmp(id, "particles_disabler") == 0) g_config.noParticles = enabled;
@@ -648,20 +672,29 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMo
 extern "C" JNIEXPORT void JNICALL
 Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMod_nativeSetConfig(
         JNIEnv*, jclass, jboolean outlineRgb, jint outlineColor, jboolean nametagRgb,
-        jint nametagColor, jint shadowColor, jint hitColor) {
-    std::lock_guard<std::mutex> lock(g_configMutex);
-    g_config.outlineRgb = outlineRgb == JNI_TRUE;
-    g_config.outlineColor = static_cast<std::uint32_t>(outlineColor);
-    g_config.nametagRgb = nametagRgb == JNI_TRUE;
-    g_config.nametagColor = static_cast<std::uint32_t>(nametagColor);
-    g_config.shadowColor = static_cast<std::uint32_t>(shadowColor);
-    g_config.hitColor = static_cast<std::uint32_t>(hitColor);
+        jint nametagColor, jint shadowColor, jint hitColor, jboolean hitRgb,
+        jint hitOpacity, jboolean fogRgb, jint fogColor) {
+    {
+        std::lock_guard<std::mutex> lock(g_configMutex);
+        g_config.outlineRgb = outlineRgb == JNI_TRUE;
+        g_config.outlineColor = static_cast<std::uint32_t>(outlineColor);
+        g_config.nametagRgb = nametagRgb == JNI_TRUE;
+        g_config.nametagColor = static_cast<std::uint32_t>(nametagColor);
+        g_config.shadowColor = static_cast<std::uint32_t>(shadowColor);
+        g_config.hitColor = static_cast<std::uint32_t>(hitColor);
+        g_config.hitRgb = hitRgb == JNI_TRUE;
+        g_config.hitOpacity = hitOpacity < 0 ? 0 : (hitOpacity > 100 ? 100 : hitOpacity);
+        g_config.fogRgb = fogRgb == JNI_TRUE;
+        g_config.fogColor = static_cast<std::uint32_t>(fogColor);
+    }
+    xelo::fog::setConfig(fogRgb == JNI_TRUE, static_cast<std::uint32_t>(fogColor));
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMod_nativeSetMenuSuspended(
         JNIEnv*, jclass, jboolean value) {
     g_menuSuspended.store(value == JNI_TRUE, std::memory_order_release);
+    xelo::fog::setMenuSuspended(value == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -678,7 +711,9 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMo
         g_config.outlineEnabled = false;
         g_config.nametagEnabled = false;
         g_config.hitColorEnabled = false;
+        g_config.fogColorEnabled = false;
         g_config.shadowOverride = false;
     }
+    xelo::fog::setEnabled(false);
     g_hooksRequested.store(false, std::memory_order_release);
 }

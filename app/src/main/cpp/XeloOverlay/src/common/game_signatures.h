@@ -36,6 +36,26 @@ enum class GameSignature {
     ClientInstanceUpdate,
     ResourcePacksInfoPacketHandle,
     ResourcePackStackPacketHandle,
+    AppPlatformCtor,
+    GeneralSettingsScreenControllerCtor,
+    SettingsScreenControllerHandleMenuExit,
+    ClientInstanceIsPreGame,
+    ResourcePackManagerComposeFullStack,
+    MinecraftGameFinalizeReload,
+    MinecraftGameIsInEduMultiplayer,
+    BlockGraphicsInitBlocks,
+    BlockGraphicsGetForBlock,
+    LevelBuilderRecreateBuilders,
+    LevelRendererPlayerFrameUpdate,
+    ClientInstanceGetTopScreenName,
+    AppPlatformFireAppSuspended,
+    AppPlatformFireAppResumed,
+    LevelRendererCameraPreDimensionChanged,
+    ComposeFullStackPatch,
+    HandleMenuExitPatch,
+    // PackSwitcher v1.0.5 has its own shorter local-player signature. Keep it
+    // separate from the existing Armor HUD signature for this function.
+    ClientInstanceGetLocalPlayerPackSwitcher,
 };
 
 // Resolves an ARM64 code signature only when libminecraftpe contains one match.

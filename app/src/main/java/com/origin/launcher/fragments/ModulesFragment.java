@@ -486,6 +486,11 @@ public class ModulesFragment extends BaseThemedFragment {
                     ModIds.FORCE_GLOBAL_RP
             ));
             moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_ingame_pack_switcher),
+                    getString(R.string.inbuilt_mod_ingame_pack_switcher_desc),
+                    ModIds.INGAME_PACK_SWITCHER
+            ));
+            moduleItems.add(new ModuleItem(
                     getString(R.string.inbuilt_mod_armor_hud),
                     getString(R.string.inbuilt_mod_armor_hud_desc),
                     ModIds.ARMOR_HUD
@@ -525,6 +530,9 @@ public class ModulesFragment extends BaseThemedFragment {
             moduleItems.add(new ModuleItem(
                     getString(R.string.inbuilt_mod_hit_color),
                     getString(R.string.inbuilt_mod_hit_color_desc), ModIds.HIT_COLOR));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_fog_color),
+                    getString(R.string.inbuilt_mod_fog_color_desc), ModIds.FOG_COLOR));
             moduleItems.add(new ModuleItem(
                     getString(R.string.inbuilt_mod_shadow_color_override),
                     getString(R.string.inbuilt_mod_shadow_color_override_desc),

@@ -12,6 +12,7 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ForceGlobalRPMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.InGamePackSwitcherMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.UnViableTweaksMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NoFogMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
@@ -42,6 +43,7 @@ public class InbuiltModManager {
     private static final String KEY_ZOOM_KEYBIND = "zoom_keybind";
     private static final String KEY_ZOOM_HOLD_MODE = "zoom_hold_mode";
     private static final String KEY_MOD_MENU_MIGRATED = "mod_menu_migrated";
+    private static final String KEY_PACK_SWITCHER_DEFAULTED = "pack_switcher_defaulted";
     private static final String KEY_MOD_MENU_OPACITY = "mod_menu_opacity";
     private static final String KEY_MOD_MENU_PANEL_OPACITY = "mod_menu_panel_opacity";
     private static final String KEY_MOD_MENU_CARD_OPACITY = "mod_menu_card_opacity";
@@ -50,7 +52,7 @@ public class InbuiltModManager {
     private static final String KEY_MOD_MENU_SLIDE_OUT_DURATION = "mod_menu_slide_out_duration";
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
     private static final int DEFAULT_OVERLAY_BUTTON_OPACITY = 100;
-    private static final int DEFAULT_ZOOM_LEVEL = 50;
+    private static final int DEFAULT_ZOOM_LEVEL = 100;
     private static final int DEFAULT_MOTION_BLUR_AMOUNT = 50;
     private static final int DEFAULT_MOD_MENU_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_PANEL_OPACITY = 100;
@@ -75,10 +77,13 @@ public class InbuiltModManager {
         boolean hadPreferenceSelection = prefs.contains(KEY_ADDED_MODS);
         JSONObject initialConfig = ModConfigStore.read();
         boolean hadConfigModMenu = initialConfig != null && initialConfig.has(ModIds.MOD_MENU);
+        boolean hadConfigPackSwitcher = initialConfig != null
+                && initialConfig.has(ModIds.INGAME_PACK_SWITCHER);
 
         // JSON wins when it contains a value. Preferences are only a fallback
         // for installations which predate the shared file.
         importConfig();
+        migratePackSwitcherDefault(hadConfigPackSwitcher);
         migrateModMenu(hadPreferenceSelection, hadConfigModMenu);
         UnViableTweaksSettings.migrateLegacy(appContext, prefs, addedMods);
         prefs.edit().putStringSet(KEY_ADDED_MODS, new HashSet<>(addedMods)).commit();
@@ -297,6 +302,15 @@ public class InbuiltModManager {
         }
     }
 
+    /** Enables the supplied pack switcher once, without overriding an explicit choice. */
+    private void migratePackSwitcherDefault(boolean hadConfigValue) {
+        if (prefs.getBoolean(KEY_PACK_SWITCHER_DEFAULTED, false)) return;
+        if (!hadConfigValue && !addedMods.contains(ModIds.INGAME_PACK_SWITCHER)) {
+            addedMods.add(ModIds.INGAME_PACK_SWITCHER);
+        }
+        prefs.edit().putBoolean(KEY_PACK_SWITCHER_DEFAULTED, true).apply();
+    }
+
     private void migrateModMenu(boolean hadPreferenceSelection, boolean hadConfigModMenu) {
         if (prefs.getBoolean(KEY_MOD_MENU_MIGRATED, false)) return;
         // The old first-run default must not override an explicit JSON false or
@@ -481,6 +495,13 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.FORCE_GLOBAL_RP)
         ));
         mods.add(new InbuiltMod(
+                ModIds.INGAME_PACK_SWITCHER,
+                context.getString(R.string.inbuilt_mod_ingame_pack_switcher),
+                context.getString(R.string.inbuilt_mod_ingame_pack_switcher_desc),
+                false,
+                addedMods.contains(ModIds.INGAME_PACK_SWITCHER)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.NO_PARTICLES,
                 context.getString(R.string.inbuilt_mod_no_particles),
                 context.getString(R.string.inbuilt_mod_no_particles_desc),
@@ -542,6 +563,13 @@ public class InbuiltModManager {
                 context.getString(R.string.inbuilt_mod_hit_color_desc),
                 false,
                 addedMods.contains(ModIds.HIT_COLOR)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.FOG_COLOR,
+                context.getString(R.string.inbuilt_mod_fog_color),
+                context.getString(R.string.inbuilt_mod_fog_color_desc),
+                false,
+                addedMods.contains(ModIds.FOG_COLOR)
         ));
         mods.add(new InbuiltMod(
                 ModIds.SHADOW_COLOR_OVERRIDE,
@@ -649,7 +677,7 @@ public class InbuiltModManager {
         return new String[]{ModIds.MOTION_BLUR, ModIds.ARMOR_HUD, ModIds.NO_PARTICLES,
                 ModIds.NO_FLIPBOOK, ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
                 ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
-                ModIds.HIT_COLOR, ModIds.SHADOW_COLOR_OVERRIDE};
+                ModIds.HIT_COLOR, ModIds.FOG_COLOR, ModIds.SHADOW_COLOR_OVERRIDE};
     }
 
     private boolean deferNativeRenderPatch(String modId) {
@@ -763,6 +791,9 @@ public class InbuiltModManager {
             case ModIds.FORCE_GLOBAL_RP:
                 result = ForceGlobalRPMod.setEnabled(enabled);
                 break;
+            case ModIds.INGAME_PACK_SWITCHER:
+                result = InGamePackSwitcherMod.setEnabled(enabled);
+                break;
             case ModIds.NO_PARTICLES:
             case ModIds.NO_FLIPBOOK:
             case ModIds.NO_SHADOWS:
@@ -772,6 +803,7 @@ public class InbuiltModManager {
             case ModIds.NO_SUN_MOON:
             case ModIds.NAMETAG_COLOR:
             case ModIds.HIT_COLOR:
+            case ModIds.FOG_COLOR:
             case ModIds.SHADOW_COLOR_OVERRIDE:
                 result = UnViableTweaksMod.setEnabled(appContext, modId, enabled);
                 break;
@@ -810,6 +842,7 @@ public class InbuiltModManager {
         applyModPatch(ModIds.NO_FOG);
         applyModPatch(ModIds.FULLBRIGHT);
         applyModPatch(ModIds.FORCE_GLOBAL_RP);
+        applyModPatch(ModIds.INGAME_PACK_SWITCHER);
         applyModPatch(ModIds.NO_PARTICLES);
         applyModPatch(ModIds.NO_FLIPBOOK);
         applyModPatch(ModIds.NO_SHADOWS);
@@ -819,6 +852,7 @@ public class InbuiltModManager {
         applyModPatch(ModIds.NO_SUN_MOON);
         applyModPatch(ModIds.NAMETAG_COLOR);
         applyModPatch(ModIds.HIT_COLOR);
+        applyModPatch(ModIds.FOG_COLOR);
         applyModPatch(ModIds.SHADOW_COLOR_OVERRIDE);
         applyModPatch(ModIds.ARMOR_HUD);
     }
@@ -850,6 +884,7 @@ public class InbuiltModManager {
         if (NoFogMod.isEnabled()) NoFogMod.setEnabled(false);
         if (FullbrightMod.isEnabled()) FullbrightMod.setEnabled(false);
         if (ForceGlobalRPMod.isEnabled()) ForceGlobalRPMod.setEnabled(false);
+        if (InGamePackSwitcherMod.isEnabled()) InGamePackSwitcherMod.setEnabled(false);
         if (!deferNativeRender) UnViableTweaksMod.disableAll();
         if (!deferNativeRender) ArmorHudMod.setEnabled(false);
     }

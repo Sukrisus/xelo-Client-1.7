@@ -435,7 +435,7 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
             list.add(new InbuiltCustomizeAdapter.Item(ModIds.ZOOM, getInitialIconForMod(ModIds.ZOOM)));
             int savedZoom = manager.getZoomLevel();
             int savedKeybind = manager.getZoomKeybind();
-            modZoomLevels.put(ModIds.ZOOM, savedZoom > 0 ? savedZoom : 50);
+            modZoomLevels.put(ModIds.ZOOM, savedZoom >= 0 ? savedZoom : 100);
             modZoomKeybinds.put(ModIds.ZOOM, savedKeybind > 0 ? savedKeybind : KeyEvent.KEYCODE_C);
         }
         if (manager.isModAdded(ModIds.FPS_DISPLAY)) list.add(new InbuiltCustomizeAdapter.Item(ModIds.FPS_DISPLAY, getInitialIconForMod(ModIds.FPS_DISPLAY)));
@@ -502,7 +502,7 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         }
     }
 
-    @Override public int getZoomLevel(String id) { return modZoomLevels.getOrDefault(id, 50); }
+    @Override public int getZoomLevel(String id) { return modZoomLevels.getOrDefault(id, 100); }
     @Override public void onZoomChanged(String id, int zoomLevel) { modZoomLevels.put(id, zoomLevel); }
     @Override public void onItemClicked(String id) { View btn = modButtons.get(id); if (btn != null) btn.performClick(); }
 

@@ -20,6 +20,10 @@ public final class UnViableTweaksSettings {
     private static final String NAMETAG_RGB = "nametag_rgb";
     private static final String NAMETAG_COLOR = "nametag_color";
     private static final String HIT_COLOR = "hit_color";
+    private static final String HIT_RGB = "hit_rgb";
+    private static final String HIT_OPACITY = "hit_opacity";
+    private static final String FOG_COLOR = "fog_color";
+    private static final String FOG_RGB = "fog_rgb";
     private static final String SHADOW_COLOR = "shadow_color";
     private static final String LEGACY_MIGRATED = "legacy_config_migrated";
     private static final String LEGACY_CONFIG_GROUP = "unviable_tweaks";
@@ -40,6 +44,10 @@ public final class UnViableTweaksSettings {
 
     private static int defaultHitColor() {
         return Color.parseColor("#FFFF0000");
+    }
+
+    private static int defaultFogColor() {
+        return Color.WHITE;
     }
 
     private static int defaultShadowColor() {
@@ -176,6 +184,45 @@ public final class UnViableTweaksSettings {
         sync(context);
     }
 
+    public static boolean isHitRgbEnabled(Context context) {
+        return getBoolean(context, ModIds.HIT_COLOR, HIT_RGB, HIT_RGB, false);
+    }
+
+    public static void setHitRgbEnabled(Context context, boolean enabled) {
+        putBoolean(context, ModIds.HIT_COLOR, HIT_RGB, HIT_RGB, enabled);
+        sync(context);
+    }
+
+    public static int getHitOpacity(Context context) {
+        return Math.max(0, Math.min(100, getInt(context, ModIds.HIT_COLOR,
+                HIT_OPACITY, HIT_OPACITY, 100)));
+    }
+
+    public static void setHitOpacity(Context context, int opacity) {
+        int clamped = Math.max(0, Math.min(100, opacity));
+        prefs(context).edit().putInt(HIT_OPACITY, clamped).commit();
+        ModConfigStore.putSetting(ModIds.HIT_COLOR, HIT_OPACITY, clamped);
+        sync(context);
+    }
+
+    public static int getFogColor(Context context) {
+        return getColor(context, ModIds.FOG_COLOR, FOG_COLOR, FOG_COLOR, defaultFogColor());
+    }
+
+    public static void setFogColor(Context context, int color) {
+        putColor(context, ModIds.FOG_COLOR, FOG_COLOR, FOG_COLOR, color);
+        sync(context);
+    }
+
+    public static boolean isFogRgbEnabled(Context context) {
+        return getBoolean(context, ModIds.FOG_COLOR, FOG_RGB, FOG_RGB, false);
+    }
+
+    public static void setFogRgbEnabled(Context context, boolean enabled) {
+        putBoolean(context, ModIds.FOG_COLOR, FOG_RGB, FOG_RGB, enabled);
+        sync(context);
+    }
+
     public static int getShadowColor(Context context) {
         return getColor(context, ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR, SHADOW_COLOR,
                 defaultShadowColor());
@@ -190,7 +237,8 @@ public final class UnViableTweaksSettings {
         prefs(context).edit().clear().commit();
         resetModule(ModIds.BLOCK_OUTLINE, OUTLINE_RGB, OUTLINE_COLOR);
         resetModule(ModIds.NAMETAG_COLOR, NAMETAG_RGB, NAMETAG_COLOR);
-        resetModule(ModIds.HIT_COLOR, HIT_COLOR);
+        resetModule(ModIds.HIT_COLOR, HIT_COLOR, HIT_RGB, HIT_OPACITY);
+        resetModule(ModIds.FOG_COLOR, FOG_COLOR, FOG_RGB);
         resetModule(ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR);
         sync(context);
     }
@@ -211,6 +259,10 @@ public final class UnViableTweaksSettings {
         values.putBoolean("nametag_rgb", isNametagRgbEnabled(context));
         values.putInt("nametag_color", getNametagColor(context));
         values.putInt("hit_color", getHitColor(context));
+        values.putBoolean("hit_rgb", isHitRgbEnabled(context));
+        values.putInt("hit_opacity", getHitOpacity(context));
+        values.putInt("fog_color", getFogColor(context));
+        values.putBoolean("fog_rgb", isFogRgbEnabled(context));
         values.putInt("shadow_color", getShadowColor(context));
         return values;
     }
@@ -244,6 +296,26 @@ public final class UnViableTweaksSettings {
                 editor.putInt(HIT_COLOR, values.getInt("hit_color"));
                 ModConfigStore.putSetting(ModIds.HIT_COLOR, HIT_COLOR,
                         values.getInt("hit_color"));
+            }
+            if (values.containsKey("hit_rgb")) {
+                editor.putBoolean(HIT_RGB, values.getBoolean("hit_rgb"));
+                ModConfigStore.putSetting(ModIds.HIT_COLOR, HIT_RGB,
+                        values.getBoolean("hit_rgb"));
+            }
+            if (values.containsKey("hit_opacity")) {
+                int opacity = Math.max(0, Math.min(100, values.getInt("hit_opacity")));
+                editor.putInt(HIT_OPACITY, opacity);
+                ModConfigStore.putSetting(ModIds.HIT_COLOR, HIT_OPACITY, opacity);
+            }
+            if (values.containsKey("fog_color")) {
+                editor.putInt(FOG_COLOR, values.getInt("fog_color"));
+                ModConfigStore.putSetting(ModIds.FOG_COLOR, FOG_COLOR,
+                        values.getInt("fog_color"));
+            }
+            if (values.containsKey("fog_rgb")) {
+                editor.putBoolean(FOG_RGB, values.getBoolean("fog_rgb"));
+                ModConfigStore.putSetting(ModIds.FOG_COLOR, FOG_RGB,
+                        values.getBoolean("fog_rgb"));
             }
             if (values.containsKey("shadow_color")) {
                 editor.putInt(SHADOW_COLOR, values.getInt("shadow_color"));
@@ -314,6 +386,14 @@ public final class UnViableTweaksSettings {
                 NAMETAG_COLOR, settings, NAMETAG_COLOR, true);
         changed |= migrateGroupValue(config, HIT_COLOR, ModIds.HIT_COLOR,
                 HIT_COLOR, settings, HIT_COLOR, true);
+        changed |= migrateGroupValue(config, HIT_RGB, ModIds.HIT_COLOR,
+                HIT_RGB, settings, HIT_RGB, false);
+        changed |= migrateGroupIntValue(config, HIT_OPACITY, ModIds.HIT_COLOR,
+                HIT_OPACITY, settings, HIT_OPACITY);
+        changed |= migrateGroupValue(config, FOG_COLOR, ModIds.FOG_COLOR,
+                FOG_COLOR, settings, FOG_COLOR, true);
+        changed |= migrateGroupValue(config, FOG_RGB, ModIds.FOG_COLOR,
+                FOG_RGB, settings, FOG_RGB, false);
         changed |= migrateGroupValue(config, SHADOW_COLOR, ModIds.SHADOW_COLOR_OVERRIDE,
                 SHADOW_COLOR, settings, SHADOW_COLOR, true);
 
@@ -385,6 +465,18 @@ public final class UnViableTweaksSettings {
         return migrateValue(modId, newKey, value, settings, preferenceKey, false);
     }
 
+    private static boolean migrateGroupIntValue(JSONObject config, String oldKey, String modId,
+                                                String newKey, SharedPreferences settings,
+                                                String preferenceKey) {
+        JSONObject settingsObject = config.optJSONObject("settings");
+        JSONObject group = settingsObject == null ? null : settingsObject.optJSONObject(LEGACY_CONFIG_GROUP);
+        if (group == null || !group.has(oldKey)) return false;
+        Integer value = intValue(group.opt(oldKey));
+        if (value == null) return false;
+        int clamped = Math.max(0, Math.min(100, value));
+        return migrateValue(modId, newKey, clamped, settings, preferenceKey, false);
+    }
+
     private static boolean migrateValue(String modId, String key, Object value,
                                         SharedPreferences settings, String preferenceKey,
                                         boolean color) {
@@ -415,6 +507,10 @@ public final class UnViableTweaksSettings {
         changed |= exportBoolean(settings, ModIds.NAMETAG_COLOR, NAMETAG_RGB, NAMETAG_RGB);
         changed |= exportInt(settings, ModIds.NAMETAG_COLOR, NAMETAG_COLOR, NAMETAG_COLOR);
         changed |= exportInt(settings, ModIds.HIT_COLOR, HIT_COLOR, HIT_COLOR);
+        changed |= exportBoolean(settings, ModIds.HIT_COLOR, HIT_RGB, HIT_RGB);
+        changed |= exportInt(settings, ModIds.HIT_COLOR, HIT_OPACITY, HIT_OPACITY);
+        changed |= exportInt(settings, ModIds.FOG_COLOR, FOG_COLOR, FOG_COLOR);
+        changed |= exportBoolean(settings, ModIds.FOG_COLOR, FOG_RGB, FOG_RGB);
         changed |= exportInt(settings, ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR, SHADOW_COLOR);
         return changed;
     }

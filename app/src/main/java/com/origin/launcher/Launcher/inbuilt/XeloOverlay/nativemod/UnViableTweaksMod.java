@@ -64,7 +64,11 @@ public final class UnViableTweaksMod {
                     UnViableTweaksSettings.isNametagRgbEnabled(context),
                     UnViableTweaksSettings.getNametagColor(context),
                     UnViableTweaksSettings.getShadowColor(context),
-                    UnViableTweaksSettings.getHitColor(context));
+                    UnViableTweaksSettings.getHitColor(context),
+                    UnViableTweaksSettings.isHitRgbEnabled(context),
+                    UnViableTweaksSettings.getHitOpacity(context),
+                    UnViableTweaksSettings.isFogRgbEnabled(context),
+                    UnViableTweaksSettings.getFogColor(context));
         } catch (LinkageError | RuntimeException error) {
             Log.w(TAG, "Could not synchronize UnViableTweaks settings", error);
         }
@@ -89,6 +93,7 @@ public final class UnViableTweaksMod {
     private static native boolean nativeSetEnabled(String modId, boolean enabled);
     private static native void nativeSetMenuSuspended(boolean suspended);
     private static native void nativeSetConfig(boolean outlineRgb, int outlineColor,
-            boolean nametagRgb, int nametagColor, int shadowColor, int hitColor);
+            boolean nametagRgb, int nametagColor, int shadowColor, int hitColor,
+            boolean hitRgb, int hitOpacity, boolean fogRgb, int fogColor);
     private static native void nativeDisableAll();
 }
