@@ -668,7 +668,7 @@ public class ModMenuDialog {
                         ModIds.FULLBRIGHT, ModIds.NO_PARTICLES, ModIds.NO_FLIPBOOK,
                         ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
                         ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
-                        ModIds.SHADOW_COLOR_OVERRIDE, ModIds.SKIN_LAYERS};
+                        ModIds.HIT_COLOR, ModIds.SHADOW_COLOR_OVERRIDE, ModIds.SKIN_LAYERS};
             case SETTINGS_PAGE:
                 return new String[0];
             case 3: // Misc
@@ -724,6 +724,8 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_no_sun_moon);
             case ModIds.NAMETAG_COLOR:
                 return activity.getString(R.string.inbuilt_mod_nametag_color);
+            case ModIds.HIT_COLOR:
+                return activity.getString(R.string.inbuilt_mod_hit_color);
             case ModIds.SHADOW_COLOR_OVERRIDE:
                 return activity.getString(R.string.inbuilt_mod_shadow_color_override);
             case ModIds.KEYSTROKES:

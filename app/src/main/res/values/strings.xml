@@ -162,6 +162,8 @@ main menu first</string>
 <string name="inbuilt_mod_no_sun_moon_desc">Disables sun and moon rendering</string>
 <string name="inbuilt_mod_nametag_color">Nametag Color</string>
 <string name="inbuilt_mod_nametag_color_desc">Recolors third-person nametags</string>
+<string name="inbuilt_mod_hit_color">Hit Color</string>
+<string name="inbuilt_mod_hit_color_desc">Recolors the red damage flash on actors</string>
 <string name="inbuilt_mod_shadow_color_override">Shadow Color Override</string>
 <string name="inbuilt_mod_shadow_color_override_desc">Overrides the shadow color</string>
 <string name="unviable_tweaks_settings">UnViableTweaks settings</string>

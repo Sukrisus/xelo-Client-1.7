@@ -41,6 +41,9 @@ struct TweakConfig {
     bool nametagRgb = false;
     std::uint32_t nametagColor = 0xFFFFFFFF;
 
+    bool hitColorEnabled = false;
+    std::uint32_t hitColor = 0xFFFF0000; // #AARRGGBB — opaque red
+
     bool shadowOverride = false;
     std::uint32_t shadowColor = 0x4DFF0000;
 };
@@ -58,6 +61,8 @@ struct ConfigSnapshot {
     bool nametagEnabled;
     bool nametagRgb;
     std::uint32_t nametagColor;
+    bool hitColorEnabled;
+    std::uint32_t hitColor;
     bool shadowOverride;
     std::uint32_t shadowColor;
 };
@@ -73,6 +78,7 @@ ConfigSnapshot snapshotConfig() {
         g_config.noWeather, g_config.noStars, g_config.noSunMoon,
         g_config.outlineEnabled, g_config.outlineRgb, g_config.outlineColor,
         g_config.nametagEnabled, g_config.nametagRgb, g_config.nametagColor,
+        g_config.hitColorEnabled, g_config.hitColor,
         g_config.shadowOverride, g_config.shadowColor
     };
 }
@@ -81,7 +87,7 @@ bool anyFeatureEnabledLocked() {
     return g_config.noParticles || g_config.noFlipbook || g_config.noShadow
             || g_config.noWeather || g_config.noStars || g_config.noSunMoon
             || g_config.outlineEnabled || g_config.nametagEnabled
-            || g_config.shadowOverride;
+            || g_config.hitColorEnabled || g_config.shadowOverride;
 }
 
 // Resolved GLES entry points. Keeping these as pointers avoids linking the
@@ -153,6 +159,7 @@ struct ProgState {
     SkipKind skipKind = SKIP_NONE;
     GLint nametagLoc = -1;
     GLint outlineLoc = -1;
+    GLint hitColorLoc = -1;
     GLint bsoLoc = -1;
     GLint shadowLoc = -1;
 };
@@ -225,6 +232,7 @@ ProgState classifyProgram(GLuint program, bool& gotUniforms) {
     bool hasCurColor = false, hasOverlay = false, hasSubPixel = false;
     bool hasMatColor = false;
     GLint currentColorLoc = -1, shadowColorLoc = -1, matColorLoc = -1;
+    GLint overlayColorLoc = -1;
 
     for (GLint i = 0; i < count; ++i) {
         char name[256] = {};
@@ -252,8 +260,10 @@ ProgState classifyProgram(GLuint program, bool& gotUniforms) {
         } else if (strcmp(name, "MatColor") == 0) {
             hasMatColor = true;
             matColorLoc = g_api.getUniformLocation(program, "MatColor");
-        } else if (strcmp(name, "OverlayColor") == 0) hasOverlay = true;
-        else if (strcmp(name, "SubPixelOffset") == 0) hasSubPixel = true;
+        } else if (strcmp(name, "OverlayColor") == 0) {
+            hasOverlay = true;
+            overlayColorLoc = g_api.getUniformLocation(program, "OverlayColor");
+        } else if (strcmp(name, "SubPixelOffset") == 0) hasSubPixel = true;
     }
 
     if (hasParticle) state.skipKind = SKIP_PARTICLE;
@@ -268,6 +278,9 @@ ProgState classifyProgram(GLuint program, bool& gotUniforms) {
         state.nametagLoc = currentColorLoc;
         state.outlineLoc = currentColorLoc;
     }
+    // Actor programs use OverlayColor for the hurt/damage tint. Keep this
+    // separate from the non-boned selection/nametag program above.
+    if (hasBones && hasOverlay && hasMatColor) state.hitColorLoc = overlayColorLoc;
     // Block Selection Overlay program.
     if (hasMatColor && !hasBones) state.bsoLoc = matColorLoc;
     if (hasShadowColor) state.shadowLoc = shadowColorLoc;
@@ -376,6 +389,24 @@ void hookGlUniform4fv(GLint location, GLsizei count, const GLfloat* value) {
             }
             float color[4] = {r, g, b, a};
             orig_glUniform4fv(location, count, color);
+            return;
+        }
+    }
+
+    if (config.hitColorEnabled && location == state.hitColorLoc && state.hitColorLoc >= 0
+            && count == 1) {
+        // Vanilla's hurt overlay is red. Do not recolor fire or authored overlays.
+        bool isHit = value[0] > 0.5f && value[1] < 0.2f && value[2] < 0.2f
+                && value[3] > 0.f;
+        if (isHit) {
+            RGBA color = colorFromInt(config.hitColor);
+            // OverlayColor.a is also the hurt fade/strength. Scale it instead
+            // of replacing it so the game's fade remains intact; opaque colors
+            // leave the original alpha unchanged.
+            float replacement[4] = {
+                color.r, color.g, color.b, value[3] * color.a
+            };
+            orig_glUniform4fv(location, count, replacement);
             return;
         }
     }
@@ -593,6 +624,7 @@ bool setFeature(const char* id, bool enabled) {
         else if (strcmp(id, "no_sunmoon") == 0) g_config.noSunMoon = enabled;
         else if (strcmp(id, "white_block_outline") == 0) g_config.outlineEnabled = enabled;
         else if (strcmp(id, "nametag_color_enabled") == 0) g_config.nametagEnabled = enabled;
+        else if (strcmp(id, "hit_color") == 0) g_config.hitColorEnabled = enabled;
         else if (strcmp(id, "shadow_override_color") == 0) g_config.shadowOverride = enabled;
         else return false;
     }
@@ -616,13 +648,14 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMo
 extern "C" JNIEXPORT void JNICALL
 Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMod_nativeSetConfig(
         JNIEnv*, jclass, jboolean outlineRgb, jint outlineColor, jboolean nametagRgb,
-        jint nametagColor, jint shadowColor) {
+        jint nametagColor, jint shadowColor, jint hitColor) {
     std::lock_guard<std::mutex> lock(g_configMutex);
     g_config.outlineRgb = outlineRgb == JNI_TRUE;
     g_config.outlineColor = static_cast<std::uint32_t>(outlineColor);
     g_config.nametagRgb = nametagRgb == JNI_TRUE;
     g_config.nametagColor = static_cast<std::uint32_t>(nametagColor);
     g_config.shadowColor = static_cast<std::uint32_t>(shadowColor);
+    g_config.hitColor = static_cast<std::uint32_t>(hitColor);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -644,6 +677,7 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMo
         g_config.noSunMoon = false;
         g_config.outlineEnabled = false;
         g_config.nametagEnabled = false;
+        g_config.hitColorEnabled = false;
         g_config.shadowOverride = false;
     }
     g_hooksRequested.store(false, std::memory_order_release);

@@ -93,7 +93,9 @@ public final class UnViableTweaksSettingsDialog {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView hint = new TextView(context);
-        hint.setText("Colors use #AARRGGBB. RGB Cycle overrides the selected color.");
+        hint.setText(ModIds.HIT_COLOR.equals(modId)
+                ? "Colors use #AARRGGBB. Alpha scales the existing hit-flash fade."
+                : "Colors use #AARRGGBB. RGB Cycle overrides the selected color.");
         hint.setTextSize(13);
         hint.setTextColor(0xffb8b4c2);
         hint.setPadding(0, dp(context, 6), 0, dp(context, 12));
@@ -116,6 +118,14 @@ public final class UnViableTweaksSettingsDialog {
                     new int[]{Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN, Color.RED},
                     new String[]{"White", "Yellow", "Cyan", "Green", "Red"},
                     value -> UnViableTweaksSettings.setNametagColor(context, value));
+        } else if (ModIds.HIT_COLOR.equals(modId)) {
+            addColorSpinner(context, content, "Hit color",
+                    UnViableTweaksSettings.getHitColor(context),
+                    new int[]{Color.parseColor("#FFFF0000"), Color.WHITE, Color.YELLOW,
+                            Color.CYAN, Color.GREEN, Color.BLUE, Color.MAGENTA},
+                    new String[]{"Default red", "White", "Yellow", "Cyan", "Green", "Blue",
+                            "Magenta"},
+                    value -> UnViableTweaksSettings.setHitColor(context, value));
         } else if (ModIds.SHADOW_COLOR_OVERRIDE.equals(modId)) {
             addColorSpinner(context, content, "Shadow color",
                     UnViableTweaksSettings.getShadowColor(context),
@@ -130,6 +140,7 @@ public final class UnViableTweaksSettingsDialog {
     private static String titleFor(String modId) {
         if (ModIds.BLOCK_OUTLINE.equals(modId)) return "Block Outline & Overlay";
         if (ModIds.NAMETAG_COLOR.equals(modId)) return "Nametag Color";
+        if (ModIds.HIT_COLOR.equals(modId)) return "Hit Color";
         return "Shadow Color Override";
     }
 

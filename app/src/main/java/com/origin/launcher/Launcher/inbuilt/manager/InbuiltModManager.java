@@ -537,6 +537,13 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.NAMETAG_COLOR)
         ));
         mods.add(new InbuiltMod(
+                ModIds.HIT_COLOR,
+                context.getString(R.string.inbuilt_mod_hit_color),
+                context.getString(R.string.inbuilt_mod_hit_color_desc),
+                false,
+                addedMods.contains(ModIds.HIT_COLOR)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.SHADOW_COLOR_OVERRIDE,
                 context.getString(R.string.inbuilt_mod_shadow_color_override),
                 context.getString(R.string.inbuilt_mod_shadow_color_override_desc),
@@ -642,7 +649,7 @@ public class InbuiltModManager {
         return new String[]{ModIds.MOTION_BLUR, ModIds.ARMOR_HUD, ModIds.NO_PARTICLES,
                 ModIds.NO_FLIPBOOK, ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
                 ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
-                ModIds.SHADOW_COLOR_OVERRIDE};
+                ModIds.HIT_COLOR, ModIds.SHADOW_COLOR_OVERRIDE};
     }
 
     private boolean deferNativeRenderPatch(String modId) {
@@ -764,6 +771,7 @@ public class InbuiltModManager {
             case ModIds.NO_STARS:
             case ModIds.NO_SUN_MOON:
             case ModIds.NAMETAG_COLOR:
+            case ModIds.HIT_COLOR:
             case ModIds.SHADOW_COLOR_OVERRIDE:
                 result = UnViableTweaksMod.setEnabled(appContext, modId, enabled);
                 break;
@@ -810,6 +818,7 @@ public class InbuiltModManager {
         applyModPatch(ModIds.NO_STARS);
         applyModPatch(ModIds.NO_SUN_MOON);
         applyModPatch(ModIds.NAMETAG_COLOR);
+        applyModPatch(ModIds.HIT_COLOR);
         applyModPatch(ModIds.SHADOW_COLOR_OVERRIDE);
         applyModPatch(ModIds.ARMOR_HUD);
     }

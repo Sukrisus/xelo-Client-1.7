@@ -523,6 +523,9 @@ public class ModulesFragment extends BaseThemedFragment {
                     getString(R.string.inbuilt_mod_nametag_color),
                     getString(R.string.inbuilt_mod_nametag_color_desc), ModIds.NAMETAG_COLOR));
             moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_hit_color),
+                    getString(R.string.inbuilt_mod_hit_color_desc), ModIds.HIT_COLOR));
+            moduleItems.add(new ModuleItem(
                     getString(R.string.inbuilt_mod_shadow_color_override),
                     getString(R.string.inbuilt_mod_shadow_color_override_desc),
                     ModIds.SHADOW_COLOR_OVERRIDE));

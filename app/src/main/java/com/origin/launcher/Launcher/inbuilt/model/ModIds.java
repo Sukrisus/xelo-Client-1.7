@@ -34,6 +34,7 @@ public final class ModIds {
     public static final String NO_STARS = "no_stars";
     public static final String NO_SUN_MOON = "no_sunmoon";
     public static final String NAMETAG_COLOR = "nametag_color_enabled";
+    public static final String HIT_COLOR = "hit_color";
     public static final String SHADOW_COLOR_OVERRIDE = "shadow_override_color";
 
     public static final String KEYSTROKES = "keystrokes";
@@ -49,8 +50,8 @@ public final class ModIds {
             CAMERA_PERSPECTIVE, TOGGLE_HUD, AUTO_SPRINT, ZOOM, FPS_DISPLAY, CPS_DISPLAY,
             ARMOR_HUD, THIRD_PERSON_NAMETAG, MOTION_BLUR, NO_FOG, FULLBRIGHT,
             FORCE_GLOBAL_RP, NO_PARTICLES, NO_FLIPBOOK, NO_SHADOWS, BLOCK_OUTLINE,
-            NO_WEATHER, NO_STARS, NO_SUN_MOON, NAMETAG_COLOR, SHADOW_COLOR_OVERRIDE,
-            KEYSTROKES, SKIN_LAYERS, VIA, FREELOOK
+            NO_WEATHER, NO_STARS, NO_SUN_MOON, NAMETAG_COLOR, HIT_COLOR,
+            SHADOW_COLOR_OVERRIDE, KEYSTROKES, SKIN_LAYERS, VIA, FREELOOK
     };
 
     public static String[] allIds() {
@@ -61,11 +62,11 @@ public final class ModIds {
         return NO_PARTICLES.equals(id) || NO_FLIPBOOK.equals(id) || NO_SHADOWS.equals(id)
                 || BLOCK_OUTLINE.equals(id) || NO_WEATHER.equals(id) || NO_STARS.equals(id)
                 || NO_SUN_MOON.equals(id) || NAMETAG_COLOR.equals(id)
-                || SHADOW_COLOR_OVERRIDE.equals(id);
+                || HIT_COLOR.equals(id) || SHADOW_COLOR_OVERRIDE.equals(id);
     }
 
     public static boolean isUnViableTweaksSetting(String id) {
-        return BLOCK_OUTLINE.equals(id) || NAMETAG_COLOR.equals(id)
+        return BLOCK_OUTLINE.equals(id) || NAMETAG_COLOR.equals(id) || HIT_COLOR.equals(id)
                 || SHADOW_COLOR_OVERRIDE.equals(id);
     }
 

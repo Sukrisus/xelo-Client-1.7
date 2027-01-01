@@ -19,6 +19,7 @@ public final class UnViableTweaksSettings {
     private static final String OUTLINE_COLOR = "outline_color";
     private static final String NAMETAG_RGB = "nametag_rgb";
     private static final String NAMETAG_COLOR = "nametag_color";
+    private static final String HIT_COLOR = "hit_color";
     private static final String SHADOW_COLOR = "shadow_color";
     private static final String LEGACY_MIGRATED = "legacy_config_migrated";
     private static final String LEGACY_CONFIG_GROUP = "unviable_tweaks";
@@ -35,6 +36,10 @@ public final class UnViableTweaksSettings {
 
     private static int defaultNametagColor() {
         return Color.parseColor("#FFFFFFFF");
+    }
+
+    private static int defaultHitColor() {
+        return Color.parseColor("#FFFF0000");
     }
 
     private static int defaultShadowColor() {
@@ -162,6 +167,15 @@ public final class UnViableTweaksSettings {
         sync(context);
     }
 
+    public static int getHitColor(Context context) {
+        return getColor(context, ModIds.HIT_COLOR, HIT_COLOR, HIT_COLOR, defaultHitColor());
+    }
+
+    public static void setHitColor(Context context, int color) {
+        putColor(context, ModIds.HIT_COLOR, HIT_COLOR, HIT_COLOR, color);
+        sync(context);
+    }
+
     public static int getShadowColor(Context context) {
         return getColor(context, ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR, SHADOW_COLOR,
                 defaultShadowColor());
@@ -176,6 +190,7 @@ public final class UnViableTweaksSettings {
         prefs(context).edit().clear().commit();
         resetModule(ModIds.BLOCK_OUTLINE, OUTLINE_RGB, OUTLINE_COLOR);
         resetModule(ModIds.NAMETAG_COLOR, NAMETAG_RGB, NAMETAG_COLOR);
+        resetModule(ModIds.HIT_COLOR, HIT_COLOR);
         resetModule(ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR);
         sync(context);
     }
@@ -195,6 +210,7 @@ public final class UnViableTweaksSettings {
         values.putInt("outline_color", getOutlineColor(context));
         values.putBoolean("nametag_rgb", isNametagRgbEnabled(context));
         values.putInt("nametag_color", getNametagColor(context));
+        values.putInt("hit_color", getHitColor(context));
         values.putInt("shadow_color", getShadowColor(context));
         return values;
     }
@@ -223,6 +239,11 @@ public final class UnViableTweaksSettings {
                 editor.putInt(NAMETAG_COLOR, values.getInt("nametag_color"));
                 ModConfigStore.putSetting(ModIds.NAMETAG_COLOR, NAMETAG_COLOR,
                         values.getInt("nametag_color"));
+            }
+            if (values.containsKey("hit_color")) {
+                editor.putInt(HIT_COLOR, values.getInt("hit_color"));
+                ModConfigStore.putSetting(ModIds.HIT_COLOR, HIT_COLOR,
+                        values.getInt("hit_color"));
             }
             if (values.containsKey("shadow_color")) {
                 editor.putInt(SHADOW_COLOR, values.getInt("shadow_color"));
@@ -291,6 +312,8 @@ public final class UnViableTweaksSettings {
                 NAMETAG_RGB, settings, NAMETAG_RGB, false);
         changed |= migrateGroupValue(config, NAMETAG_COLOR, ModIds.NAMETAG_COLOR,
                 NAMETAG_COLOR, settings, NAMETAG_COLOR, true);
+        changed |= migrateGroupValue(config, HIT_COLOR, ModIds.HIT_COLOR,
+                HIT_COLOR, settings, HIT_COLOR, true);
         changed |= migrateGroupValue(config, SHADOW_COLOR, ModIds.SHADOW_COLOR_OVERRIDE,
                 SHADOW_COLOR, settings, SHADOW_COLOR, true);
 
@@ -391,6 +414,7 @@ public final class UnViableTweaksSettings {
         changed |= exportInt(settings, ModIds.BLOCK_OUTLINE, OUTLINE_COLOR, OUTLINE_COLOR);
         changed |= exportBoolean(settings, ModIds.NAMETAG_COLOR, NAMETAG_RGB, NAMETAG_RGB);
         changed |= exportInt(settings, ModIds.NAMETAG_COLOR, NAMETAG_COLOR, NAMETAG_COLOR);
+        changed |= exportInt(settings, ModIds.HIT_COLOR, HIT_COLOR, HIT_COLOR);
         changed |= exportInt(settings, ModIds.SHADOW_COLOR_OVERRIDE, SHADOW_COLOR, SHADOW_COLOR);
         return changed;
     }
