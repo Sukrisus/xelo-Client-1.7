@@ -77,7 +77,8 @@ public class InbuiltModsActivity extends BaseThemedActivity {
                     && !ModIds.NO_FOG.equals(mod.getId())
                     && !ModIds.FULLBRIGHT.equals(mod.getId())
                     && !ModIds.FORCE_GLOBAL_RP.equals(mod.getId())
-                    && !ModIds.ARMOR_HUD.equals(mod.getId())) {
+                    && !ModIds.ARMOR_HUD.equals(mod.getId())
+                    && !ModIds.isUnViableTweaks(mod.getId())) {
                 modManager.applyAllPatches(this);
             }
             InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();

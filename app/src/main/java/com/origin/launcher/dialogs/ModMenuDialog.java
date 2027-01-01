@@ -494,7 +494,7 @@ public class ModMenuDialog {
 
     private boolean hasModuleSettings(String modId) {
         return ModIds.ZOOM.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
-                || ModIds.ARMOR_HUD.equals(modId);
+                || ModIds.ARMOR_HUD.equals(modId) || ModIds.isUnViableTweaksSetting(modId);
     }
 
     private void openModuleSettings(String modId) {
@@ -656,7 +656,10 @@ public class ModMenuDialog {
             case 2: // Visual
                 return new String[]{ModIds.FPS_DISPLAY, ModIds.TOGGLE_HUD, ModIds.ARMOR_HUD,
                         ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
-                        ModIds.FULLBRIGHT, ModIds.KEYSTROKES, ModIds.SKIN_LAYERS};
+                        ModIds.FULLBRIGHT, ModIds.NO_PARTICLES, ModIds.NO_FLIPBOOK,
+                        ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
+                        ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
+                        ModIds.SHADOW_COLOR_OVERRIDE, ModIds.KEYSTROKES, ModIds.SKIN_LAYERS};
             case SETTINGS_PAGE:
                 return new String[0];
             case 3: // Misc
@@ -696,6 +699,24 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_fullbright);
             case ModIds.FORCE_GLOBAL_RP:
                 return activity.getString(R.string.inbuilt_mod_force_global_rp);
+            case ModIds.NO_PARTICLES:
+                return activity.getString(R.string.inbuilt_mod_no_particles);
+            case ModIds.NO_FLIPBOOK:
+                return activity.getString(R.string.inbuilt_mod_no_flipbook);
+            case ModIds.NO_SHADOWS:
+                return activity.getString(R.string.inbuilt_mod_no_shadows);
+            case ModIds.BLOCK_OUTLINE:
+                return activity.getString(R.string.inbuilt_mod_block_outline);
+            case ModIds.NO_WEATHER:
+                return activity.getString(R.string.inbuilt_mod_no_weather);
+            case ModIds.NO_STARS:
+                return activity.getString(R.string.inbuilt_mod_no_stars);
+            case ModIds.NO_SUN_MOON:
+                return activity.getString(R.string.inbuilt_mod_no_sun_moon);
+            case ModIds.NAMETAG_COLOR:
+                return activity.getString(R.string.inbuilt_mod_nametag_color);
+            case ModIds.SHADOW_COLOR_OVERRIDE:
+                return activity.getString(R.string.inbuilt_mod_shadow_color_override);
             case ModIds.KEYSTROKES:
                 return activity.getString(R.string.inbuilt_mod_keystrokes);
             case ModIds.SKIN_LAYERS:
@@ -736,20 +757,26 @@ public class ModMenuDialog {
         TextView description = text(ModIds.ARMOR_HUD.equals(modId)
                 ? "Choose equipped items, durability details, layout, and appearance."
                 : zoom ? "Adjust how far the camera zooms in."
-                : "Adjust the strength of the motion blur effect.", 13);
+                : ModIds.MOTION_BLUR.equals(modId) ? "Adjust the strength of the motion blur effect."
+                : "Choose RGB cycling or a color for this visual effect.", 13);
         description.setTextColor(TEXT_SECONDARY);
         description.setPadding(dp(4), dp(2), dp(4), dp(16));
         moduleSettingsContainer.addView(description, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         InbuiltModManager manager = InbuiltModManager.getInstance(activity);
-        if (ModIds.ARMOR_HUD.equals(modId)) {
+        if (ModIds.ARMOR_HUD.equals(modId) || ModIds.isUnViableTweaksSetting(modId)) {
             Button editButton = new Button(activity);
-            editButton.setText(R.string.armor_hud_edit_settings);
+            boolean armor = ModIds.ARMOR_HUD.equals(modId);
+            editButton.setText(armor ? R.string.armor_hud_edit_settings
+                    : R.string.unviable_tweaks_edit_settings);
             editButton.setAllCaps(false);
             editButton.setTextColor(TEXT_PRIMARY);
             editButton.setBackground(shape(SELECTED_COLOR, dp(12)));
-            editButton.setOnClickListener(v -> ArmorHudSettingsDialog.show(activity));
+            editButton.setOnClickListener(v -> {
+                if (armor) ArmorHudSettingsDialog.show(activity);
+                else UnViableTweaksSettingsDialog.show(activity, modId);
+            });
             moduleSettingsContainer.addView(editButton, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
         } else {

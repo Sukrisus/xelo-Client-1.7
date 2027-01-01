@@ -12,6 +12,7 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ForceGlobalRPMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.UnViableTweaksMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NoFogMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.SkinLayersMod;
@@ -67,6 +68,7 @@ public class InbuiltModManager {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         addedMods = new HashSet<>(prefs.getStringSet(KEY_ADDED_MODS, new HashSet<>()));
         migrateModMenu();
+        if (UnViableTweaksSettings.migrateLegacy(appContext, prefs, addedMods)) savePrefs();
     }
 
     private void migrateModMenu() {
@@ -252,6 +254,69 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.FORCE_GLOBAL_RP)
         ));
         mods.add(new InbuiltMod(
+                ModIds.NO_PARTICLES,
+                context.getString(R.string.inbuilt_mod_no_particles),
+                context.getString(R.string.inbuilt_mod_no_particles_desc),
+                false,
+                addedMods.contains(ModIds.NO_PARTICLES)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.NO_FLIPBOOK,
+                context.getString(R.string.inbuilt_mod_no_flipbook),
+                context.getString(R.string.inbuilt_mod_no_flipbook_desc),
+                false,
+                addedMods.contains(ModIds.NO_FLIPBOOK)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.NO_SHADOWS,
+                context.getString(R.string.inbuilt_mod_no_shadows),
+                context.getString(R.string.inbuilt_mod_no_shadows_desc),
+                false,
+                addedMods.contains(ModIds.NO_SHADOWS)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.BLOCK_OUTLINE,
+                context.getString(R.string.inbuilt_mod_block_outline),
+                context.getString(R.string.inbuilt_mod_block_outline_desc),
+                false,
+                addedMods.contains(ModIds.BLOCK_OUTLINE)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.NO_WEATHER,
+                context.getString(R.string.inbuilt_mod_no_weather),
+                context.getString(R.string.inbuilt_mod_no_weather_desc),
+                false,
+                addedMods.contains(ModIds.NO_WEATHER)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.NO_STARS,
+                context.getString(R.string.inbuilt_mod_no_stars),
+                context.getString(R.string.inbuilt_mod_no_stars_desc),
+                false,
+                addedMods.contains(ModIds.NO_STARS)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.NO_SUN_MOON,
+                context.getString(R.string.inbuilt_mod_no_sun_moon),
+                context.getString(R.string.inbuilt_mod_no_sun_moon_desc),
+                false,
+                addedMods.contains(ModIds.NO_SUN_MOON)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.NAMETAG_COLOR,
+                context.getString(R.string.inbuilt_mod_nametag_color),
+                context.getString(R.string.inbuilt_mod_nametag_color_desc),
+                false,
+                addedMods.contains(ModIds.NAMETAG_COLOR)
+        ));
+        mods.add(new InbuiltMod(
+                ModIds.SHADOW_COLOR_OVERRIDE,
+                context.getString(R.string.inbuilt_mod_shadow_color_override),
+                context.getString(R.string.inbuilt_mod_shadow_color_override_desc),
+                false,
+                addedMods.contains(ModIds.SHADOW_COLOR_OVERRIDE)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.KEYSTROKES,
                 context.getString(R.string.inbuilt_mod_keystrokes),
                 context.getString(R.string.inbuilt_mod_keystrokes_desc),
@@ -395,6 +460,17 @@ public class InbuiltModManager {
             case ModIds.FORCE_GLOBAL_RP:
                 result = ForceGlobalRPMod.setEnabled(enabled);
                 break;
+            case ModIds.NO_PARTICLES:
+            case ModIds.NO_FLIPBOOK:
+            case ModIds.NO_SHADOWS:
+            case ModIds.BLOCK_OUTLINE:
+            case ModIds.NO_WEATHER:
+            case ModIds.NO_STARS:
+            case ModIds.NO_SUN_MOON:
+            case ModIds.NAMETAG_COLOR:
+            case ModIds.SHADOW_COLOR_OVERRIDE:
+                result = UnViableTweaksMod.setEnabled(appContext, modId, enabled);
+                break;
             case ModIds.ARMOR_HUD:
                 ArmorHudMod.syncSettings(appContext);
                 result = ArmorHudMod.setEnabled(enabled);
@@ -423,6 +499,15 @@ public class InbuiltModManager {
         applyModPatch(ModIds.NO_FOG);
         applyModPatch(ModIds.FULLBRIGHT);
         applyModPatch(ModIds.FORCE_GLOBAL_RP);
+        applyModPatch(ModIds.NO_PARTICLES);
+        applyModPatch(ModIds.NO_FLIPBOOK);
+        applyModPatch(ModIds.NO_SHADOWS);
+        applyModPatch(ModIds.BLOCK_OUTLINE);
+        applyModPatch(ModIds.NO_WEATHER);
+        applyModPatch(ModIds.NO_STARS);
+        applyModPatch(ModIds.NO_SUN_MOON);
+        applyModPatch(ModIds.NAMETAG_COLOR);
+        applyModPatch(ModIds.SHADOW_COLOR_OVERRIDE);
         applyModPatch(ModIds.ARMOR_HUD);
     }
 
@@ -451,6 +536,7 @@ public class InbuiltModManager {
         if (NoFogMod.isEnabled()) NoFogMod.setEnabled(false);
         if (FullbrightMod.isEnabled()) FullbrightMod.setEnabled(false);
         if (ForceGlobalRPMod.isEnabled()) ForceGlobalRPMod.setEnabled(false);
+        UnViableTweaksMod.disableAll();
         ArmorHudMod.setEnabled(false);
     }
 

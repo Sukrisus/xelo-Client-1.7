@@ -23,6 +23,7 @@ public final class ModStateSync {
             "com.origin.launcher.launcher.ARMOR_HUD_SETTINGS_CHANGED";
     private static final String EXTRA_MODS = "mods";
     private static final String EXTRA_SETTINGS = "armor_hud_settings";
+    private static final String EXTRA_UVT_SETTINGS = "unviable_tweaks_settings";
     private static final String EXTRA_SENDER_PID = "sender_pid";
 
     private ModStateSync() {}
@@ -34,9 +35,23 @@ public final class ModStateSync {
             intent.putExtra(EXTRA_SENDER_PID, Process.myPid());
             intent.putStringArrayListExtra(EXTRA_MODS, new ArrayList<>(mods));
             intent.putExtra(EXTRA_SETTINGS, ArmorHudSettings.createSyncBundle(context));
+            intent.putExtra(EXTRA_UVT_SETTINGS, UnViableTweaksSettings.createSyncBundle(context));
             context.sendBroadcast(intent);
         } catch (RuntimeException error) {
             Log.e(TAG, "Could not broadcast mod state", error);
+        }
+    }
+
+    /** Sends UnViableTweaks color/RGB values without changing mod selection. */
+    public static void sendUnViableTweaksSettings(Context context) {
+        try {
+            Intent intent = new Intent(ACTION_SETTINGS);
+            intent.setPackage(context.getPackageName());
+            intent.putExtra(EXTRA_SENDER_PID, Process.myPid());
+            intent.putExtra(EXTRA_UVT_SETTINGS, UnViableTweaksSettings.createSyncBundle(context));
+            context.sendBroadcast(intent);
+        } catch (RuntimeException error) {
+            Log.e(TAG, "Could not broadcast UnViableTweaks settings", error);
         }
     }
 
@@ -70,11 +85,19 @@ public final class ModStateSync {
                 if (ACTION_SETTINGS.equals(intent.getAction())) {
                     Bundle settings = intent.getBundleExtra(EXTRA_SETTINGS);
                     if (settings != null) ArmorHudSettings.applySyncedSettings(appContext, settings);
+                    Bundle uvtSettings = intent.getBundleExtra(EXTRA_UVT_SETTINGS);
+                    if (uvtSettings != null) {
+                        UnViableTweaksSettings.applySyncedSettings(appContext, uvtSettings);
+                    }
                     return;
                 }
                 if (!ACTION.equals(intent.getAction())) return;
                 Bundle settings = intent.getBundleExtra(EXTRA_SETTINGS);
                 if (settings != null) ArmorHudSettings.applySyncedSettings(appContext, settings);
+                Bundle uvtSettings = intent.getBundleExtra(EXTRA_UVT_SETTINGS);
+                if (uvtSettings != null) {
+                    UnViableTweaksSettings.applySyncedSettings(appContext, uvtSettings);
+                }
                 ArrayList<String> mods = intent.getStringArrayListExtra(EXTRA_MODS);
                 if (mods == null) return;
                 InbuiltModManager.getInstance(appContext)

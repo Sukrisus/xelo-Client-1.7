@@ -13,6 +13,7 @@ add_library(XeloOverlay SHARED
     src/input/keystrokes.cpp
     src/hud/armor_hud.cpp
     src/misc/force_global_rp.cpp
+    src/misc/unviable_tweaks.cpp
 )
 
 target_include_directories(XeloOverlay PRIVATE 
@@ -23,11 +24,13 @@ target_include_directories(XeloOverlay PRIVATE
 
 find_library(log-lib log)
 find_library(egl-lib EGL)
+find_library(pthread-lib pthread)
 
 target_link_libraries(XeloOverlay
     PRIVATE
     preloader
     ${log-lib}
     ${egl-lib}
+    ${pthread-lib}
     dl
 )

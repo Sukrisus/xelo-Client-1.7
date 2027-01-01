@@ -142,6 +142,26 @@ main menu first</string>
 <string name="inbuilt_mod_fullbright_desc">Makes dark areas fully visible</string>
 <string name="inbuilt_mod_force_global_rp">Force GlobalRP</string>
 <string name="inbuilt_mod_force_global_rp_desc">Forces global resource packs and Vibrant Visuals when servers restrict them</string>
+<string name="inbuilt_mod_no_particles">No Particles</string>
+<string name="inbuilt_mod_no_particles_desc">Disables particle rendering</string>
+<string name="inbuilt_mod_no_flipbook">No Flipbook</string>
+<string name="inbuilt_mod_no_flipbook_desc">Disables animated block textures</string>
+<string name="inbuilt_mod_no_shadows">No Shadows</string>
+<string name="inbuilt_mod_no_shadows_desc">Disables shadow rendering</string>
+<string name="inbuilt_mod_block_outline">Block Outline &amp; Overlay</string>
+<string name="inbuilt_mod_block_outline_desc">Recolors block selection outlines and overlays</string>
+<string name="inbuilt_mod_no_weather">No Weather</string>
+<string name="inbuilt_mod_no_weather_desc">Disables weather rendering</string>
+<string name="inbuilt_mod_no_stars">No Stars</string>
+<string name="inbuilt_mod_no_stars_desc">Disables star rendering</string>
+<string name="inbuilt_mod_no_sun_moon">No Sun/Moon</string>
+<string name="inbuilt_mod_no_sun_moon_desc">Disables sun and moon rendering</string>
+<string name="inbuilt_mod_nametag_color">Nametag Color</string>
+<string name="inbuilt_mod_nametag_color_desc">Recolors third-person nametags</string>
+<string name="inbuilt_mod_shadow_color_override">Shadow Color Override</string>
+<string name="inbuilt_mod_shadow_color_override_desc">Overrides the shadow color</string>
+<string name="unviable_tweaks_settings">UnViableTweaks settings</string>
+<string name="unviable_tweaks_edit_settings">Edit visual settings</string>
 <string name="inbuilt_mod_keystrokes">Keystrokes</string>
 <string name="inbuilt_mod_keystrokes_desc">Shows pressed keys and mouse buttons</string>
 

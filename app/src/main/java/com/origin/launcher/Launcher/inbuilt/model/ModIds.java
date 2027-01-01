@@ -23,11 +23,36 @@ public final class ModIds {
     public static final String NO_FOG = "no_fog";
     public static final String FULLBRIGHT = "fullbright";
     public static final String FORCE_GLOBAL_RP = "force_global_rp";
+
+    // UnViableTweaks. The first four IDs retain the old launcher config keys
+    // so existing selections can be migrated instead of duplicated.
+    public static final String NO_PARTICLES = "particles_disabler";
+    public static final String NO_FLIPBOOK = "no_flipbook_animations";
+    public static final String NO_SHADOWS = "no_shadows";
+    public static final String BLOCK_OUTLINE = "white_block_outline";
+    public static final String NO_WEATHER = "no_weather";
+    public static final String NO_STARS = "no_stars";
+    public static final String NO_SUN_MOON = "no_sunmoon";
+    public static final String NAMETAG_COLOR = "nametag_color_enabled";
+    public static final String SHADOW_COLOR_OVERRIDE = "shadow_override_color";
+
     public static final String KEYSTROKES = "keystrokes";
     public static final String SKIN_LAYERS = "skin_layers_3d";
     public static final String VIA = "via";
     public static final String FREELOOK = "freelook";
     public static final String MOD_MENU = "mod_menu";
+
+    public static boolean isUnViableTweaks(String id) {
+        return NO_PARTICLES.equals(id) || NO_FLIPBOOK.equals(id) || NO_SHADOWS.equals(id)
+                || BLOCK_OUTLINE.equals(id) || NO_WEATHER.equals(id) || NO_STARS.equals(id)
+                || NO_SUN_MOON.equals(id) || NAMETAG_COLOR.equals(id)
+                || SHADOW_COLOR_OVERRIDE.equals(id);
+    }
+
+    public static boolean isUnViableTweaksSetting(String id) {
+        return BLOCK_OUTLINE.equals(id) || NAMETAG_COLOR.equals(id)
+                || SHADOW_COLOR_OVERRIDE.equals(id);
+    }
 
     private ModIds() {}
 }

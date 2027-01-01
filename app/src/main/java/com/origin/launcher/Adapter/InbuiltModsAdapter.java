@@ -23,6 +23,7 @@ import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.animation.DynamicAnim;
 import com.origin.launcher.dialogs.ArmorHudSettingsDialog;
+import com.origin.launcher.dialogs.UnViableTweaksSettingsDialog;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -126,6 +127,12 @@ holder.description.setText(mod.getDescription());
             holder.configSettingsButton.setVisibility(View.VISIBLE);
             holder.configSettingsButton.setOnClickListener(v ->
                     ArmorHudSettingsDialog.show(context));
+        } else if (ModIds.isUnViableTweaksSetting(mod.getId())) {
+            holder.configContainer.setVisibility(View.VISIBLE);
+            holder.configLabel.setVisibility(View.GONE);
+            holder.configSettingsButton.setVisibility(View.VISIBLE);
+            holder.configSettingsButton.setOnClickListener(v ->
+                    UnViableTweaksSettingsDialog.show(context, mod.getId()));
         } else {
             holder.configContainer.setVisibility(View.GONE);
         }

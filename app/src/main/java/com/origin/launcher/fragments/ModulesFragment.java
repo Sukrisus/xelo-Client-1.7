@@ -38,6 +38,7 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 import com.origin.launcher.R;
 import com.origin.launcher.activity.InbuiltModsActivity;
 import com.origin.launcher.dialogs.ArmorHudSettingsDialog;
+import com.origin.launcher.dialogs.UnViableTweaksSettingsDialog;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
@@ -499,15 +500,39 @@ public class ModulesFragment extends BaseThemedFragment {
                     getString(R.string.inbuilt_mod_nametag_desc),
                     ModIds.THIRD_PERSON_NAMETAG
             ));
-            moduleItems.add(new ModuleItem("Particles Disabler", "allows you to toggle the in-game particles", "particles_disabler"));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_particles),
+                    getString(R.string.inbuilt_mod_no_particles_desc), ModIds.NO_PARTICLES));
             moduleItems.add(new ModuleItem("Java Fancy Clouds", "Changes the clouds to Java Fancy Clouds", "java_clouds"));
             //moduleItems.add(new ModuleItem("Java Cubemap", "improves the in-game cubemap bringing it abit lower", "java_cubemap"));
             moduleItems.add(new ModuleItem("Classic Vanilla skins", "Disables the newly added skins by mojang", "classic_skins"));
-            moduleItems.add(new ModuleItem("No flipbook animation", "optimizes your fps by disabling block animation", "no_flipbook_animations"));
-            moduleItems.add(new ModuleItem("No Shadows", "optimizes your fps by disabling shadows", "no_shadows"));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_flipbook),
+                    getString(R.string.inbuilt_mod_no_flipbook_desc), ModIds.NO_FLIPBOOK));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_shadows),
+                    getString(R.string.inbuilt_mod_no_shadows_desc), ModIds.NO_SHADOWS));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_block_outline),
+                    getString(R.string.inbuilt_mod_block_outline_desc), ModIds.BLOCK_OUTLINE));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_weather),
+                    getString(R.string.inbuilt_mod_no_weather_desc), ModIds.NO_WEATHER));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_stars),
+                    getString(R.string.inbuilt_mod_no_stars_desc), ModIds.NO_STARS));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_sun_moon),
+                    getString(R.string.inbuilt_mod_no_sun_moon_desc), ModIds.NO_SUN_MOON));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_nametag_color),
+                    getString(R.string.inbuilt_mod_nametag_color_desc), ModIds.NAMETAG_COLOR));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_shadow_color_override),
+                    getString(R.string.inbuilt_mod_shadow_color_override_desc),
+                    ModIds.SHADOW_COLOR_OVERRIDE));
             moduleItems.add(new ModuleItem("Xelo Title", "Changes the Start screen title image", "xelo_title"));
             moduleItems.add(new ModuleItem("2x tpp view", "doubles your third person view radius, letting you see more than you're supposed to", "double_tppview"));
-            moduleItems.add(new ModuleItem("White Block Outline", "changes the block selection outline to white", "white_block_outline"));
             moduleItems.add(new ModuleItem("No pumpkin overlay", "disables the dark blurry overlay when wearing pumpkin", "no_pumpkin_overlay"));
             moduleItems.add(new ModuleItem("No spyglass overlay", "disables the spyglass overlay when using spyglass", "no_spyglass_overlay"));
             moduleItems.add(new ModuleItem("No Eating animation", "disables the eating animation of food items", "no_eating_animation"));
@@ -900,15 +925,23 @@ public class ModulesFragment extends BaseThemedFragment {
             // Create switch (EXACTLY matching ThemesFragment pattern)
             int primaryColor = ThemeManager.getInstance().getColor("primary");
 
-            if (ModIds.ARMOR_HUD.equals(module.getConfigKey())) {
+            if (ModIds.ARMOR_HUD.equals(module.getConfigKey())
+                    || ModIds.isUnViableTweaksSetting(module.getConfigKey())) {
                 ImageButton editButton = new ImageButton(requireContext());
                 editButton.setImageResource(android.R.drawable.ic_menu_edit);
                 editButton.setColorFilter(ThemeManager.getInstance().getColor("onSurfaceVariant"));
                 editButton.setBackgroundColor(Color.TRANSPARENT);
-                editButton.setContentDescription(getString(R.string.armor_hud_edit_settings));
+                editButton.setContentDescription(getString(ModIds.ARMOR_HUD.equals(module.getConfigKey())
+                        ? R.string.armor_hud_edit_settings : R.string.unviable_tweaks_edit_settings));
                 int editSize = (int) (40 * getResources().getDisplayMetrics().density);
                 rightContainer.addView(editButton, new LinearLayout.LayoutParams(editSize, editSize));
-                editButton.setOnClickListener(v -> ArmorHudSettingsDialog.show(requireContext()));
+                editButton.setOnClickListener(v -> {
+                    if (ModIds.ARMOR_HUD.equals(module.getConfigKey())) {
+                        ArmorHudSettingsDialog.show(requireContext());
+                    } else {
+                        UnViableTweaksSettingsDialog.show(requireContext(), module.getConfigKey());
+                    }
+                });
             }
 
             MaterialSwitch moduleSwitch = new MaterialSwitch(requireContext());
@@ -964,7 +997,7 @@ public class ModulesFragment extends BaseThemedFragment {
 
     private boolean isManagedModule(String configKey) {
         return ModIds.NO_FOG.equals(configKey) || ModIds.FULLBRIGHT.equals(configKey)
-                || ModIds.FORCE_GLOBAL_RP.equals(configKey)
+                || ModIds.FORCE_GLOBAL_RP.equals(configKey) || ModIds.isUnViableTweaks(configKey)
                 || ModIds.THIRD_PERSON_NAMETAG.equals(configKey) || ModIds.ARMOR_HUD.equals(configKey);
     }
 
@@ -1069,13 +1102,9 @@ public class ModulesFragment extends BaseThemedFragment {
             defaultConfig.put(ModIds.NO_FOG, false);
             defaultConfig.put(ModIds.FULLBRIGHT, false);
             defaultConfig.put(ModIds.ARMOR_HUD, false);
-            defaultConfig.put("particles_disabler", false);
             defaultConfig.put("java_clouds", false);
             //defaultConfig.put("java_cubemap", false);
             defaultConfig.put("classic_skins", false);
-            defaultConfig.put("white_block_outline", false);
-            defaultConfig.put("no_flipbook_animations", false);
-            defaultConfig.put("no_shadows", false);
             defaultConfig.put("no_spyglass_overlay", false);
             defaultConfig.put("no_pumpkin_overlay", false);
             defaultConfig.put("double_tppview", false);
