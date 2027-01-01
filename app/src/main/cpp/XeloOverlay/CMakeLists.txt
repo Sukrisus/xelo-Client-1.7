@@ -12,6 +12,7 @@ add_library(XeloOverlay SHARED
     src/counter/fps.cpp
     src/input/keystrokes.cpp
     src/hud/armor_hud.cpp
+    src/misc/force_global_rp.cpp
 )
 
 target_include_directories(XeloOverlay PRIVATE 

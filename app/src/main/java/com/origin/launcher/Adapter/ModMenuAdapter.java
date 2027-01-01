@@ -277,6 +277,8 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
                 return R.drawable.ic_no_fog;
             case ModIds.FULLBRIGHT:
                 return R.drawable.ic_fullbright;
+            case ModIds.FORCE_GLOBAL_RP:
+                return R.drawable.ic_utility;
             case ModIds.KEYSTROKES:
                 return R.drawable.ic_keystrokes;
             case ModIds.SKIN_LAYERS:

@@ -661,9 +661,10 @@ public class ModMenuDialog {
                 return new String[0];
             case 3: // Misc
             default:
-                return new String[]{ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE,
-                        ModIds.HOTBAR_FOUR, ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX,
-                        ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT, ModIds.HOTBAR_NINE};
+                return new String[]{ModIds.FORCE_GLOBAL_RP, ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO,
+                        ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR, ModIds.HOTBAR_FIVE,
+                        ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
+                        ModIds.HOTBAR_NINE};
         }
     }
 
@@ -693,6 +694,8 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_no_fog);
             case ModIds.FULLBRIGHT:
                 return activity.getString(R.string.inbuilt_mod_fullbright);
+            case ModIds.FORCE_GLOBAL_RP:
+                return activity.getString(R.string.inbuilt_mod_force_global_rp);
             case ModIds.KEYSTROKES:
                 return activity.getString(R.string.inbuilt_mod_keystrokes);
             case ModIds.SKIN_LAYERS:

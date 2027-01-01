@@ -11,6 +11,7 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ForceGlobalRPMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NoFogMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.SkinLayersMod;
@@ -244,6 +245,13 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.FULLBRIGHT)
         ));
         mods.add(new InbuiltMod(
+                ModIds.FORCE_GLOBAL_RP,
+                context.getString(R.string.inbuilt_mod_force_global_rp),
+                context.getString(R.string.inbuilt_mod_force_global_rp_desc),
+                false,
+                addedMods.contains(ModIds.FORCE_GLOBAL_RP)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.KEYSTROKES,
                 context.getString(R.string.inbuilt_mod_keystrokes),
                 context.getString(R.string.inbuilt_mod_keystrokes_desc),
@@ -384,6 +392,9 @@ public class InbuiltModManager {
             case ModIds.FULLBRIGHT:
                 result = FullbrightMod.setEnabled(enabled);
                 break;
+            case ModIds.FORCE_GLOBAL_RP:
+                result = ForceGlobalRPMod.setEnabled(enabled);
+                break;
             case ModIds.ARMOR_HUD:
                 ArmorHudMod.syncSettings(appContext);
                 result = ArmorHudMod.setEnabled(enabled);
@@ -411,6 +422,7 @@ public class InbuiltModManager {
         applyModPatch(ModIds.MOTION_BLUR);
         applyModPatch(ModIds.NO_FOG);
         applyModPatch(ModIds.FULLBRIGHT);
+        applyModPatch(ModIds.FORCE_GLOBAL_RP);
         applyModPatch(ModIds.ARMOR_HUD);
     }
 
@@ -438,6 +450,7 @@ public class InbuiltModManager {
         MotionBlurMod.disable();
         if (NoFogMod.isEnabled()) NoFogMod.setEnabled(false);
         if (FullbrightMod.isEnabled()) FullbrightMod.setEnabled(false);
+        if (ForceGlobalRPMod.isEnabled()) ForceGlobalRPMod.setEnabled(false);
         ArmorHudMod.setEnabled(false);
     }
 

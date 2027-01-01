@@ -309,7 +309,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         // patch set again after a name tag or visual-effect toggle.
         return ModIds.THIRD_PERSON_NAMETAG.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
                 || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId)
-                || ModIds.ARMOR_HUD.equals(modId);
+                || ModIds.FORCE_GLOBAL_RP.equals(modId) || ModIds.ARMOR_HUD.equals(modId);
     }
 
     public void toggleMod(String modId) {
@@ -380,7 +380,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
             ModIds.ARMOR_HUD, ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
-            ModIds.FULLBRIGHT, ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
+            ModIds.FULLBRIGHT, ModIds.FORCE_GLOBAL_RP, ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
             ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,
@@ -394,7 +394,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
             ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
             ModIds.ARMOR_HUD, ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.NO_FOG,
-            ModIds.FULLBRIGHT, ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
+            ModIds.FULLBRIGHT, ModIds.FORCE_GLOBAL_RP, ModIds.KEYSTROKES, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
             ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
             ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
             ModIds.HOTBAR_NINE,

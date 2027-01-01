@@ -22,6 +22,7 @@ public final class ModIds {
     public static final String MOTION_BLUR = "motion_blur";
     public static final String NO_FOG = "no_fog";
     public static final String FULLBRIGHT = "fullbright";
+    public static final String FORCE_GLOBAL_RP = "force_global_rp";
     public static final String KEYSTROKES = "keystrokes";
     public static final String SKIN_LAYERS = "skin_layers_3d";
     public static final String VIA = "via";

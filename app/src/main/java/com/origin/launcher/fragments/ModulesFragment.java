@@ -485,6 +485,11 @@ public class ModulesFragment extends BaseThemedFragment {
             moduleItems.add(new ModuleItem("No Fog", "removes fog to improve visibility", ModIds.NO_FOG));
             moduleItems.add(new ModuleItem("Fullbright", "makes dark areas fully visible", ModIds.FULLBRIGHT));
             moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_force_global_rp),
+                    getString(R.string.inbuilt_mod_force_global_rp_desc),
+                    ModIds.FORCE_GLOBAL_RP
+            ));
+            moduleItems.add(new ModuleItem(
                     getString(R.string.inbuilt_mod_armor_hud),
                     getString(R.string.inbuilt_mod_armor_hud_desc),
                     ModIds.ARMOR_HUD
@@ -959,6 +964,7 @@ public class ModulesFragment extends BaseThemedFragment {
 
     private boolean isManagedModule(String configKey) {
         return ModIds.NO_FOG.equals(configKey) || ModIds.FULLBRIGHT.equals(configKey)
+                || ModIds.FORCE_GLOBAL_RP.equals(configKey)
                 || ModIds.THIRD_PERSON_NAMETAG.equals(configKey) || ModIds.ARMOR_HUD.equals(configKey);
     }
 

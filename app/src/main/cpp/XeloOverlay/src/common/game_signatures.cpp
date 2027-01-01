@@ -89,6 +89,10 @@ constexpr SignatureSpec kSpecs[] = {
      "? ? ? D1 ? ? ? FD ? ? ? 6D ? ? ? 6D ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? 91 5B D0 3B D5 F4 03 00 AA E0 03 02 AA", 0},
     {GameSignature::ClientInstanceUpdate,
      "59 D0 3B D5 ? ? ? 52 F5 03 02 2A 28 17 40 F9 F4 03 01 2A F3 03 00 AA", -36},
+    {GameSignature::ResourcePacksInfoPacketHandle,
+     "48 00 40 F9 E0 03 02 AA ? ? ? F9 03 75 40 F9 60 00 1F D6 ? ? ? ? ? ? ? 91 08 00 00 F9", 0},
+    {GameSignature::ResourcePackStackPacketHandle,
+     "48 00 40 F9 E0 03 02 AA ? ? ? F9 03 79 40 F9 60 00 1F D6 ? ? ? ? ? ? ? 91 08 00 00 F9", 0},
 };
 
 struct Pattern {
