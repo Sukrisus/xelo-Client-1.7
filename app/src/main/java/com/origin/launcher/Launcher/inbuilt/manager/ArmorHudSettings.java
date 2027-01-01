@@ -20,6 +20,12 @@ public final class ArmorHudSettings {
     public static final int MAINHAND = 1 << 5;
     public static final int ALL_SLOTS = HELMET | CHESTPLATE | LEGGINGS | BOOTS | OFFHAND | MAINHAND;
 
+    public static final int MIN_SIZE_DP = 8;
+    public static final int MAX_SIZE_DP = 100;
+    public static final int DEFAULT_SIZE_DP = 40;
+    /** Shared by the native renderer and the customize preview. */
+    public static final float ITEM_SIZE_SCALE = 0.55f;
+
     private static final String PREFS = "armor_hud_settings";
     private static final String VISIBLE_SLOTS = "visible_slots";
     private static final String DURABILITY = "durability";
@@ -79,14 +85,18 @@ public final class ArmorHudSettings {
         ArmorHudMod.syncSettings(context);
     }
 
+    public static int clampSizeDp(int sizeDp) {
+        return clamp(sizeDp, MIN_SIZE_DP, MAX_SIZE_DP);
+    }
+
     public static int getSizeDp(Context context) {
-        return clamp(InbuiltModManager.getInstance(context)
-                .getOverlayButtonSize(ModIds.ARMOR_HUD, 40), 32, 96);
+        return clampSizeDp(InbuiltModManager.getInstance(context)
+                .getOverlayButtonSize(ModIds.ARMOR_HUD, DEFAULT_SIZE_DP));
     }
 
     public static void setSizeDp(Context context, int sizeDp) {
         InbuiltModManager.getInstance(context)
-                .setOverlayButtonSize(ModIds.ARMOR_HUD, clamp(sizeDp, 32, 96), true);
+                .setOverlayButtonSize(ModIds.ARMOR_HUD, clampSizeDp(sizeDp), true);
         ArmorHudMod.syncSettings(context);
     }
 
@@ -132,7 +142,7 @@ public final class ArmorHudSettings {
     public static void reset(Context context) {
         prefs(context).edit().clear().commit();
         InbuiltModManager manager = InbuiltModManager.getInstance(context);
-        manager.setOverlayButtonSize(ModIds.ARMOR_HUD, 40, true);
+        manager.setOverlayButtonSize(ModIds.ARMOR_HUD, DEFAULT_SIZE_DP, true);
         manager.setOverlayButtonOpacity(ModIds.ARMOR_HUD, 100, true);
         sync(context);
     }
@@ -184,7 +194,7 @@ public final class ArmorHudSettings {
             InbuiltModManager manager = InbuiltModManager.getInstance(context);
             if (values.containsKey("size_dp")) {
                 manager.setOverlayButtonSize(ModIds.ARMOR_HUD,
-                        clamp(values.getInt("size_dp"), 32, 96), true);
+                        clampSizeDp(values.getInt("size_dp")), true);
             }
             if (values.containsKey("opacity")) {
                 manager.setOverlayButtonOpacity(ModIds.ARMOR_HUD,

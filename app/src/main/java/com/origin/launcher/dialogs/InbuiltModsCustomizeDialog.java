@@ -444,14 +444,19 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
         return list;
     }
 
-    @Override public int getSizeDp(String id) { return clampSize(modSizes.getOrDefault(id, DEFAULT_SIZE_DP)); }
+    @Override public int getSizeDp(String id) {
+        if (ModIds.ARMOR_HUD.equals(id)) return ArmorHudSettings.getSizeDp(getContext());
+        return clampSize(modSizes.getOrDefault(id, DEFAULT_SIZE_DP));
+    }
     @Override public int getOpacity(String id) { return clampOpacity(modOpacity.getOrDefault(id, DEFAULT_OPACITY)); }
 
     @Override
     public void onSizeChanged(String id, int sizeDp) {
         if (isResetting) return;
-        int clamped = clampSize(sizeDp);
+        boolean armorHud = ModIds.ARMOR_HUD.equals(id);
+        int clamped = armorHud ? ArmorHudSettings.clampSizeDp(sizeDp) : clampSize(sizeDp);
         modSizes.put(id, clamped);
+        if (armorHud) ArmorHudSettings.setSizeDp(getContext(), clamped);
         View btn = modButtons.get(id);
         if (btn != null) {
             FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) btn.getLayoutParams();

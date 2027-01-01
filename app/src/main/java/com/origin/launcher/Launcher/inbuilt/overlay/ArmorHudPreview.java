@@ -40,7 +40,9 @@ public final class ArmorHudPreview extends View {
     }
 
     private float cellSize() {
-        return dp(Math.max(18f, sizeDp * 0.55f));
+        // Match the native renderer's ItemSizeScale instead of imposing a
+        // separate 18 dp floor that made the smallest setting look oversized.
+        return dp(Math.max(1f, sizeDp * ArmorHudSettings.ITEM_SIZE_SCALE));
     }
 
     private int visibleCount() {

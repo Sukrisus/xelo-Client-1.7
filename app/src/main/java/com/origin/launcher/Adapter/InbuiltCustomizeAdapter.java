@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.origin.launcher.R;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.manager.ArmorHudSettings;
 import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
@@ -152,7 +153,7 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
             h.icon.setVisibility(View.VISIBLE);
         }
 
-        h.sizeSeek.setProgress(sizeToProgress(sizeDp));
+        h.sizeSeek.setProgress(sizeToProgress(sizeDp, item.id));
         h.opacitySeek.setProgress(opacityToProgress(opacity));
 
         h.icon.setOnClickListener(v -> callback.onItemClicked(item.id));
@@ -160,7 +161,7 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
 
         h.sizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int newSize = progressToSize(progress);
+                int newSize = progressToSize(progress, item.id);
                 callback.onSizeChanged(item.id, newSize);
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
@@ -328,14 +329,26 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
         return items.size();
     }
 
-    private int sizeToProgress(int sizeDp) {
-        float t = (sizeDp - minSizeDp) / (float) (maxSizeDp - minSizeDp);
+    private int minSizeFor(String id) {
+        return ModIds.ARMOR_HUD.equals(id) ? ArmorHudSettings.MIN_SIZE_DP : minSizeDp;
+    }
+
+    private int maxSizeFor(String id) {
+        return ModIds.ARMOR_HUD.equals(id) ? ArmorHudSettings.MAX_SIZE_DP : maxSizeDp;
+    }
+
+    private int sizeToProgress(int sizeDp, String id) {
+        int min = minSizeFor(id);
+        int max = maxSizeFor(id);
+        float t = (sizeDp - min) / (float) (max - min);
         return Math.round(t * seekMax);
     }
 
-    private int progressToSize(int progress) {
+    private int progressToSize(int progress, String id) {
+        int min = minSizeFor(id);
+        int max = maxSizeFor(id);
         float t = progress / (float) seekMax;
-        return minSizeDp + Math.round(t * (maxSizeDp - minSizeDp));
+        return min + Math.round(t * (max - min));
     }
 
     private int opacityToProgress(int opacity) {

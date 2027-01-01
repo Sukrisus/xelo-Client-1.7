@@ -40,6 +40,9 @@ constexpr char kLogTag[] = "XeloArmorHud";
 constexpr std::size_t SlotCount = 6;
 constexpr int kAllSlots = (1 << SlotCount) - 1;
 constexpr std::size_t MaxContainerSlots = 64;
+constexpr int MinSizeDp = 8;
+constexpr int MaxSizeDp = 100;
+constexpr float ItemSizeScale = 0.55f;
 constexpr float VanillaItemSize = 16.0f;
 constexpr float HotbarCellWidth = 20.0f;
 constexpr float HotbarCellHeight = 22.0f;
@@ -181,16 +184,17 @@ struct ActorEquipmentComponent {
 };
 static_assert(sizeof(ActorEquipmentComponent) == 0x10);
 
+// These layouts match MinecraftUIRenderContext::drawText. In particular,
+// TextMeasureData has no alignment member; alignment is passed separately in w5.
 struct TextMeasureData {
     float fontSize;
     float linePadding;
     bool renderShadow;
     bool showColorSymbol;
     bool hideHyphen;
-    std::int32_t alignment;
 };
-static_assert(sizeof(TextMeasureData) == 16);
-static_assert(offsetof(TextMeasureData, alignment) == 12);
+static_assert(sizeof(TextMeasureData) == 12);
+static_assert(offsetof(TextMeasureData, hideHyphen) == 10);
 
 struct CaretMeasureData {
     int position;
@@ -200,8 +204,8 @@ static_assert(sizeof(CaretMeasureData) == 8);
 
 enum class TextAlignment : std::int32_t { Left = 0, Right = 1, Center = 2 };
 
-using DrawTextFn = void (*)(void*, void*, const void*, std::string&&, const void*,
-        float, std::uint8_t, const void*, const void*);
+using DrawTextFn = void (*)(void*, void*, const RectangleArea&, std::string&&,
+        const Color&, float, TextAlignment, const TextMeasureData&, const CaretMeasureData&);
 using FinishFn = void (*)(void*);
 using FillRectangleFn = void (*)(void*, const RectangleArea&, const Color&, float);
 using ClippingRectangleFn = RectangleArea (*)(void*);
@@ -297,9 +301,10 @@ void removeHook(GHook& handle) {
 
 // HUDium's UiRenderPass.cpp captures the font before Finish and invokes its
 // callbacks with drawing set, preventing recursive UI render passes.
-void drawTextDetour(void* context, void* font, const void* rectangle, std::string&& text,
-                    const void* color, float alpha, std::uint8_t alignment,
-                    const void* measure, const void* caret) {
+void drawTextDetour(void* context, void* font, const RectangleArea& rectangle,
+                    std::string&& text, const Color& color, float alpha,
+                    TextAlignment alignment, const TextMeasureData& measure,
+                    const CaretMeasureData& caret) {
     if (!renderingArmorHud && context != nullptr) {
         capturedFontContext = context;
         capturedFont = font;
@@ -478,16 +483,19 @@ std::array<SlotConfig, SlotCount> makeSlotConfigs(const HudConfig& current,
 
     const float gap = 3.0f * scale;
     const float textHeight = 14.0f * scale;
-    float cell = std::clamp(current.sizeDp, 32, 96) * scale;
+    // Use the same item-size conversion as ArmorHudPreview. The old direct
+    // sizeDp * scale transform made even the minimum setting oversized.
+    float cell = std::max(1.0f, std::clamp(current.sizeDp, MinSizeDp, MaxSizeDp)
+            * ItemSizeScale * scale);
     const float surfaceWidth = full.x1 - full.x0;
     const float surfaceHeight = full.y1 - full.y0;
     if (current.horizontal) {
         const float available = surfaceWidth;
-        cell = std::max(8.0f, std::min(cell,
+        cell = std::max(1.0f, std::min(cell,
                 (available - gap * (visible.size() - 1)) / visible.size()));
     } else {
         const float available = surfaceHeight;
-        cell = std::max(8.0f, std::min(cell,
+        cell = std::max(1.0f, std::min(cell,
                 (available - textHeight - gap * (visible.size() - 1)) / visible.size()));
     }
     const float width = current.horizontal
@@ -613,13 +621,15 @@ void renderHud(void* context, void* font) {
     std::array<int, SlotCount> maximums{};
     for (std::size_t i = 0; i < SlotCount; ++i) {
         void* stack = stacks[i];
-        if (getStackItem(stack) != nullptr) {
+        void* item = getStackItem(stack);
+        if (item != nullptr) {
             damages[i] = std::max(0, getStackDamage(stack));
+            // ItemGetMaxDamage is a stack wrapper: its prologue resolves the
+            // weak item pointer and then invokes the item's virtual method.
             maximums[i] = api.maxDamage != nullptr
                     ? std::max(0, static_cast<int>(api.maxDamage(stack))) : 0;
         }
         const auto& slot = slots[i];
-        void* item = getStackItem(stack);
         if (!slot.enabled || item == nullptr || itemRenderer == nullptr || slot.size <= 0.0f) continue;
         const float x = full.x0 + slot.x * uiWidth / surface.x;
         const float y = full.y0 + slot.y * uiHeight / surface.y;
@@ -638,6 +648,7 @@ void renderHud(void* context, void* font) {
 
     // Xelo's existing durability bars and numeric labels remain available while
     // using the corrected UI text ABI and the font captured by the Drive hook.
+    bool drewText = false;
     for (std::size_t i = 0; i < SlotCount; ++i) {
         const auto& slot = slots[i];
         if (!slot.enabled || getStackItem(stacks[i]) == nullptr || maximums[i] <= 0) continue;
@@ -645,11 +656,11 @@ void renderHud(void* context, void* font) {
         const float y = full.y0 + slot.y * uiHeight / surface.y;
         const float width = slot.size * uiWidth / surface.x;
         const float height = slot.size * uiHeight / surface.y;
+        const float inset = std::min(2.0f * scale, width * 0.1f);
         const int safeDamage = std::clamp(damages[i], 0, maximums[i]);
         if (current.durability) {
             const float ratio = std::clamp(
                     static_cast<float>(maximums[i] - safeDamage) / maximums[i], 0.0f, 1.0f);
-            const float inset = 2.0f * scale;
             const float barY = y + height - 4.0f * scale;
             fillRectangle(context, {x + inset, x + width - inset, barY, barY + 2.0f * scale},
                     {0.0f, 0.0f, 0.0f, 1.0f}, opacity);
@@ -660,18 +671,22 @@ void renderHud(void* context, void* font) {
         if (current.numbers && font != nullptr && originalDrawText != nullptr) {
             const int remaining = std::max(0, maximums[i] - safeDamage);
             const int percentage = static_cast<int>(std::lround(remaining * 100.0 / maximums[i]));
-            const RectangleArea textRectangle{x + 2.0f * scale, x + width - 2.0f * scale,
+            const RectangleArea textRectangle{x + inset, x + width - inset,
                     y + height + 2.0f * scale, y + height + 14.0f * scale};
-            TextMeasureData measure{1.0f, 0.0f, false, false, false,
-                    static_cast<std::int32_t>(TextAlignment::Center)};
-            CaretMeasureData caret{0, false};
+            TextMeasureData measure{1.0f, 0.0f, false, false, false};
+            CaretMeasureData caret{-1, false};
             const Color textColor = colorFromArgb(current.textColor, opacity);
             std::string value = std::to_string(percentage) + "%";
-            originalDrawText(context, font, &textRectangle, std::move(value), &textColor,
-                    opacity, static_cast<std::uint8_t>(TextAlignment::Center), &measure, &caret);
-            if (api.flushText != nullptr) api.flushText(context, 0.0f, std::nullopt);
+            if (validRectangle(textRectangle)) {
+                originalDrawText(context, font, textRectangle, std::move(value), textColor,
+                        opacity, TextAlignment::Center, measure, caret);
+                drewText = true;
+            }
         }
     }
+    // Flush once after submitting the complete batch. Flushing inside the slot
+    // loop can discard earlier labels or leave the text queue in a bad state.
+    if (drewText && api.flushText != nullptr) api.flushText(context, 0.0f, std::nullopt);
 
     if (contextConstructed) destroyBaseActorRenderContext(baseActorRenderContext);
 }
@@ -812,7 +827,7 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ArmorHudMod_nati
     config.durability = durability == JNI_TRUE;
     config.numbers = numbers == JNI_TRUE;
     config.horizontal = horizontal == JNI_TRUE;
-    config.sizeDp = std::clamp(static_cast<int>(sizeDp), 32, 96);
+    config.sizeDp = std::clamp(static_cast<int>(sizeDp), MinSizeDp, MaxSizeDp);
     config.opacity = std::clamp(static_cast<int>(opacity), 20, 100);
     config.textColor = textColorValue;
     config.x = std::isfinite(x) && x >= 0.0f ? std::min(x, 10000.0f) : 24.0f;

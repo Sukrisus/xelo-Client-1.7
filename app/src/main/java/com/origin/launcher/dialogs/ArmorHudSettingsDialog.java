@@ -102,7 +102,8 @@ public final class ArmorHudSettingsDialog {
                 value -> ArmorHudSettings.setHorizontal(context, value));
 
         addColorPicker(context, content);
-        addSlider(context, content, "Item size", ArmorHudSettings.getSizeDp(context), 32, 96,
+        addSlider(context, content, "Item size", ArmorHudSettings.getSizeDp(context),
+                ArmorHudSettings.MIN_SIZE_DP, ArmorHudSettings.MAX_SIZE_DP,
                 value -> ArmorHudSettings.setSizeDp(context, value), value -> value + " dp");
         addSlider(context, content, "Opacity", ArmorHudSettings.getOpacity(context), 20, 100,
                 value -> ArmorHudSettings.setOpacity(context, value), value -> value + "%");
