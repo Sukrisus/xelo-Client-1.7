@@ -372,7 +372,7 @@ public class InbuiltModManager {
         final boolean result;
         switch (modId) {
             case ModIds.THIRD_PERSON_NAMETAG:
-                result = enabled ? NameTagMod.patch(appContext) : NameTagMod.unpatch();
+                result = enabled ? NameTagMod.patch() : NameTagMod.unpatch();
                 break;
             case ModIds.MOTION_BLUR:
                 MotionBlurMod.setAmount(getMotionBlurAmount());

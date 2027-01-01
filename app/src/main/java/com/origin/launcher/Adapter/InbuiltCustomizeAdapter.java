@@ -281,6 +281,13 @@ public class InbuiltCustomizeAdapter extends RecyclerView.Adapter<InbuiltCustomi
         return id;
     }
 
+    private String labelFor(String id, android.content.Context context) {
+        for (InbuiltMod mod : InbuiltModManager.getInstance(context).getAllMods(context)) {
+            if (mod.getId().equals(id)) return mod.getName();
+        }
+        return id;
+    }
+
     private void updateStyleButtons(VH h, boolean usePng) {
         styleToggleButton(h.btnStyleNative, !usePng);
         styleToggleButton(h.btnStylePng, usePng);
