@@ -298,6 +298,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
             case ModIds.FULLBRIGHT:
                 return R.drawable.ic_fullbright;
             case ModIds.FORCE_GLOBAL_RP:
+            case ModIds.DISABLE_VSYNC:
             case ModIds.INGAME_PACK_SWITCHER:
                 return R.drawable.ic_utility;
             case ModIds.KEYSTROKES:

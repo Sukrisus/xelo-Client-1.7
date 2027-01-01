@@ -17,6 +17,7 @@ public final class ModIds {
     public static final String ZOOM = "zoom";
     public static final String FPS_DISPLAY = "fps_display";
     public static final String CPS_DISPLAY = "cps_display";
+    public static final String DISABLE_VSYNC = "disable_vsync";
     public static final String ARMOR_HUD = "armor_hud";
     public static final String THIRD_PERSON_NAMETAG = "third_person_nametag";
     public static final String MOTION_BLUR = "motion_blur";
@@ -53,7 +54,7 @@ public final class ModIds {
             MOD_MENU, QUICK_DROP, HOTBAR_ONE, HOTBAR_TWO, HOTBAR_THREE, HOTBAR_FOUR,
             HOTBAR_FIVE, HOTBAR_SIX, HOTBAR_SEVEN, HOTBAR_EIGHT, HOTBAR_NINE,
             CAMERA_PERSPECTIVE, TOGGLE_HUD, AUTO_SPRINT, ZOOM, FPS_DISPLAY, CPS_DISPLAY,
-            ARMOR_HUD, THIRD_PERSON_NAMETAG, MOTION_BLUR, NO_FOG, FULLBRIGHT,
+            DISABLE_VSYNC, ARMOR_HUD, THIRD_PERSON_NAMETAG, MOTION_BLUR, NO_FOG, FULLBRIGHT,
             FORCE_GLOBAL_RP, INGAME_PACK_SWITCHER, NO_PARTICLES, NO_FLIPBOOK,
             NO_SHADOWS, BLOCK_OUTLINE, NO_WEATHER, NO_STARS, NO_SUN_MOON,
             NAMETAG_COLOR, HIT_COLOR, FOG_COLOR, SHADOW_COLOR_OVERRIDE,
@@ -80,7 +81,7 @@ public final class ModIds {
     /** Mods owned by the Modules screen, rather than the Touch Modules screen. */
     public static boolean isModulesScreenMod(String id) {
         return NO_FOG.equals(id) || FULLBRIGHT.equals(id) || FORCE_GLOBAL_RP.equals(id)
-                || INGAME_PACK_SWITCHER.equals(id) || ARMOR_HUD.equals(id)
+                || DISABLE_VSYNC.equals(id) || INGAME_PACK_SWITCHER.equals(id) || ARMOR_HUD.equals(id)
                 || THIRD_PERSON_NAMETAG.equals(id)
                 || isUnViableTweaks(id);
     }

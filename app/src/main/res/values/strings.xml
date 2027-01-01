@@ -144,6 +144,8 @@ main menu first</string>
 <string name="inbuilt_mod_no_fog_desc">Removes fog to improve visibility</string>
 <string name="inbuilt_mod_fullbright">Fullbright</string>
 <string name="inbuilt_mod_fullbright_desc">Makes dark areas fully visible</string>
+<string name="inbuilt_mod_disable_vsync">Disable V-Sync</string>
+<string name="inbuilt_mod_disable_vsync_desc">Allows uncapped rendering by disabling vertical synchronization</string>
 <string name="inbuilt_mod_force_global_rp">Force GlobalRP</string>
 <string name="inbuilt_mod_force_global_rp_desc">Forces global resource packs and Vibrant Visuals when servers restrict them</string>
 <string name="inbuilt_mod_ingame_pack_switcher">In-Game Pack Switcher</string>

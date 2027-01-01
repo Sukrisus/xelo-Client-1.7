@@ -309,7 +309,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         // patch set again after a name tag or visual-effect toggle.
         return ModIds.THIRD_PERSON_NAMETAG.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
                 || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId)
-                || ModIds.FORCE_GLOBAL_RP.equals(modId)
+                || ModIds.DISABLE_VSYNC.equals(modId) || ModIds.FORCE_GLOBAL_RP.equals(modId)
                 || ModIds.INGAME_PACK_SWITCHER.equals(modId) || ModIds.ARMOR_HUD.equals(modId)
                 || ModIds.isUnViableTweaks(modId);
     }

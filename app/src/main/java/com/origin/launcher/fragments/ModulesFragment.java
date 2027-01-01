@@ -481,6 +481,11 @@ public class ModulesFragment extends BaseThemedFragment {
             moduleItems.add(new ModuleItem("No Fog", "removes fog to improve visibility", ModIds.NO_FOG));
             moduleItems.add(new ModuleItem("Fullbright", "makes dark areas fully visible", ModIds.FULLBRIGHT));
             moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_disable_vsync),
+                    getString(R.string.inbuilt_mod_disable_vsync_desc),
+                    ModIds.DISABLE_VSYNC
+            ));
+            moduleItems.add(new ModuleItem(
                     getString(R.string.inbuilt_mod_force_global_rp),
                     getString(R.string.inbuilt_mod_force_global_rp_desc),
                     ModIds.FORCE_GLOBAL_RP

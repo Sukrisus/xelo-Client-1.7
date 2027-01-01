@@ -76,6 +76,7 @@ public class InbuiltModsActivity extends BaseThemedActivity {
                     && !ModIds.MOTION_BLUR.equals(mod.getId())
                     && !ModIds.NO_FOG.equals(mod.getId())
                     && !ModIds.FULLBRIGHT.equals(mod.getId())
+                    && !ModIds.DISABLE_VSYNC.equals(mod.getId())
                     && !ModIds.FORCE_GLOBAL_RP.equals(mod.getId())
                     && !ModIds.INGAME_PACK_SWITCHER.equals(mod.getId())
                     && !ModIds.ARMOR_HUD.equals(mod.getId())

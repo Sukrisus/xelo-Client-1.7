@@ -11,6 +11,7 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.DisableVSyncMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ForceGlobalRPMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.InGamePackSwitcherMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.UnViableTweaksMod;
@@ -488,6 +489,13 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.FULLBRIGHT)
         ));
         mods.add(new InbuiltMod(
+                ModIds.DISABLE_VSYNC,
+                context.getString(R.string.inbuilt_mod_disable_vsync),
+                context.getString(R.string.inbuilt_mod_disable_vsync_desc),
+                false,
+                addedMods.contains(ModIds.DISABLE_VSYNC)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.FORCE_GLOBAL_RP,
                 context.getString(R.string.inbuilt_mod_force_global_rp),
                 context.getString(R.string.inbuilt_mod_force_global_rp_desc),
@@ -788,6 +796,9 @@ public class InbuiltModManager {
             case ModIds.FULLBRIGHT:
                 result = FullbrightMod.setEnabled(enabled);
                 break;
+            case ModIds.DISABLE_VSYNC:
+                result = DisableVSyncMod.setEnabled(enabled);
+                break;
             case ModIds.FORCE_GLOBAL_RP:
                 result = ForceGlobalRPMod.setEnabled(enabled);
                 break;
@@ -841,6 +852,7 @@ public class InbuiltModManager {
         applyModPatch(ModIds.MOTION_BLUR);
         applyModPatch(ModIds.NO_FOG);
         applyModPatch(ModIds.FULLBRIGHT);
+        applyModPatch(ModIds.DISABLE_VSYNC);
         applyModPatch(ModIds.FORCE_GLOBAL_RP);
         applyModPatch(ModIds.INGAME_PACK_SWITCHER);
         applyModPatch(ModIds.NO_PARTICLES);
@@ -883,6 +895,7 @@ public class InbuiltModManager {
         if (!deferNativeRender) MotionBlurMod.disable();
         if (NoFogMod.isEnabled()) NoFogMod.setEnabled(false);
         if (FullbrightMod.isEnabled()) FullbrightMod.setEnabled(false);
+        if (DisableVSyncMod.isEnabled()) DisableVSyncMod.setEnabled(false);
         if (ForceGlobalRPMod.isEnabled()) ForceGlobalRPMod.setEnabled(false);
         if (InGamePackSwitcherMod.isEnabled()) InGamePackSwitcherMod.setEnabled(false);
         if (!deferNativeRender) UnViableTweaksMod.disableAll();
