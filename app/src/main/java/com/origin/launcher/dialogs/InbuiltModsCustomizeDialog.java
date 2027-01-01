@@ -313,12 +313,14 @@ public class InbuiltModsCustomizeDialog extends Dialog implements InbuiltCustomi
                 sx *= density;
                 sy *= density;
             }
-            if (sx >= 0f && sy >= 0f) {
+            final float positionX = sx;
+            final float positionY = sy;
+            if (positionX >= 0f && positionY >= 0f) {
                 grid.post(() -> {
                     int[] gridLocation = new int[2];
                     grid.getLocationOnScreen(gridLocation);
-                    btn.setX(sx - gridLocation[0]);
-                    btn.setY(sy - gridLocation[1]);
+                    btn.setX(positionX - gridLocation[0]);
+                    btn.setY(positionY - gridLocation[1]);
                 });
             }
         }
