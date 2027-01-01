@@ -24,13 +24,11 @@ target_include_directories(XeloOverlay PRIVATE
 
 find_library(log-lib log)
 find_library(egl-lib EGL)
-find_library(pthread-lib pthread)
 
 target_link_libraries(XeloOverlay
     PRIVATE
     preloader
     ${log-lib}
     ${egl-lib}
-    ${pthread-lib}
     dl
 )
