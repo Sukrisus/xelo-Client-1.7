@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_library(XeloOverlay SHARED
     src/common/transition.cpp
     src/common/game_signatures.cpp
+    src/common/egl_swap.cpp
     src/extras/extras.cpp
     src/zoom/zoom.cpp
     src/counter/fps.cpp

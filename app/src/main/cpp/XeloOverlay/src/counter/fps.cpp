@@ -1,11 +1,10 @@
 #include <jni.h>
 #include <android/log.h>
 #include <EGL/egl.h>
-#include <dlfcn.h>
 #include <chrono>
 #include <atomic>
 
-#include "pl/Gloss.h"
+#include "common/egl_swap.h"
 
 #define LOG_TAG "Xelocounter"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -19,22 +18,17 @@ static std::chrono::steady_clock::time_point g_lastFpsTime;
 static EGLContext g_targetContext = EGL_NO_CONTEXT;
 static EGLSurface g_targetSurface = EGL_NO_SURFACE;
 
-static EGLBoolean (*g_orig_eglSwapBuffers)(EGLDisplay, EGLSurface) = nullptr;
-
-static EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surf) {
-    if (!g_orig_eglSwapBuffers) return EGL_FALSE;
-    if (g_menuSuspended.load(std::memory_order_acquire)) {
-        return g_orig_eglSwapBuffers(dpy, surf);
-    }
+static void fpsSwapObserver(EGLDisplay dpy, EGLSurface surf) {
+    if (g_menuSuspended.load(std::memory_order_acquire)) return;
 
     EGLContext ctx = eglGetCurrentContext();
-    if (ctx == EGL_NO_CONTEXT) return g_orig_eglSwapBuffers(dpy, surf);
+    if (ctx == EGL_NO_CONTEXT) return;
 
     EGLint w = 0, h = 0;
     eglQuerySurface(dpy, surf, EGL_WIDTH, &w);
     eglQuerySurface(dpy, surf, EGL_HEIGHT, &h);
 
-    if (w < 500 || h < 500) return g_orig_eglSwapBuffers(dpy, surf);
+    if (w < 500 || h < 500) return;
 
     if (g_targetContext == EGL_NO_CONTEXT) {
         EGLint buf = 0;
@@ -57,56 +51,25 @@ static EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surf) {
             g_lastFpsTime = now;
         }
     }
-
-    return g_orig_eglSwapBuffers(dpy, surf);
-}
-
-static bool hookEglSwapBuffers() {
-    // Resolve EGL through the platform loader, not GlossHook's xdl linker.
-    // Keep the dlopen reference alive for as long as the hook is installed.
-    void* eglHandle = dlopen("libEGL.so", RTLD_NOW);
-    if (eglHandle == nullptr) {
-        const char* error = dlerror();
-        LOGE("Failed to open libEGL.so: %s", error != nullptr ? error : "unknown error");
-        return false;
-    }
-
-    void* swap = dlsym(eglHandle, "eglSwapBuffers");
-    if (swap == nullptr) {
-        const char* error = dlerror();
-        LOGE("Failed to find eglSwapBuffers: %s", error != nullptr ? error : "unknown error");
-        return false;
-    }
-
-    // Direct inline hooks do not require GlossHook's linker hooks.
-    GlossInit(false);
-    GHook h = GlossHook(swap, reinterpret_cast<void*>(&hook_eglSwapBuffers),
-            reinterpret_cast<void**>(&g_orig_eglSwapBuffers));
-    if (h == nullptr) {
-        LOGE("Failed to hook eglSwapBuffers");
-        return false;
-    }
-
-    LOGI("Successfully hooked eglSwapBuffers");
-    return true;
 }
 
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeInit(JNIEnv* env, jclass clazz) {
-    if (g_initialized) {
-        return JNI_TRUE;
-    }
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeInit(JNIEnv*, jclass) {
+    if (g_initialized) return JNI_TRUE;
 
     LOGI("Initializing FPS mod...");
+    g_lastFpsTime = std::chrono::steady_clock::now();
 
-    if (!hookEglSwapBuffers()) {
-        LOGE("Failed to hook eglSwapBuffers");
+    // Use the same swap hook as Disable V-Sync. Installing a second inline
+    // hook on eglSwapBuffers can replace or conflict with the first one.
+    if (!xelo::registerEglSwapObserver(fpsSwapObserver) ||
+            !xelo::installEglSwapHook()) {
+        LOGE("Failed to initialize shared eglSwapBuffers hook");
         return JNI_FALSE;
     }
 
-    g_lastFpsTime = std::chrono::steady_clock::now();
     g_initialized = true;
     LOGI("FPS mod initialized successfully");
     return JNI_TRUE;
@@ -119,12 +82,12 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeSet
 }
 
 JNIEXPORT jint JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeGetFps(JNIEnv* env, jclass clazz) {
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeGetFps(JNIEnv*, jclass) {
     return g_currentFps.load();
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeIsInitialized(JNIEnv* env, jclass clazz) {
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeIsInitialized(JNIEnv*, jclass) {
     return g_initialized ? JNI_TRUE : JNI_FALSE;
 }
 

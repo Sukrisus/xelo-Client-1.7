@@ -1,110 +1,60 @@
-// Disables the EGL vertical-sync interval on the game's render thread.
+// Disables EGL vertical synchronization immediately before each buffer swap.
 #include <jni.h>
-#include <android/log.h>
 #include <EGL/egl.h>
 
-#include <cstdint>
 #include <mutex>
 
-#include "common/game_signatures.h"
-#include "pl/Gloss.h"
+#include "common/egl_swap.h"
 
 namespace {
 
-constexpr char kLogTag[] = "XeloDisableVSync";
-
-using RenderLevelFn = void (*)(void*, void*, void*);
-
-RenderLevelFn originalRenderLevel = nullptr;
-GHook renderLevelHook = nullptr;
-std::mutex hookMutex;
 std::mutex stateMutex;
-
-// These values are protected by stateMutex. The render detour and JNI toggle
-// both use it so disabling cannot race with a frame that reapplies interval 0.
 bool enabled = false;
 bool restoreNeeded = false;
 int appliedInterval = -1; // -1 means this module has not changed EGL yet.
 
-bool applyVSyncLocked(bool disable) {
-    const int wanted = disable ? 0 : 1;
-    if (appliedInterval == wanted) return true;
-
-    // Do not touch EGL when the module was never responsible for the change.
-    if (!disable && appliedInterval != 0) {
-        appliedInterval = 1;
-        return true;
-    }
-
-    EGLDisplay display = eglGetCurrentDisplay();
+bool applyVSync(EGLDisplay display, bool disable) {
     if (display == EGL_NO_DISPLAY) return false;
+    const EGLint wanted = disable ? 0 : 1;
     if (eglSwapInterval(display, wanted) != EGL_TRUE) return false;
     appliedInterval = wanted;
     return true;
 }
 
-void renderLevelDetour(void* levelRenderer, void* screenContext, void* arg3) {
-    {
-        std::lock_guard<std::mutex> lock(stateMutex);
-        if (enabled) {
-            // The context is current on this render thread. Retry on every
-            // frame until the driver accepts the interval change.
-            applyVSyncLocked(true);
-        } else if (restoreNeeded && applyVSyncLocked(false)) {
-            restoreNeeded = false;
-        }
+void swapObserver(EGLDisplay display, EGLSurface) {
+    std::lock_guard<std::mutex> lock(stateMutex);
+    if (enabled) {
+        // Reapply on every swap. The game or another EGL client may restore
+        // interval 1 after the render callback, which would cap FPS again.
+        applyVSync(display, true);
+    } else if (restoreNeeded && applyVSync(display, false)) {
+        restoreNeeded = false;
     }
-    if (originalRenderLevel != nullptr) {
-        originalRenderLevel(levelRenderer, screenContext, arg3);
-    }
-}
-
-bool ensureHookLocked() {
-    if (renderLevelHook != nullptr) return originalRenderLevel != nullptr;
-
-    const std::uintptr_t address = xelo::resolveGameSignature(xelo::GameSignature::RenderLevel);
-    if (address == 0) {
-        __android_log_print(ANDROID_LOG_WARN, kLogTag,
-                "RenderLevel is unavailable for this game build");
-        return false;
-    }
-
-    // Direct inline hooks do not require GlossHook's linker hooks.
-    GlossInit(false);
-    GHook hook = GlossHook(reinterpret_cast<void*>(address),
-            reinterpret_cast<void*>(&renderLevelDetour),
-            reinterpret_cast<void**>(&originalRenderLevel));
-    if (hook == nullptr || originalRenderLevel == nullptr) {
-        if (hook != nullptr) GlossHookDelete(hook);
-        originalRenderLevel = nullptr;
-        __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Could not install RenderLevel hook");
-        return false;
-    }
-    renderLevelHook = hook;
-    return true;
 }
 
 bool setEnabled(bool value) {
     if (value) {
-        std::lock_guard<std::mutex> hookLock(hookMutex);
-        if (!ensureHookLocked()) return false;
-        std::lock_guard<std::mutex> stateLock(stateMutex);
+        if (!xelo::registerEglSwapObserver(swapObserver) ||
+                !xelo::installEglSwapHook()) {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(stateMutex);
         enabled = true;
         restoreNeeded = false;
-        // This may be called without a current EGL context. The render detour
-        // retries until it can apply the setting.
-        applyVSyncLocked(true);
+        // This may be called without a current EGL context. The swap observer
+        // retries with the real display on the render thread.
+        applyVSync(eglGetCurrentDisplay(), true);
         return true;
     }
 
-    std::lock_guard<std::mutex> stateLock(stateMutex);
+    std::lock_guard<std::mutex> lock(stateMutex);
     enabled = false;
     if (appliedInterval == 0) {
         restoreNeeded = true;
-        if (applyVSyncLocked(false)) restoreNeeded = false;
+        if (applyVSync(eglGetCurrentDisplay(), false)) restoreNeeded = false;
     }
-    // Keep the hook installed as a pass-through; the next render frame finishes
-    // restoration if this thread did not have a current EGL display.
+    // The shared hook remains installed as a pass-through. If no EGL context
+    // is current here, the next swap finishes restoring the original interval.
     return true;
 }
 
