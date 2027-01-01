@@ -159,6 +159,7 @@ static_assert(sizeof(ActorEquipmentComponent) == 0x10);
 
 using DrawTextFn = void (*)(void*, Font&, const Rectangle&, std::string&&,
         const Color&, float, TextAlignment, const TextMeasureData&, const CaretMeasureData&);
+using ClientUpdateFn = bool (*)(void*, bool, bool);
 using FinishFn = void (*)(void*);
 using FillRectangleFn = void (*)(void*, const Rectangle&, const Color&, float);
 using ClippingRectangleFn = Rectangle (*)(void*);
@@ -191,9 +192,12 @@ struct GameApi {
 
 GameApi api;
 DrawTextFn originalDrawText = nullptr;
+ClientUpdateFn originalClientUpdate = nullptr;
 FinishFn originalFinish = nullptr;
 GHook drawTextHook = nullptr;
+GHook clientUpdateHook = nullptr;
 GHook finishHook = nullptr;
+std::atomic<void*> activeClient{nullptr};
 std::atomic_bool ready{false};
 std::atomic_bool enabled{false};
 std::mutex initializationMutex;
@@ -367,6 +371,10 @@ void renderHud(void* context) {
     void* client = readValue<void*>(context,
             bedrocktools::sdk::offsets::MinecraftUIRenderContext::mClient);
     if (client == nullptr || api.localPlayer == nullptr) return;
+    // BedrockTools renders only the active client's UI pass. Without an update
+    // hook there is no active-client snapshot, so retain the safe fallback.
+    void* currentClient = activeClient.load(std::memory_order_acquire);
+    if (currentClient != nullptr && client != currentClient) return;
     void* player = api.localPlayer(client);
     if (player == nullptr) return;
 
@@ -485,6 +493,12 @@ void renderHud(void* context) {
     api.renderContextDtor(renderContext);
 }
 
+bool clientUpdateDetour(void* client, bool first, bool second) {
+    if (client != nullptr) activeClient.store(client, std::memory_order_release);
+    return originalClientUpdate != nullptr
+            ? originalClientUpdate(client, first, second) : false;
+}
+
 void finishDetour(void* context) {
     if (ready.load(std::memory_order_acquire) && enabled.load(std::memory_order_acquire)
             && !renderingArmorHud) {
@@ -542,6 +556,8 @@ bool initialize() {
             GameSignature::MinecraftUIRenderContextFinish);
     const std::uintptr_t textAddress = resolveArmorHudSignature(
             GameSignature::MinecraftUIRenderContextDrawText);
+    const std::uintptr_t clientUpdateAddress = resolveArmorHudSignature(
+            GameSignature::ClientInstanceUpdate);
 
     // Item rendering only needs the player, render context, item renderer and
     // finish hook. Equipment getters, scaling, background/durability drawing,
@@ -564,6 +580,12 @@ bool initialize() {
             drawTextHook, reinterpret_cast<void**>(&originalDrawText))) {
         __android_log_print(ANDROID_LOG_WARN, kLogTag,
                 "Armor HUD durability text is unavailable; item rendering kept");
+    }
+    if (clientUpdateAddress != 0 && !installHook(clientUpdateAddress,
+            reinterpret_cast<void*>(&clientUpdateDetour), clientUpdateHook,
+            reinterpret_cast<void**>(&originalClientUpdate))) {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                "Armor HUD active-client tracking unavailable; using all UI passes");
     }
     api = candidate;
     ready.store(true, std::memory_order_release);

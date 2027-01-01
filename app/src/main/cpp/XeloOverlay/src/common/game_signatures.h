@@ -29,6 +29,7 @@ enum class GameSignature {
     BaseActorRenderContextCtor,
     BaseActorRenderContextDtor,
     ItemRendererRenderGuiItemNew,
+    ClientInstanceUpdate,
 };
 
 // Resolves an ARM64 code signature only when libminecraftpe contains one match.
