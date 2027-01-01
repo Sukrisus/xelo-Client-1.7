@@ -55,6 +55,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     private final OnModToggleListener toggleListener;
     private final OnModSettingsListener settingsListener;
     private final Set<ViewHolder> boundHolders = new HashSet<>();
+    private final Set<String> animatedModIds = new HashSet<>();
     private int cardOpacity = 100;
     private boolean entranceAnimationsEnabled = true;
 
@@ -83,12 +84,20 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         boundHolders.add(holder);
-        holder.itemView.animate().cancel();
-        holder.modToggleButton.animate().cancel();
-        resetCardAnimation(holder);
+        ModEntry entry = mods.get(position);
+        boolean sameCard = holder.bound && entry.modId.equals(holder.modId);
+
+        // RecyclerView can bind an already visible holder again while the menu
+        // is changing layout. Do not cancel its animators or reset its alpha in
+        // that case: doing so produces the visible card flicker.
+        if (!sameCard) {
+            holder.itemView.animate().cancel();
+            holder.modToggleButton.animate().cancel();
+            resetCardAnimation(holder);
+        }
         applyCardBackground(holder.itemView);
 
-        ModEntry entry = mods.get(position);
+        holder.bound = true;
         holder.modId = entry.modId;
         holder.modName.setText(entry.modName);
         holder.modIcon.setImageResource(iconForMod(entry.modId));
@@ -104,13 +113,24 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         // Keep card tapping as an alternative to the single action button.
         holder.itemView.setOnClickListener(v -> toggleMod(holder));
         holder.modToggleButton.setOnClickListener(v -> toggleMod(holder));
-        if (entranceAnimationsEnabled) {
+        // An entrance is a one-shot event for this adapter, not a new animation
+        // every time a recycled holder is bound while scrolling.
+        if (entranceAnimationsEnabled && animatedModIds.add(entry.modId)) {
             animateCardEntrance(holder.itemView, position);
         }
     }
 
     public void setEntranceAnimationsEnabled(boolean enabled) {
         entranceAnimationsEnabled = enabled;
+        if (!enabled) {
+            // A settings transition must leave an already visible grid still,
+            // even if its first entrance animation had not finished yet.
+            for (ViewHolder holder : boundHolders) {
+                holder.itemView.animate().cancel();
+                holder.itemView.setAlpha(1f);
+                holder.itemView.setTranslationY(0f);
+            }
+        }
     }
 
     @Override
@@ -119,6 +139,8 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         holder.itemView.animate().cancel();
         holder.modToggleButton.animate().cancel();
         resetCardAnimation(holder);
+        holder.bound = false;
+        holder.modId = null;
         holder.modToggleButton.setOnClickListener(null);
         holder.modSettingsButton.setOnClickListener(null);
         holder.itemView.setOnClickListener(null);
@@ -159,7 +181,6 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
                 .setStartDelay(Math.min(position, 8) * 30L)
                 .setDuration(slideInDuration())
                 .setInterpolator(EASE_OUT)
-                .withLayer()
                 .start();
     }
 
@@ -189,7 +210,6 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
                 .setStartDelay(0)
                 .setDuration(TOGGLE_ANIMATION_DURATION)
                 .setInterpolator(EASE_OUT)
-                .withLayer()
                 .start();
     }
 
@@ -304,6 +324,7 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
         final Button modToggleButton;
         String modId;
         boolean enabled;
+        boolean bound;
 
         ViewHolder(View view) {
             super(view);

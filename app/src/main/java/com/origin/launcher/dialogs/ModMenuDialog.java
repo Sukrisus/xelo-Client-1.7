@@ -81,6 +81,7 @@ public class ModMenuDialog {
     private RecyclerView modGrid;
     private GridLayoutManager gridLayoutManager;
     private ModMenuAdapter modAdapter;
+    private int gridPage = -1;
     private int page = 1;
     private int panelOpacity = 100;
     private int cardOpacity = 100;
@@ -252,8 +253,12 @@ public class ModMenuDialog {
 
         gridLayoutManager = new GridLayoutManager(activity, 4);
         modGrid.setLayoutManager(gridLayoutManager);
-        modGrid.setHasFixedSize(false);
+        // Card heights and the viewport are fixed; changing the adapter should
+        // not trigger a second layout pass underneath the open animation.
+        modGrid.setHasFixedSize(true);
         modGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        gridPage = -1;
+        modAdapter = null;
 
         buildCategoryTabs();
         render();
@@ -336,7 +341,6 @@ public class ModMenuDialog {
                 .setStartDelay(0)
                 .setDuration(slideInDuration)
                 .setInterpolator(EASE_OUT)
-                .withLayer()
                 .start();
 
         if (categoryContent != null && !tabTransitionRunning) {
@@ -350,7 +354,6 @@ public class ModMenuDialog {
                     .setStartDelay(40)
                     .setDuration(slideInDuration)
                     .setInterpolator(EASE_OUT)
-                    .withLayer()
                     .start();
         }
     }
@@ -427,7 +430,6 @@ public class ModMenuDialog {
                         .alpha(1f)
                         .setDuration(180)
                         .setInterpolator(EASE_OUT)
-                        .withLayer()
                         .start();
             } else {
                 tab.setScaleX(1f);
@@ -479,7 +481,6 @@ public class ModMenuDialog {
                             .setStartDelay(0)
                             .setDuration(slideInDuration)
                             .setInterpolator(EASE_OUT)
-                            .withLayer()
                             .withEndAction(() -> {
                                 if (generation == tabAnimationGeneration) {
                                     categoryContent.setTranslationX(0f);
@@ -565,7 +566,6 @@ public class ModMenuDialog {
                             .setStartDelay(0)
                             .setDuration(slideInDuration)
                             .setInterpolator(EASE_OUT)
-                            .withLayer()
                             .withEndAction(() -> {
                                 if (generation == tabAnimationGeneration) {
                                     settingsTransitionRunning = false;
@@ -605,18 +605,27 @@ public class ModMenuDialog {
         moduleSettingsScroll.setVisibility(View.GONE);
         moduleSettingsContainer.removeAllViews();
 
-        List<ModMenuAdapter.ModEntry> entries = new ArrayList<>();
-        for (String modId : getModIdsForPage(page)) {
-            entries.add(new ModMenuAdapter.ModEntry(modId, getModLabel(modId)));
-        }
+        boolean sameGrid = gridPage == page && modAdapter != null
+                && modGrid.getAdapter() == modAdapter;
+        if (!sameGrid) {
+            List<ModMenuAdapter.ModEntry> entries = new ArrayList<>();
+            for (String modId : getModIdsForPage(page)) {
+                entries.add(new ModMenuAdapter.ModEntry(modId, getModLabel(modId)));
+            }
 
-        modAdapter = new ModMenuAdapter(entries,
-                InbuiltModManager.getInstance(activity), this::onModToggleChanged,
-                this::openModuleSettings);
+            modAdapter = new ModMenuAdapter(entries,
+                    InbuiltModManager.getInstance(activity), this::onModToggleChanged,
+                    this::openModuleSettings);
+            modAdapter.setCardOpacity(cardOpacity);
+            modGrid.setAdapter(modAdapter);
+            gridPage = page;
+            // Only a genuine page change resets the scroll position. Returning
+            // from a settings screen must preserve the user's place in the grid.
+            modGrid.scrollToPosition(0);
+        } else {
+            modAdapter.setCardOpacity(cardOpacity);
+        }
         modAdapter.setEntranceAnimationsEnabled(animateCards);
-        modAdapter.setCardOpacity(cardOpacity);
-        modGrid.setAdapter(modAdapter);
-        modGrid.scrollToPosition(0);
         updateGridColumns();
     }
 
@@ -905,7 +914,6 @@ public class ModMenuDialog {
                 .setStartDelay(Math.min(moduleSettingsContainer.getChildCount(), 5) * 35L)
                 .setDuration(slideInDuration)
                 .setInterpolator(EASE_OUT)
-                .withLayer()
                 .start();
     }
 
@@ -948,7 +956,6 @@ public class ModMenuDialog {
                 .setStartDelay(0)
                 .setDuration(slideOutDuration)
                 .setInterpolator(EASE_IN)
-                .withLayer()
                 .withEndAction(() -> {
                     if (closingDialog.isShowing()) closingDialog.dismiss();
                 })
