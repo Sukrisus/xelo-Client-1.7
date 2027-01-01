@@ -295,7 +295,12 @@ void* stackItem(void* stack) {
 
 bool equipmentStacks(void* player, std::array<void*, kSlotCount>& stacks) {
     stacks.fill(nullptr);
-    if (player == nullptr || api.offhandItem == nullptr || api.carriedItem == nullptr) return false;
+    if (player == nullptr) return false;
+
+    // The main hand is useful even when the equipment component is unavailable.
+    // Keep armor/offhand lookup independent so one missing component cannot hide
+    // every other equipped item.
+    if (api.carriedItem != nullptr) stacks[5] = api.carriedItem(player);
 
     // Actor::mEntityContext leads to the entity context used by the existing
     // Xelo input module. Do not guess at armor slots if this component is absent.
@@ -303,13 +308,14 @@ bool equipmentStacks(void* player, std::array<void*, kSlotCount>& stacks) {
             + bedrocktools::sdk::offsets::Actor::mEntityContext;
     auto* equipment = bedrocktools::sdk::EntityStorageView(entityContext)
             .component<ActorEquipmentComponent>(bedrocktools::sdk::offsets::ActorEquipment::ComponentId);
-    if (equipment == nullptr) return false;
+    if (equipment == nullptr) return true;
 
     for (std::size_t slot = 0; slot < 4; ++slot) {
         stacks[slot] = containerStack(equipment->armorContainer, slot);
     }
-    if (equipment->hand != nullptr) stacks[4] = api.offhandItem(player);
-    stacks[5] = api.carriedItem(player);
+    if (equipment->hand != nullptr && api.offhandItem != nullptr) {
+        stacks[4] = api.offhandItem(player);
+    }
     return true;
 }
 
@@ -353,8 +359,8 @@ void renderHud(void* context) {
 
     const Rectangle clip = api.clippingRectangle != nullptr
             ? api.clippingRectangle(context) : Rectangle{0.0f, 1920.0f, 0.0f, 1080.0f};
-    if (!validRectangle(clip) || api.guiScale == nullptr) return;
-    float scale = api.guiScale(client);
+    if (!validRectangle(clip)) return;
+    float scale = api.guiScale != nullptr ? api.guiScale(client) : 1.0f;
     if (!std::isfinite(scale) || scale < 0.25f || scale > 8.0f) scale = 1.0f;
 
     std::vector<DrawSlot> slots;
@@ -513,27 +519,27 @@ bool initialize() {
     const std::uintptr_t textAddress = resolveArmorHudSignature(
             GameSignature::MinecraftUIRenderContextDrawText);
 
+    // Item rendering only needs the player, render context, item renderer and
+    // finish hook. Equipment getters, scaling, background/durability drawing,
+    // flushing and durability text are optional and guarded at their call sites.
     const bool complete = candidate.localPlayer && candidate.minecraftGame
-            && candidate.carriedItem && candidate.offhandItem && candidate.clippingRectangle
-            && candidate.guiScale && candidate.fillRectangle && candidate.renderContextCtor
-            && candidate.renderContextDtor && candidate.renderItem && candidate.damage
-            && candidate.maxDamage && candidate.flushImages && candidate.flushText
-            && finishAddress != 0 && textAddress != 0;
+            && candidate.clippingRectangle && candidate.renderContextCtor
+            && candidate.renderContextDtor && candidate.renderItem && finishAddress != 0;
     if (!complete) {
         __android_log_print(ANDROID_LOG_WARN, kLogTag,
                 "Armor HUD is unavailable for this game build; no hooks installed");
         return false;
     }
 
-    // Both hooks are required. If either installation fails, remove the other
-    // hook and leave vanilla rendering untouched.
+    // The finish hook drives item rendering and is required. The text hook only
+    // supplies a font for durability numbers, so a missing/failed text hook must
+    // not disable the rest of the HUD.
     if (!installHook(finishAddress, reinterpret_cast<void*>(&finishDetour),
             finishHook, reinterpret_cast<void**>(&originalFinish))) return false;
-    if (!installHook(textAddress, reinterpret_cast<void*>(&drawTextDetour),
+    if (textAddress != 0 && !installHook(textAddress, reinterpret_cast<void*>(&drawTextDetour),
             drawTextHook, reinterpret_cast<void**>(&originalDrawText))) {
-        removeHook(finishHook);
-        originalFinish = nullptr;
-        return false;
+        __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                "Armor HUD durability text is unavailable; item rendering kept");
     }
     api = candidate;
     ready.store(true, std::memory_order_release);
