@@ -338,24 +338,32 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         showEnabledOverlays();
     }
 
+    private void updateNativeRenderSuspension() {
+        modManager.setNativeRenderSuspended(modMenuOpen || customizeOpen);
+    }
+
     public void hideForModMenu() {
         modMenuOpen = true;
+        updateNativeRenderSuspension();
         hideAllOverlays();
     }
 
     public void showAfterModMenu() {
         modMenuOpen = false;
+        updateNativeRenderSuspension();
         if (customizeOpen) hideAllOverlays();
         else showEnabledOverlays();
     }
 
     public void hideForCustomize() {
         customizeOpen = true;
+        updateNativeRenderSuspension();
         hideAllOverlays();
     }
 
     public void showAfterCustomize() {
         customizeOpen = false;
+        updateNativeRenderSuspension();
         if (modMenuOpen) hideAllOverlays();
         else showEnabledOverlays();
     }

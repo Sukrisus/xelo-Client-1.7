@@ -31,6 +31,7 @@ using UpdateCameraFn = void (*)(void*, void*, void*);
 using SwapBuffersFn = EGLBoolean (*)(EGLDisplay, EGLSurface);
 
 std::atomic_bool enabled{false};
+std::atomic_bool menuSuspended{false};
 std::atomic<float> amountScale{1.0f};
 std::atomic_bool releaseRequested{false};
 std::atomic_bool resetRequested{false};
@@ -407,9 +408,11 @@ void drawBlend(GLuint destination, GLuint current, GLuint previous, float amount
 }
 
 void renderWorldBlur() {
-    if (!enabled.load(std::memory_order_acquire)) return;
+    if (!enabled.load(std::memory_order_acquire)
+            || menuSuspended.load(std::memory_order_acquire)) return;
     std::lock_guard<std::mutex> frameGuard(frameMutex);
-    if (!enabled.load(std::memory_order_acquire)) return;
+    if (!enabled.load(std::memory_order_acquire)
+            || menuSuspended.load(std::memory_order_acquire)) return;
     resetFrameHistoryIfRequested();
 
     EGLContext context = eglGetCurrentContext();
@@ -478,7 +481,8 @@ bool checkPresentationGlError(const char* operation) {
 }
 
 void renderPresentationBlur(EGLDisplay display, EGLSurface surface) {
-    if (!enabled.load(std::memory_order_acquire) || surface == EGL_NO_SURFACE) return;
+    if (!enabled.load(std::memory_order_acquire)
+            || menuSuspended.load(std::memory_order_acquire) || surface == EGL_NO_SURFACE) return;
     EGLContext context = eglGetCurrentContext();
     if (context == EGL_NO_CONTEXT || eglGetCurrentSurface(EGL_DRAW) != surface) return;
 
@@ -489,7 +493,8 @@ void renderPresentationBlur(EGLDisplay display, EGLSurface surface) {
         width < 64 || height < 64) return;
 
     std::lock_guard<std::mutex> frameGuard(frameMutex);
-    if (!enabled.load(std::memory_order_acquire)) return;
+    if (!enabled.load(std::memory_order_acquire)
+            || menuSuspended.load(std::memory_order_acquire)) return;
     resetFrameHistoryIfRequested();
 
     GlState state;
@@ -546,7 +551,8 @@ void renderPresentationBlur(EGLDisplay display, EGLSurface surface) {
 void renderLevelDetour(void* renderer, void* context, void* view) {
     if (renderLevelOriginal != nullptr) renderLevelOriginal(renderer, context, view);
     releaseResourcesIfRequested();
-    if (!enabled.load(std::memory_order_acquire)) return;
+    if (!enabled.load(std::memory_order_acquire)
+            || menuSuspended.load(std::memory_order_acquire)) return;
     updateCameraPosition(renderer);
     // The presentation hook is preferred because it sees the final image.
     // Keep the old world pass as a fallback if eglSwapBuffers could not hook.
@@ -555,7 +561,8 @@ void renderLevelDetour(void* renderer, void* context, void* view) {
 
 EGLBoolean swapBuffersDetour(EGLDisplay display, EGLSurface surface) {
     releaseResourcesIfRequested();
-    if (enabled.load(std::memory_order_acquire)) {
+    if (enabled.load(std::memory_order_acquire)
+            && !menuSuspended.load(std::memory_order_acquire)) {
         renderPresentationBlur(display, surface);
     }
     return originalSwapBuffers != nullptr ? originalSwapBuffers(display, surface) : EGL_FALSE;
@@ -564,7 +571,8 @@ EGLBoolean swapBuffersDetour(EGLDisplay display, EGLSurface surface) {
 void updateCameraDetour(void* camera, void* component, void* player) {
     if (updateCameraOriginal == nullptr) return;
     updateCameraOriginal(camera, component, player);
-    if (!enabled.load(std::memory_order_acquire) || camera == nullptr) return;
+    if (!enabled.load(std::memory_order_acquire)
+            || menuSuspended.load(std::memory_order_acquire) || camera == nullptr) return;
     std::array<float, 4> rotation{};
     std::memcpy(rotation.data(), static_cast<std::uint8_t*>(camera) + kCameraOrientationOffset,
             sizeof(rotation));
@@ -709,6 +717,14 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_MotionBlurMod_na
         __android_log_print(ANDROID_LOG_INFO, kLogTag, "Motion Blur disabled");
     }
     return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_MotionBlurMod_nativeSetMenuSuspended(
+        JNIEnv*, jclass, jboolean value) {
+    menuSuspended.store(value == JNI_TRUE, std::memory_order_release);
+    resetFrame.store(true, std::memory_order_release);
+    resetRequested.store(true, std::memory_order_release);
 }
 
 extern "C" JNIEXPORT void JNICALL

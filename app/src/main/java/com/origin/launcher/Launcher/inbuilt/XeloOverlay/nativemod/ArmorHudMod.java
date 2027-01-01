@@ -9,6 +9,7 @@ import com.origin.launcher.Launcher.inbuilt.manager.ArmorHudSettings;
 public final class ArmorHudMod {
     private static final String TAG = "XeloArmorHud";
     private static boolean enabled;
+    private static boolean menuSuspended;
 
     private ArmorHudMod() {}
 
@@ -16,6 +17,7 @@ public final class ArmorHudMod {
         if (!value && !enabled) return true;
         if (!InbuiltModsNative.loadLibrary()) return false;
         try {
+            nativeSetMenuSuspended(menuSuspended);
             boolean result = nativeSetEnabled(value);
             if (result) enabled = value;
             return result;
@@ -27,6 +29,16 @@ public final class ArmorHudMod {
 
     public static boolean isEnabled() {
         return enabled;
+    }
+
+    public static synchronized void setMenuSuspended(boolean value) {
+        menuSuspended = value;
+        if (!InbuiltModsNative.isLoaded()) return;
+        try {
+            nativeSetMenuSuspended(value);
+        } catch (LinkageError | RuntimeException error) {
+            Log.w(TAG, "Could not suspend Armor HUD", error);
+        }
     }
 
     /** Pushes the persisted editor values into the game process when it is ready. */
@@ -52,6 +64,7 @@ public final class ArmorHudMod {
     }
 
     private static native boolean nativeSetEnabled(boolean enabled);
+    private static native void nativeSetMenuSuspended(boolean suspended);
     private static native void nativeSetConfig(int visibleSlots, boolean showDurability,
             boolean showNumbers, boolean horizontal, int sizeDp, int opacity,
             int textColor, float x, float y);

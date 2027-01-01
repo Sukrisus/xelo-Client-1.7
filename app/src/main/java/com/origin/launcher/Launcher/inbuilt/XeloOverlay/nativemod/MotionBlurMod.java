@@ -7,6 +7,7 @@ public class MotionBlurMod {
 
     private static boolean loaded = false;
     private static boolean enabled = false;
+    private static boolean menuSuspended = false;
     private static float amount = 1.0f;
 
     private static synchronized boolean loadLibrary() {
@@ -25,6 +26,7 @@ public class MotionBlurMod {
         if (!NativeModRuntime.isGameProcessReady()) return false;
         if (!loadLibrary()) return false;
         try {
+            nativeSetMenuSuspended(menuSuspended);
             nativeSetAmount(amount);
         } catch (LinkageError | RuntimeException error) {
             // The amount is optional; do not block the existing enable/disable path.
@@ -52,6 +54,17 @@ public class MotionBlurMod {
         return enabled;
     }
 
+    /** Keeps GL resources alive while making every render detour a pass-through. */
+    public static synchronized void setMenuSuspended(boolean value) {
+        menuSuspended = value;
+        if (!loaded || !NativeModRuntime.isGameProcessReady()) return;
+        try {
+            nativeSetMenuSuspended(value);
+        } catch (LinkageError | RuntimeException error) {
+            Log.w(TAG, "Could not suspend Motion Blur", error);
+        }
+    }
+
     /** 50% preserves the original strength; 100% doubles it. */
     public static synchronized void setAmount(int percent) {
         amount = Math.max(0, Math.min(100, percent)) / 50.0f;
@@ -64,5 +77,6 @@ public class MotionBlurMod {
     }
 
     private static native boolean nativeSetEnabled(boolean enabled);
+    private static native void nativeSetMenuSuspended(boolean suspended);
     private static native void nativeSetAmount(float amount);
 }

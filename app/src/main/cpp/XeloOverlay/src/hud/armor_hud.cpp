@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -18,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include <bedrocktools/sdk/render/HashedString.hpp>
 #include <bedrocktools/sdk/input/EntityStorage.hpp>
 #include <bedrocktools/sdk/offsets/Entity.hpp>
 #include <bedrocktools/sdk/offsets/Inventory.hpp>
@@ -32,14 +34,21 @@
 namespace {
 
 using xelo::GameSignature;
-constexpr char kLogTag[] = "XeloArmorHud";
-constexpr int kSlotCount = 6;
-constexpr int kAllSlots = (1 << kSlotCount) - 1;
-constexpr std::size_t kMaxContainerSlots = 64;
-constexpr float kVanillaItemSize = 16.0f;
+using bedrocktools::sdk::HashedString;
 
-// The reference signature profile used by Xelo's ARM64 modules. A different
-// engine build is rejected before any hook is installed.
+constexpr char kLogTag[] = "XeloArmorHud";
+constexpr std::size_t SlotCount = 6;
+constexpr int kAllSlots = (1 << SlotCount) - 1;
+constexpr std::size_t MaxContainerSlots = 64;
+constexpr float VanillaItemSize = 16.0f;
+constexpr float HotbarCellWidth = 20.0f;
+constexpr float HotbarCellHeight = 22.0f;
+constexpr float HotbarItemInsetX = 2.0f;
+constexpr float HotbarItemInsetY = 3.0f;
+constexpr const char* HotbarTexturePath = "textures/ui/hotbar_1";
+
+// This is the exact ARM64 game profile used by the Drive reference. A
+// different engine build is rejected before any hook is installed.
 constexpr unsigned char kGameBuildId[] = {
     0xfe, 0x42, 0xaf, 0x05, 0x77, 0x97, 0x17, 0x40, 0xc9, 0x2f,
     0xf1, 0x8c, 0xd3, 0x29, 0x78, 0xef, 0x42, 0x87, 0xd8, 0x24
@@ -100,29 +109,19 @@ std::uintptr_t resolveArmorHudSignature(GameSignature signature) {
     return isGameAddress(address) ? address : 0;
 }
 
-#pragma pack(push, 4)
-struct Rectangle {
+// These layouts are copied from HUDium's ArmorHUD/UiRenderPass interface.
+struct RectangleArea {
     float x0;
     float x1;
     float y0;
     float y1;
 };
 
-class Font;
-struct TextMeasureData {
-    float fontSize;
-    float linePadding;
-    bool renderShadow;
-    bool showColorSymbol;
-    bool hideHyphen;
+struct UiVec2 {
+    float x;
+    float y;
 };
-struct CaretMeasureData {
-    int position;
-    bool shouldRender;
-};
-#pragma pack(pop)
 
-enum class TextAlignment : std::uint8_t { Left, Right, Center };
 struct Color {
     float r;
     float g;
@@ -130,27 +129,51 @@ struct Color {
     float a;
 };
 
-// Keep the small UI hashed-string ABI local; the HUD does not need the
-// BedrockTools module/runtime classes.
-struct HashedString {
-    std::uint64_t hash;
-    const char* data;
-    std::size_t size;
-    std::uint64_t padding;
-    std::uint32_t kind;
-    std::uint32_t reserved;
-    const HashedString* lastMatch;
+struct ClientTexture {
+    std::byte storage[24]{};
+};
 
-    explicit HashedString(const char* value)
-        : hash(0xCBF29CE484222325ULL), data(value),
-          size(value ? std::char_traits<char>::length(value) : 0), padding(0),
-          kind(1), reserved(0), lastMatch(nullptr) {
-        for (std::size_t i = 0; i < size; ++i) {
-            hash = static_cast<unsigned char>(data[i]) ^ (0x100000001B3ULL * hash);
-        }
+struct BedrockTextureData {
+    ClientTexture clientTexture;
+};
+
+enum class ResourceFileSystem : int {
+    UserPackage = 0
+};
+
+class ResourceLocation {
+public:
+    ResourceFileSystem fileSystem;
+    std::string path;
+    std::uint64_t pathHash;
+    std::uint64_t fullHash;
+
+    explicit ResourceLocation(std::string_view value)
+        : fileSystem(ResourceFileSystem::UserPackage),
+          path(value),
+          pathHash(computeHash(path)),
+          fullHash(pathHash ^ static_cast<std::uint64_t>(fileSystem)) {}
+
+private:
+    static std::uint64_t computeHash(std::string_view value) {
+        constexpr std::uint64_t offset = 1469598103934665603ULL;
+        constexpr std::uint64_t prime = 1099511628211ULL;
+        std::uint64_t hash = offset;
+        for (unsigned char ch : value) hash = static_cast<std::uint64_t>(ch) ^ (prime * hash);
+        return hash;
     }
 };
-static_assert(sizeof(HashedString) == 0x30, "Unexpected UI hashed-string layout");
+
+class TexturePtr {
+public:
+    std::shared_ptr<const BedrockTextureData> clientTexture;
+    std::shared_ptr<ResourceLocation> resourceLocation;
+
+    const ClientTexture& getClientTexture() const {
+        static const ClientTexture empty{};
+        return clientTexture ? clientTexture->clientTexture : empty;
+    }
+};
 
 struct ActorEquipmentComponent {
     void* hand;
@@ -158,11 +181,30 @@ struct ActorEquipmentComponent {
 };
 static_assert(sizeof(ActorEquipmentComponent) == 0x10);
 
-using DrawTextFn = void (*)(void*, Font&, const Rectangle&, std::string&&,
-        const Color&, float, TextAlignment, const TextMeasureData&, const CaretMeasureData&);
+struct TextMeasureData {
+    float fontSize;
+    float linePadding;
+    bool renderShadow;
+    bool showColorSymbol;
+    bool hideHyphen;
+    std::int32_t alignment;
+};
+static_assert(sizeof(TextMeasureData) == 16);
+static_assert(offsetof(TextMeasureData, alignment) == 12);
+
+struct CaretMeasureData {
+    int position;
+    bool shouldRender;
+};
+static_assert(sizeof(CaretMeasureData) == 8);
+
+enum class TextAlignment : std::int32_t { Left = 0, Right = 1, Center = 2 };
+
+using DrawTextFn = void (*)(void*, void*, const void*, std::string&&, const void*,
+        float, std::uint8_t, const void*, const void*);
 using FinishFn = void (*)(void*);
-using FillRectangleFn = void (*)(void*, const Rectangle&, const Color&, float);
-using ClippingRectangleFn = Rectangle (*)(void*);
+using FillRectangleFn = void (*)(void*, const RectangleArea&, const Color&, float);
+using ClippingRectangleFn = RectangleArea (*)(void*);
 using GuiScaleFn = float (*)(void*);
 using PointerFunctionFn = void* (*)(void*);
 using RenderContextCtorFn = void (*)(void*, void*, void*, void*);
@@ -172,11 +214,15 @@ using RenderItemFn = void (*)(void*, void*, void*, unsigned int, bool, unsigned 
 using DamageFn = short (*)(void*);
 struct NbtTreeKey {
     const char* data;
-    std::size_t length;
+    std::size_t len;
 };
 using NbtTreeFindFn = void* (*)(void*, const NbtTreeKey*);
 using FlushImagesFn = void (*)(void*, const Color&, float, const HashedString&);
 using FlushTextFn = void (*)(void*, float, std::optional<float>);
+using GetTextureFn = TexturePtr (*)(void*, const ResourceLocation&, bool);
+using DrawImageFn = void (*)(void*, const ClientTexture&, const UiVec2&, const UiVec2&,
+        const UiVec2&, const UiVec2&, bool);
+using RawNameFn = std::string (*)(void*);
 
 struct GameApi {
     PointerFunctionFn localPlayer = nullptr;
@@ -193,6 +239,9 @@ struct GameApi {
     DamageFn maxDamage = nullptr;
     FlushImagesFn flushImages = nullptr;
     FlushTextFn flushText = nullptr;
+    GetTextureFn getTexture = nullptr;
+    DrawImageFn drawImage = nullptr;
+    RawNameFn rawName = nullptr;
 };
 
 GameApi api;
@@ -202,6 +251,7 @@ GHook drawTextHook = nullptr;
 GHook finishHook = nullptr;
 std::atomic_bool ready{false};
 std::atomic_bool enabled{false};
+std::atomic_bool menuSuspended{false};
 std::mutex initializationMutex;
 
 struct HudConfig {
@@ -218,7 +268,7 @@ struct HudConfig {
 HudConfig config;
 std::mutex configMutex;
 
-thread_local Font* capturedFont = nullptr;
+thread_local void* capturedFont = nullptr;
 thread_local void* capturedFontContext = nullptr;
 thread_local bool renderingArmorHud = false;
 
@@ -245,13 +295,14 @@ void removeHook(GHook& handle) {
     handle = nullptr;
 }
 
-void drawTextDetour(void* context, Font& font, const Rectangle& rectangle,
-                    std::string&& text, const Color& color, float alpha,
-                    TextAlignment alignment, const TextMeasureData& measure,
-                    const CaretMeasureData& caret) {
+// HUDium's UiRenderPass.cpp captures the font before Finish and invokes its
+// callbacks with drawing set, preventing recursive UI render passes.
+void drawTextDetour(void* context, void* font, const void* rectangle, std::string&& text,
+                    const void* color, float alpha, std::uint8_t alignment,
+                    const void* measure, const void* caret) {
     if (!renderingArmorHud && context != nullptr) {
         capturedFontContext = context;
-        capturedFont = &font;
+        capturedFont = font;
     }
     if (originalDrawText != nullptr) {
         originalDrawText(context, font, rectangle, std::move(text), color, alpha,
@@ -259,44 +310,83 @@ void drawTextDetour(void* context, Font& font, const Rectangle& rectangle,
     }
 }
 
-bool validRectangle(const Rectangle& rectangle) {
-    return std::isfinite(rectangle.x0) && std::isfinite(rectangle.x1)
-            && std::isfinite(rectangle.y0) && std::isfinite(rectangle.y1)
-            && rectangle.x1 > rectangle.x0 && rectangle.y1 > rectangle.y0;
+bool validRectangle(const RectangleArea& area) {
+    return std::isfinite(area.x0) && std::isfinite(area.x1)
+            && std::isfinite(area.y0) && std::isfinite(area.y1)
+            && area.x1 > area.x0 && area.y1 > area.y0;
 }
 
-void fillRectangle(void* context, const Rectangle& rectangle, const Color& color, float alpha) {
-    if (context == nullptr || api.fillRectangle == nullptr || !validRectangle(rectangle)
-            || !std::isfinite(alpha) || alpha <= 0.0f) return;
-    api.fillRectangle(context, rectangle, color, std::clamp(alpha, 0.0f, 1.0f));
+RectangleArea getFullClippingRectangle(void* context) {
+    if (context == nullptr || api.clippingRectangle == nullptr) return {};
+    return api.clippingRectangle(context);
+}
+
+TexturePtr getTexture(void* context, const ResourceLocation& location) {
+    if (context == nullptr || api.getTexture == nullptr) return {};
+    return api.getTexture(context, location, false);
+}
+
+void drawImage(void* context, const ClientTexture& texture, const UiVec2& position,
+               const UiVec2& size) {
+    if (context == nullptr || api.drawImage == nullptr) return;
+    static constexpr UiVec2 uv{0.0f, 0.0f};
+    static constexpr UiVec2 uvSize{1.0f, 1.0f};
+    api.drawImage(context, texture, position, size, uv, uvSize, false);
 }
 
 void flushImages(void* context) {
     if (context == nullptr || api.flushImages == nullptr) return;
     static const HashedString material("ui_flush");
-    api.flushImages(context, {1.0f, 1.0f, 1.0f, 1.0f}, 1.0f, material);
+    static constexpr Color color{1.0f, 1.0f, 1.0f, 1.0f};
+    api.flushImages(context, color, 1.0f, material);
 }
 
-// BedrockTools forces the item HUD shader to full opacity before submitting
-// item draws. Gameplay can otherwise have a zero HUD opacity even though the
-// editor preview renders normally.
+void fillRectangle(void* context, const RectangleArea& rectangle, const Color& color, float alpha) {
+    if (context == nullptr || api.fillRectangle == nullptr || !validRectangle(rectangle)
+            || !std::isfinite(alpha) || alpha <= 0.0f) return;
+    api.fillRectangle(context, rectangle, color, std::clamp(alpha, 0.0f, 1.0f));
+}
+
 void setHudOpacity(void* context, float opacity) {
-    if (context == nullptr) return;
+    if (context == nullptr || !std::isfinite(opacity)) return;
     void* screenContext = readValue<void*>(context,
             bedrocktools::sdk::offsets::ShulkerPreview::MinecraftUIRenderContextScreenContext);
     if (screenContext == nullptr) return;
-    void* constantBuffers = readValue<void*>(screenContext,
+    auto* constantBuffers = readValue<std::byte*>(screenContext,
             bedrocktools::sdk::offsets::ScreenContext::mActorShaderConstants);
     if (constantBuffers == nullptr) return;
-    void* shaderConstantBuffer = readValue<void*>(constantBuffers,
+    auto* shaderConstantBuffer = readValue<std::byte*>(constantBuffers,
             bedrocktools::sdk::offsets::ActorShaderConstants::mHudOpacity);
     if (shaderConstantBuffer == nullptr) return;
-    float* opacityPtr = readValue<float*>(shaderConstantBuffer,
+    auto* opacityPtr = readValue<float*>(shaderConstantBuffer,
             bedrocktools::sdk::offsets::ShaderConstant::mData);
-    if (opacityPtr == nullptr || *opacityPtr == opacity) return;
-    *opacityPtr = opacity;
-    *reinterpret_cast<std::uint8_t*>(static_cast<std::uint8_t*>(shaderConstantBuffer)
-            + bedrocktools::sdk::offsets::ShaderConstant::mDirty) = 1;
+    if (opacityPtr == nullptr) return;
+    if (*opacityPtr != opacity) {
+        *opacityPtr = opacity;
+        *reinterpret_cast<std::uint8_t*>(shaderConstantBuffer
+                + bedrocktools::sdk::offsets::ShaderConstant::mDirty) = 1;
+    }
+}
+
+void* getStackItem(void* stack) {
+    if (stack == nullptr) return nullptr;
+    void* counter = readValue<void*>(stack,
+            bedrocktools::sdk::offsets::ShulkerPreview::ItemStackBaseItem);
+    if (counter == nullptr) return nullptr;
+    return readValue<void*>(counter,
+            bedrocktools::sdk::offsets::ShulkerPreview::SharedCounterPointer);
+}
+
+bool needsTextureOpacityPass(void* stack) {
+    if (stack == nullptr || api.rawName == nullptr) return false;
+    const std::string name = api.rawName(stack);
+    return name == "leather_helmet" || name == "leather_chestplate"
+            || name == "leather_leggings" || name == "leather_boots"
+            || name == "firework_star" || name == "leather_horse_armor";
+}
+
+void destroyBaseActorRenderContext(void* context) {
+    if (context != nullptr && api.renderContextDtor != nullptr) api.renderContextDtor(context);
 }
 
 void* containerStack(void* container, std::size_t slot) {
@@ -307,34 +397,23 @@ void* containerStack(void* container, std::size_t slot) {
             bedrocktools::sdk::offsets::Inventory::FillingContainerItems + sizeof(void*));
     if (begin == 0 || end < begin || begin % alignof(void*) != 0) return nullptr;
     const auto span = end - begin;
-    if (span % bedrocktools::sdk::offsets::Inventory::ItemStackSize != 0) return nullptr;
-    const auto count = span / bedrocktools::sdk::offsets::Inventory::ItemStackSize;
-    if (count == 0 || count > kMaxContainerSlots || slot >= count) return nullptr;
-    return reinterpret_cast<void*>(begin + slot * bedrocktools::sdk::offsets::Inventory::ItemStackSize);
+    constexpr auto itemStackSize = bedrocktools::sdk::offsets::Inventory::ItemStackSize;
+    if (span % itemStackSize != 0) return nullptr;
+    const auto count = span / itemStackSize;
+    if (slot >= count || count > MaxContainerSlots) return nullptr;
+    return reinterpret_cast<void*>(begin + slot * itemStackSize);
 }
 
-void* stackItem(void* stack) {
-    if (stack == nullptr) return nullptr;
-    void* counter = readValue<void*>(stack,
-            bedrocktools::sdk::offsets::ShulkerPreview::ItemStackBaseItem);
-    return counter != nullptr
-            ? readValue<void*>(counter, bedrocktools::sdk::offsets::ShulkerPreview::SharedCounterPointer)
-            : nullptr;
-}
-
-// Match HUDium's ArmorHUD durability path: read the NBT tag instead of
-// treating ItemStackBase::mAuxValue as damage.
-int stackDamage(void* stack) {
+int getStackDamage(void* stack) {
     if (stack == nullptr || api.nbtTreeFind == nullptr) return 0;
     void* compound = readValue<void*>(stack,
             bedrocktools::sdk::offsets::ShulkerPreview::ItemStackBaseUserData);
     if (compound == nullptr) return 0;
 
     const NbtTreeKey key{"Damage", 6};
-    void* treeRoot = static_cast<std::uint8_t*>(compound)
-            + bedrocktools::sdk::offsets::ShulkerPreview::CompoundTagTreeRoot;
-    void* treeEnd = static_cast<std::uint8_t*>(compound)
-            + bedrocktools::sdk::offsets::ShulkerPreview::CompoundTagTreeEnd;
+    auto* compoundBytes = static_cast<std::byte*>(compound);
+    void* treeRoot = compoundBytes + bedrocktools::sdk::offsets::ShulkerPreview::CompoundTagTreeRoot;
+    void* treeEnd = compoundBytes + bedrocktools::sdk::offsets::ShulkerPreview::CompoundTagTreeEnd;
     void* node = api.nbtTreeFind(treeRoot, &key);
     if (node == nullptr || node == treeEnd) return 0;
 
@@ -346,40 +425,24 @@ int stackDamage(void* stack) {
     return std::max(0, static_cast<int>(damage));
 }
 
-bool equipmentStacks(void* player, std::array<void*, kSlotCount>& stacks) {
-    stacks.fill(nullptr);
-    if (player == nullptr) return false;
-
-    // The main hand is useful even when the equipment component is unavailable.
-    // Keep armor/offhand lookup independent so one missing component cannot hide
-    // every other equipped item.
+std::array<void*, SlotCount> getHudStacks(void* player) {
+    std::array<void*, SlotCount> stacks{};
+    if (player == nullptr) return stacks;
     if (api.carriedItem != nullptr) stacks[5] = api.carriedItem(player);
-
-    // Actor::mEntityContext leads to the entity context used by the existing
-    // Xelo input module. Do not guess at armor slots if this component is absent.
-    void* entityContext = static_cast<std::uint8_t*>(player)
+    auto* context = static_cast<std::byte*>(player)
             + bedrocktools::sdk::offsets::Actor::mEntityContext;
-    auto* equipment = bedrocktools::sdk::EntityStorageView(entityContext)
-            .component<ActorEquipmentComponent>(bedrocktools::sdk::offsets::ActorEquipment::ComponentId);
-    if (equipment == nullptr) return true;
-
+    const auto* equipment = bedrocktools::sdk::EntityStorageView(context)
+            .component<ActorEquipmentComponent>(
+                    bedrocktools::sdk::offsets::ActorEquipment::ComponentId);
+    if (equipment == nullptr) return stacks;
     for (std::size_t slot = 0; slot < 4; ++slot) {
         stacks[slot] = containerStack(equipment->armorContainer, slot);
     }
-    if (equipment->hand != nullptr && api.offhandItem != nullptr) {
+    if (api.offhandItem != nullptr && equipment->hand != nullptr) {
         stacks[4] = api.offhandItem(player);
     }
-    return true;
+    return stacks;
 }
-
-struct DrawSlot {
-    void* stack = nullptr;
-    float x = 0.0f;
-    float y = 0.0f;
-    float cell = 0.0f;
-    int damage = 0;
-    int maximum = 0;
-};
 
 Color colorFromArgb(int argb, float opacity) {
     const auto value = static_cast<std::uint32_t>(argb);
@@ -387,22 +450,77 @@ Color colorFromArgb(int argb, float opacity) {
         static_cast<float>((value >> 16) & 0xFF) / 255.0f,
         static_cast<float>((value >> 8) & 0xFF) / 255.0f,
         static_cast<float>(value & 0xFF) / 255.0f,
-        std::clamp(opacity / 100.0f, 0.0f, 1.0f),
+        std::clamp(opacity, 0.0f, 1.0f),
     };
 }
 
-void renderHud(void* context) {
+struct SlotConfig {
+    bool enabled = false;
+    bool durability = true;
+    float x = 0.0f;
+    float y = 0.0f;
+    float size = 0.0f;
+};
+
+// Keep Xelo's existing horizontal/vertical editor layout, but feed the Drive
+// renderer's per-slot configuration. The clipping rectangle is the surface
+// size because Xelo does not use HUDium's pl::modmenu surface provider.
+std::array<SlotConfig, SlotCount> makeSlotConfigs(const HudConfig& current,
+        const std::array<void*, SlotCount>& stacks, const RectangleArea& full, float scale) {
+    std::array<SlotConfig, SlotCount> result{};
+    std::vector<std::size_t> visible;
+    for (std::size_t i = 0; i < SlotCount; ++i) {
+        if ((current.visibleSlots & (1 << i)) != 0 && getStackItem(stacks[i]) != nullptr) {
+            visible.push_back(i);
+        }
+    }
+    if (visible.empty()) return result;
+
+    const float gap = 3.0f * scale;
+    const float textHeight = 14.0f * scale;
+    float cell = std::clamp(current.sizeDp, 32, 96) * scale;
+    const float surfaceWidth = full.x1 - full.x0;
+    const float surfaceHeight = full.y1 - full.y0;
+    if (current.horizontal) {
+        const float available = surfaceWidth;
+        cell = std::max(8.0f, std::min(cell,
+                (available - gap * (visible.size() - 1)) / visible.size()));
+    } else {
+        const float available = surfaceHeight;
+        cell = std::max(8.0f, std::min(cell,
+                (available - textHeight - gap * (visible.size() - 1)) / visible.size()));
+    }
+    const float width = current.horizontal
+            ? visible.size() * cell + (visible.size() - 1) * gap : cell;
+    const float height = current.horizontal ? cell + textHeight
+            : visible.size() * (cell + textHeight) + (visible.size() - 1) * gap;
+    float x = current.x * scale;
+    float y = current.y * scale;
+    x = std::clamp(x, 0.0f, std::max(0.0f, surfaceWidth - width));
+    y = std::clamp(y, 0.0f, std::max(0.0f, surfaceHeight - height));
+
+    for (std::size_t i = 0; i < visible.size(); ++i) {
+        auto& slot = result[visible[i]];
+        slot.enabled = true;
+        slot.durability = current.durability;
+        slot.x = x + (current.horizontal ? i * (cell + gap) : 0.0f);
+        slot.y = y + (current.horizontal ? 0.0f : i * (cell + textHeight + gap));
+        slot.size = cell;
+    }
+    return result;
+}
+
+void renderHud(void* context, void* font) {
     if (context == nullptr || !ready.load(std::memory_order_acquire)
-            || !enabled.load(std::memory_order_acquire) || renderingArmorHud) return;
+            || !enabled.load(std::memory_order_acquire)
+            || menuSuspended.load(std::memory_order_acquire)) return;
     void* client = readValue<void*>(context,
             bedrocktools::sdk::offsets::MinecraftUIRenderContext::mClient);
     if (client == nullptr || api.localPlayer == nullptr) return;
-    // Keystrokes owns the shared ClientInstance detour. Render only the client
-    // that actually updated; never fall back to rendering every UI pass.
     void* currentClient = nativeClientActiveClient();
     if (currentClient == nullptr || client != currentClient) return;
-    void* player = api.localPlayer(client);
-    if (player == nullptr) return;
+    void* localPlayer = api.localPlayer(client);
+    if (localPlayer == nullptr) return;
 
     HudConfig current;
     {
@@ -411,124 +529,163 @@ void renderHud(void* context) {
     }
     if (current.visibleSlots == 0 || current.opacity <= 0) return;
 
-    std::array<void*, kSlotCount> stacks{};
-    if (!equipmentStacks(player, stacks)) return;
-
-    const Rectangle clip = api.clippingRectangle != nullptr
-            ? api.clippingRectangle(context) : Rectangle{0.0f, 1920.0f, 0.0f, 1080.0f};
-    if (!validRectangle(clip)) return;
+    const auto stacks = getHudStacks(localPlayer);
+    const RectangleArea full = getFullClippingRectangle(context);
+    if (!validRectangle(full)) return;
     float scale = api.guiScale != nullptr ? api.guiScale(client) : 1.0f;
     if (!std::isfinite(scale) || scale < 0.25f || scale > 8.0f) scale = 1.0f;
+    const auto slots = makeSlotConfigs(current, stacks, full, scale);
 
-    std::vector<DrawSlot> slots;
-    slots.reserve(kSlotCount);
-    for (int i = 0; i < kSlotCount; ++i) {
-        if ((current.visibleSlots & (1 << i)) == 0 || stackItem(stacks[i]) == nullptr) continue;
-        DrawSlot slot;
-        slot.stack = stacks[i];
-        slot.damage = stackDamage(stacks[i]);
-        if (api.maxDamage != nullptr) slot.maximum = std::max(0, static_cast<int>(api.maxDamage(stacks[i])));
-        slot.damage = slot.maximum > 0 ? std::min(slot.damage, slot.maximum) : 0;
-        slots.push_back(slot);
-    }
-    if (slots.empty()) return;
+    const UiVec2 surface{full.x1 - full.x0, full.y1 - full.y0};
+    const float uiWidth = full.x1 - full.x0;
+    const float uiHeight = full.y1 - full.y0;
+    if (surface.x <= 0.0f || surface.y <= 0.0f) return;
 
-    const float gap = 3.0f * scale;
-    const float textHeight = 14.0f * scale;
-    float cell = std::clamp(current.sizeDp, 32, 96) * scale;
-    const std::size_t count = slots.size();
-    if (current.horizontal) {
-        const float available = clip.x1 - clip.x0;
-        cell = std::max(8.0f, std::min(cell, (available - gap * (count - 1)) / count));
-    } else {
-        const float available = clip.y1 - clip.y0;
-        cell = std::max(8.0f, std::min(cell, (available - textHeight - gap * (count - 1)) / count));
-    }
-    const float width = current.horizontal ? count * cell + (count - 1) * gap : cell;
-    const float height = current.horizontal ? cell + textHeight
-            : count * (cell + textHeight) + (count - 1) * gap;
-    float x = current.x * scale;
-    float y = current.y * scale;
-    x = std::clamp(x, clip.x0, std::max(clip.x0, clip.x1 - width));
-    y = std::clamp(y, clip.y0, std::max(clip.y0, clip.y1 - height));
-    for (std::size_t i = 0; i < count; ++i) {
-        slots[i].cell = cell;
-        slots[i].x = x + (current.horizontal ? i * (cell + gap) : 0.0f);
-        slots[i].y = y + (current.horizontal ? 0.0f : i * (cell + textHeight + gap));
-    }
-
+    alignas(16) std::byte baseActorRenderContext[
+            bedrocktools::sdk::offsets::ShulkerPreview::BaseActorRenderContextStorageSize]{};
+    void* itemRenderer = nullptr;
+    bool contextConstructed = false;
     void* screenContext = readValue<void*>(context,
             bedrocktools::sdk::offsets::ShulkerPreview::MinecraftUIRenderContextScreenContext);
     void* game = api.minecraftGame != nullptr ? api.minecraftGame(client) : nullptr;
-    if (screenContext == nullptr || game == nullptr || api.renderContextCtor == nullptr
-            || api.renderContextDtor == nullptr || api.renderItem == nullptr) return;
-
-    alignas(16) std::uint8_t renderContext[
-            bedrocktools::sdk::offsets::ShulkerPreview::BaseActorRenderContextStorageSize]{};
-    api.renderContextCtor(renderContext, screenContext, client, game);
-    void* itemRenderer = readValue<void*>(renderContext,
-            bedrocktools::sdk::offsets::ShulkerPreview::BaseActorRenderContextItemRenderer);
-    if (itemRenderer == nullptr) {
-        api.renderContextDtor(renderContext);
-        return;
+    if (screenContext != nullptr && game != nullptr && api.renderContextCtor != nullptr) {
+        api.renderContextCtor(baseActorRenderContext, screenContext, client, game);
+        contextConstructed = true;
+        itemRenderer = readValue<void*>(baseActorRenderContext,
+                bedrocktools::sdk::offsets::ShulkerPreview::BaseActorRenderContextItemRenderer);
     }
 
     const float opacity = std::clamp(current.opacity / 100.0f, 0.0f, 1.0f);
-    for (const auto& slot : slots) {
-        fillRectangle(context, {slot.x, slot.x + slot.cell, slot.y, slot.y + slot.cell},
-                {0.035f, 0.035f, 0.055f, 1.0f}, opacity * 0.72f);
-    }
-    flushImages(context);
-    setHudOpacity(context, 1.0f);
-    for (const auto& slot : slots) {
-        api.renderItem(itemRenderer, renderContext, slot.stack, 0, false, 0,
-                slot.x, slot.y, 1.0f, 1.0f, slot.cell / kVanillaItemSize);
-    }
-    flushImages(context);
+    bool renderedAny = false;
 
-    bool drewText = false;
-    Font* font = capturedFontContext == context ? capturedFont : nullptr;
-    for (const auto& slot : slots) {
-        if (current.durability && slot.maximum > 0) {
-            const float ratio = std::clamp(
-                    static_cast<float>(slot.maximum - slot.damage) / slot.maximum, 0.0f, 1.0f);
-            const float inset = 2.0f * scale;
-            const float barY = slot.y + slot.cell - 4.0f * scale;
-            fillRectangle(context, {slot.x + inset, slot.x + slot.cell - inset,
-                    barY, barY + 2.0f * scale}, {0.0f, 0.0f, 0.0f, 1.0f}, opacity);
-            const int barColor = ratio > 0.5f ? 0xFF35D07F : ratio > 0.25f ? 0xFFFFC107 : 0xFFFF5252;
-            fillRectangle(context, {slot.x + inset, slot.x + inset
-                    + (slot.cell - 2 * inset) * ratio, barY, barY + 2.0f * scale},
-                    colorFromArgb(barColor, 100.0f), opacity);
+    // HUDium's hotbar texture pass.
+    TexturePtr hotbarTexture = getTexture(context, ResourceLocation(HotbarTexturePath));
+    if (hotbarTexture.clientTexture) {
+        bool renderedBackground = false;
+        for (std::size_t i = 0; i < SlotCount; ++i) {
+            const auto& slot = slots[i];
+            if (!slot.enabled || slot.size <= 0.0f || getStackItem(stacks[i]) == nullptr) continue;
+            const float x = full.x0 + slot.x * uiWidth / surface.x;
+            const float y = full.y0 + slot.y * uiHeight / surface.y;
+            const float width = slot.size * uiWidth / surface.x;
+            const float height = slot.size * uiHeight / surface.y;
+            const float iconSize = std::max(1.0f, std::min(width, height));
+            const float backgroundWidth = iconSize * HotbarCellWidth / VanillaItemSize;
+            const float backgroundHeight = iconSize * HotbarCellHeight / VanillaItemSize;
+            const float backgroundX = x - iconSize * HotbarItemInsetX / VanillaItemSize;
+            const float backgroundY = y - iconSize * HotbarItemInsetY / VanillaItemSize;
+            if (!std::isfinite(backgroundX) || !std::isfinite(backgroundY)
+                    || !std::isfinite(backgroundWidth) || !std::isfinite(backgroundHeight)) continue;
+            drawImage(context, hotbarTexture.getClientTexture(),
+                    {backgroundX, backgroundY}, {backgroundWidth, backgroundHeight});
+            renderedBackground = true;
         }
-        if (current.numbers && slot.maximum > 0 && font != nullptr && originalDrawText != nullptr) {
-            const int remaining = std::max(0, slot.maximum - slot.damage);
-            const int percentage = static_cast<int>(std::lround(remaining * 100.0 / slot.maximum));
-            Rectangle textRectangle{slot.x + 2.0f * scale, slot.x + slot.cell - 2.0f * scale,
-                    slot.y + slot.cell + 2.0f * scale, slot.y + slot.cell + textHeight};
-            TextMeasureData measure{1.0f, 0.0f, false, false, false};
+        if (renderedBackground) flushImages(context);
+    }
+
+    setHudOpacity(context, opacity);
+    if (itemRenderer != nullptr && api.rawName != nullptr) {
+        bool renderedTexturePass = false;
+        // This is the reference's special texture-opacity pass for leather and
+        // firework items. Restore Xelo's configured opacity afterwards.
+        setHudOpacity(context, 90.0f);
+        for (std::size_t i = 0; i < SlotCount; ++i) {
+            const auto& slot = slots[i];
+            void* stack = stacks[i];
+            void* item = getStackItem(stack);
+            if (!slot.enabled || item == nullptr || slot.size <= 0.0f
+                    || !needsTextureOpacityPass(stack)) continue;
+            const float x = full.x0 + slot.x * uiWidth / surface.x;
+            const float y = full.y0 + slot.y * uiHeight / surface.y;
+            const float width = slot.size * uiWidth / surface.x;
+            const float height = slot.size * uiHeight / surface.y;
+            const float iconSize = std::max(1.0f, std::min(width, height));
+            if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(iconSize)) continue;
+            api.renderItem(itemRenderer, baseActorRenderContext, stack, 0, false, 0,
+                    x, y, 1.0f, 20.0f, iconSize / VanillaItemSize);
+            renderedTexturePass = true;
+        }
+        if (renderedTexturePass) flushImages(context);
+        setHudOpacity(context, opacity);
+    }
+
+    std::array<int, SlotCount> damages{};
+    std::array<int, SlotCount> maximums{};
+    for (std::size_t i = 0; i < SlotCount; ++i) {
+        void* stack = stacks[i];
+        if (getStackItem(stack) != nullptr) {
+            damages[i] = std::max(0, getStackDamage(stack));
+            maximums[i] = api.maxDamage != nullptr
+                    ? std::max(0, static_cast<int>(api.maxDamage(stack))) : 0;
+        }
+        const auto& slot = slots[i];
+        void* item = getStackItem(stack);
+        if (!slot.enabled || item == nullptr || itemRenderer == nullptr || slot.size <= 0.0f) continue;
+        const float x = full.x0 + slot.x * uiWidth / surface.x;
+        const float y = full.y0 + slot.y * uiHeight / surface.y;
+        const float width = slot.size * uiWidth / surface.x;
+        const float height = slot.size * uiHeight / surface.y;
+        const float iconSize = std::max(1.0f, std::min(width, height));
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(iconSize)) continue;
+
+        // Animation-specific signatures are optional in HUDium. Frame zero is
+        // the safe reference fallback when no animation profile is available.
+        api.renderItem(itemRenderer, baseActorRenderContext, stack, 0, false, 0,
+                x, y, 1.0f, 1.0f, iconSize / VanillaItemSize);
+        renderedAny = true;
+    }
+    if (renderedAny) flushImages(context);
+
+    // Xelo's existing durability bars and numeric labels remain available while
+    // using the corrected UI text ABI and the font captured by the Drive hook.
+    for (std::size_t i = 0; i < SlotCount; ++i) {
+        const auto& slot = slots[i];
+        if (!slot.enabled || getStackItem(stacks[i]) == nullptr || maximums[i] <= 0) continue;
+        const float x = full.x0 + slot.x * uiWidth / surface.x;
+        const float y = full.y0 + slot.y * uiHeight / surface.y;
+        const float width = slot.size * uiWidth / surface.x;
+        const float height = slot.size * uiHeight / surface.y;
+        const int safeDamage = std::clamp(damages[i], 0, maximums[i]);
+        if (current.durability) {
+            const float ratio = std::clamp(
+                    static_cast<float>(maximums[i] - safeDamage) / maximums[i], 0.0f, 1.0f);
+            const float inset = 2.0f * scale;
+            const float barY = y + height - 4.0f * scale;
+            fillRectangle(context, {x + inset, x + width - inset, barY, barY + 2.0f * scale},
+                    {0.0f, 0.0f, 0.0f, 1.0f}, opacity);
+            const int barColor = ratio > 0.5f ? 0xFF35D07F : ratio > 0.25f ? 0xFFFFC107 : 0xFFFF5252;
+            fillRectangle(context, {x + inset, x + inset + (width - 2 * inset) * ratio,
+                    barY, barY + 2.0f * scale}, colorFromArgb(barColor, 100.0f), opacity);
+        }
+        if (current.numbers && font != nullptr && originalDrawText != nullptr) {
+            const int remaining = std::max(0, maximums[i] - safeDamage);
+            const int percentage = static_cast<int>(std::lround(remaining * 100.0 / maximums[i]));
+            const RectangleArea textRectangle{x + 2.0f * scale, x + width - 2.0f * scale,
+                    y + height + 2.0f * scale, y + height + 14.0f * scale};
+            TextMeasureData measure{1.0f, 0.0f, false, false, false,
+                    static_cast<std::int32_t>(TextAlignment::Center)};
             CaretMeasureData caret{0, false};
+            const Color textColor = colorFromArgb(current.textColor, opacity);
             std::string value = std::to_string(percentage) + "%";
-            originalDrawText(context, *font, textRectangle, std::move(value),
-                    colorFromArgb(current.textColor, 100.0f), opacity,
-                    TextAlignment::Center, measure, caret);
-            drewText = true;
+            originalDrawText(context, font, &textRectangle, std::move(value), &textColor,
+                    opacity, static_cast<std::uint8_t>(TextAlignment::Center), &measure, &caret);
+            if (api.flushText != nullptr) api.flushText(context, 0.0f, std::nullopt);
         }
     }
-    if (drewText && api.flushText != nullptr) api.flushText(context, 0.0f, std::nullopt);
-    api.renderContextDtor(renderContext);
+
+    if (contextConstructed) destroyBaseActorRenderContext(baseActorRenderContext);
 }
 
 void finishDetour(void* context) {
-    if (ready.load(std::memory_order_acquire) && enabled.load(std::memory_order_acquire)
-            && !renderingArmorHud) {
+    if (!renderingArmorHud && context != nullptr) {
         renderingArmorHud = true;
-        renderHud(context);
+        void* font = capturedFontContext == context ? capturedFont : nullptr;
+        renderHud(context, font);
         renderingArmorHud = false;
-        if (capturedFontContext == context) {
-            capturedFont = nullptr;
-            capturedFontContext = nullptr;
-        }
+    }
+    if (capturedFontContext == context) {
+        capturedFont = nullptr;
+        capturedFontContext = nullptr;
     }
     if (originalFinish != nullptr) originalFinish(context);
 }
@@ -542,6 +699,7 @@ bool initialize() {
                 "Armor HUD requires the verified ARM64 game profile; vanilla rendering kept");
         return false;
     }
+
     GameApi candidate;
     candidate.localPlayer = reinterpret_cast<PointerFunctionFn>(resolveArmorHudSignature(
             GameSignature::ClientInstanceGetLocalPlayer));
@@ -571,20 +729,24 @@ bool initialize() {
             GameSignature::MinecraftUIRenderContextFlushImages));
     candidate.flushText = reinterpret_cast<FlushTextFn>(resolveArmorHudSignature(
             GameSignature::MinecraftUIRenderContextFlushText));
+    candidate.getTexture = reinterpret_cast<GetTextureFn>(resolveArmorHudSignature(
+            GameSignature::MinecraftUIRenderContextGetTexture));
+    candidate.drawImage = reinterpret_cast<DrawImageFn>(resolveArmorHudSignature(
+            GameSignature::MinecraftUIRenderContextDrawImage));
+    candidate.rawName = reinterpret_cast<RawNameFn>(resolveArmorHudSignature(
+            GameSignature::ItemStackBaseGetRawNameId));
     const std::uintptr_t finishAddress = resolveArmorHudSignature(
             GameSignature::MinecraftUIRenderContextFinish);
     const std::uintptr_t textAddress = resolveArmorHudSignature(
             GameSignature::MinecraftUIRenderContextDrawText);
 
-    // The ENTT equipment path and NBT durability reader are required. Do not
-    // enable a partially working HUD when any of these game functions is absent.
     const bool complete = candidate.localPlayer && candidate.minecraftGame
-            && candidate.carriedItem && candidate.offhandItem
-            && candidate.clippingRectangle && candidate.guiScale && candidate.fillRectangle
-            && candidate.renderContextCtor && candidate.renderContextDtor
-            && candidate.renderItem && candidate.nbtTreeFind && candidate.maxDamage
-            && candidate.flushImages && candidate.flushText && textAddress != 0
-            && finishAddress != 0;
+            && candidate.carriedItem && candidate.offhandItem && candidate.clippingRectangle
+            && candidate.guiScale && candidate.fillRectangle && candidate.renderContextCtor
+            && candidate.renderContextDtor && candidate.renderItem && candidate.nbtTreeFind
+            && candidate.maxDamage && candidate.flushImages && candidate.flushText
+            && candidate.getTexture && candidate.drawImage && candidate.rawName
+            && textAddress != 0 && finishAddress != 0;
     if (!complete) {
         __android_log_print(ANDROID_LOG_WARN, kLogTag,
                 "Armor HUD is unavailable for this game build; no hooks installed");
@@ -596,26 +758,25 @@ bool initialize() {
         return false;
     }
 
-    // Both rendering hooks are required: finish drives item rendering and draw
-    // text supplies the font used by durability labels. Roll back if either
-    // hook cannot be installed rather than enabling a partial HUD.
-    if (!installHook(textAddress, reinterpret_cast<void*>(&drawTextDetour),
-            drawTextHook, reinterpret_cast<void**>(&originalDrawText))) {
-        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                "Armor HUD text hook unavailable; Armor HUD remains disabled");
-        return false;
-    }
+    // Match UiRenderPass.cpp: install Finish first, then capture DrawText. If
+    // either hook fails, roll back both and leave vanilla rendering untouched.
     if (!installHook(finishAddress, reinterpret_cast<void*>(&finishDetour),
             finishHook, reinterpret_cast<void**>(&originalFinish))) {
-        removeHook(drawTextHook);
-        originalDrawText = nullptr;
         __android_log_print(ANDROID_LOG_ERROR, kLogTag,
                 "Armor HUD finish hook unavailable; Armor HUD remains disabled");
         return false;
     }
+    if (!installHook(textAddress, reinterpret_cast<void*>(&drawTextDetour),
+            drawTextHook, reinterpret_cast<void**>(&originalDrawText))) {
+        removeHook(finishHook);
+        originalFinish = nullptr;
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
+                "Armor HUD text hook unavailable; Armor HUD remains disabled");
+        return false;
+    }
     api = candidate;
     ready.store(true, std::memory_order_release);
-    __android_log_print(ANDROID_LOG_INFO, kLogTag, "Armor HUD native renderer initialized");
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "Armor HUD Drive renderer initialized");
     return true;
 }
 
@@ -633,6 +794,12 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ArmorHudMod_nati
     if (!initialize()) return JNI_FALSE;
     enabled.store(true, std::memory_order_release);
     return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ArmorHudMod_nativeSetMenuSuspended(
+        JNIEnv*, jclass, jboolean value) {
+    menuSuspended.store(value == JNI_TRUE, std::memory_order_release);
 }
 
 JNIEXPORT void JNICALL

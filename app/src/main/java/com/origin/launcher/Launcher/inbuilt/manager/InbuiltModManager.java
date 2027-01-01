@@ -19,6 +19,7 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.SkinLayersMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ViaMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NativeModRuntime;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ArmorHudMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FpsMod;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 
 import java.util.ArrayList;
@@ -62,6 +63,8 @@ public class InbuiltModManager {
     private final SharedPreferences prefs;
     private final Context appContext;
     private final Set<String> addedMods;
+    private final Set<String> nativeRenderSelectionSnapshot = new HashSet<>();
+    private boolean nativeRenderSuspended;
 
     private InbuiltModManager(Context context) {
         appContext = context;
@@ -403,6 +406,61 @@ public class InbuiltModManager {
         else removeAllPatches(appContext);
     }
 
+    private boolean isMenuSuspendedNativeMod(String modId) {
+        return ModIds.MOTION_BLUR.equals(modId) || ModIds.ARMOR_HUD.equals(modId)
+                || ModIds.isUnViableTweaks(modId);
+    }
+
+    private String[] menuSuspendedNativeModIds() {
+        return new String[]{ModIds.MOTION_BLUR, ModIds.ARMOR_HUD, ModIds.NO_PARTICLES,
+                ModIds.NO_FLIPBOOK, ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
+                ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
+                ModIds.SHADOW_COLOR_OVERRIDE};
+    }
+
+    private boolean deferNativeRenderPatch(String modId) {
+        return nativeRenderSuspended && isMenuSuspendedNativeMod(modId);
+    }
+
+    /**
+     * Temporarily makes native render hooks pass-throughs while a menu/editor is
+     * open. This does not alter the persisted selection or uninstall GL hooks.
+     */
+    public synchronized void setNativeRenderSuspended(boolean suspended) {
+        if (nativeRenderSuspended == suspended) return;
+        nativeRenderSuspended = suspended;
+        if (suspended) {
+            nativeRenderSelectionSnapshot.clear();
+            for (String modId : addedMods) {
+                if (isMenuSuspendedNativeMod(modId)) nativeRenderSelectionSnapshot.add(modId);
+            }
+            FpsMod.setMenuSuspended(true);
+            MotionBlurMod.setMenuSuspended(true);
+            UnViableTweaksMod.setMenuSuspended(true);
+            ArmorHudMod.setMenuSuspended(true);
+            return;
+        }
+
+        FpsMod.setMenuSuspended(false);
+        FpsMod.setEnabled(addedMods.contains(ModIds.FPS_DISPLAY));
+        MotionBlurMod.setMenuSuspended(false);
+        UnViableTweaksMod.setMenuSuspended(false);
+        ArmorHudMod.setMenuSuspended(false);
+        if (!NativeModRuntime.isGameProcessReady()) {
+            nativeRenderSelectionSnapshot.clear();
+            return;
+        }
+        for (String modId : menuSuspendedNativeModIds()) {
+            final boolean wasSelected = nativeRenderSelectionSnapshot.contains(modId);
+            final boolean isSelected = addedMods.contains(modId);
+            if (wasSelected == isSelected) continue;
+            if (!applyModPatch(modId)) {
+                Log.w(TAG, "Could not restore native render patch for " + modId);
+            }
+        }
+        nativeRenderSelectionSnapshot.clear();
+    }
+
     /** Changes one mod and restores the previous state if its native patch fails. */
     public boolean setModEnabled(String modId, boolean enabled) {
         final boolean previous = addedMods.contains(modId);
@@ -450,6 +508,7 @@ public class InbuiltModManager {
     /** Applies only the native side of one mod, without disturbing other modules. */
     public boolean applyModPatch(String modId) {
         if (!NativeModRuntime.isGameProcessReady()) return true;
+        if (deferNativeRenderPatch(modId)) return true;
         final boolean enabled = addedMods.contains(modId);
         final boolean result;
         switch (modId) {
@@ -486,6 +545,12 @@ public class InbuiltModManager {
                 // The first enable loads the library; push saved values afterwards too.
                 ArmorHudMod.syncSettings(appContext);
                 break;
+            case ModIds.FPS_DISPLAY:
+                // The overlay initializes the hook lazily; this only keeps its
+                // native pass-through gate in sync with the saved selection.
+                FpsMod.setEnabled(enabled);
+                result = true;
+                break;
             default:
                 // Java overlays and the existing Java modules are managed by their
                 // own overlay/lifecycle code.
@@ -503,6 +568,7 @@ public class InbuiltModManager {
         applySkinLayers();
         applyVia(context);
         FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
+        applyModPatch(ModIds.FPS_DISPLAY);
         applyModPatch(ModIds.THIRD_PERSON_NAMETAG);
         applyModPatch(ModIds.MOTION_BLUR);
         applyModPatch(ModIds.NO_FOG);
@@ -538,15 +604,17 @@ public class InbuiltModManager {
     public void removeAllPatches(Context context) {
         if (!NativeModRuntime.isGameProcessReady()) return;
         FreeLookMod.setEnabled(false);
+        FpsMod.setEnabled(false);
         ViaMod.setEnabled(context, false);
         SkinLayersMod.setEnabled(appContext, false);
         NameTagMod.unpatch();
-        MotionBlurMod.disable();
+        final boolean deferNativeRender = nativeRenderSuspended;
+        if (!deferNativeRender) MotionBlurMod.disable();
         if (NoFogMod.isEnabled()) NoFogMod.setEnabled(false);
         if (FullbrightMod.isEnabled()) FullbrightMod.setEnabled(false);
         if (ForceGlobalRPMod.isEnabled()) ForceGlobalRPMod.setEnabled(false);
-        UnViableTweaksMod.disableAll();
-        ArmorHudMod.setEnabled(false);
+        if (!deferNativeRender) UnViableTweaksMod.disableAll();
+        if (!deferNativeRender) ArmorHudMod.setEnabled(false);
     }
 
     public boolean isModAdded(String modId) {

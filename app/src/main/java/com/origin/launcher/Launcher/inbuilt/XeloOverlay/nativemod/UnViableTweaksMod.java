@@ -13,6 +13,7 @@ import java.util.Set;
 public final class UnViableTweaksMod {
     private static final String TAG = "XeloUnViableTweaks";
     private static final Set<String> enabledMods = new HashSet<>();
+    private static boolean menuSuspended;
 
     private UnViableTweaksMod() {}
 
@@ -21,6 +22,7 @@ public final class UnViableTweaksMod {
         if (!value && !enabledMods.contains(modId)) return true;
         if (!InbuiltModsNative.loadLibrary()) return false;
         try {
+            nativeSetMenuSuspended(menuSuspended);
             // Push colors/RGB flags before installing the first hooks. The
             // native feature flags themselves are changed only by this call.
             syncSettings(context);
@@ -38,6 +40,17 @@ public final class UnViableTweaksMod {
 
     public static synchronized boolean isEnabled(String modId) {
         return enabledMods.contains(modId);
+    }
+
+    /** Keeps installed GLES hooks as pass-throughs without clearing selections. */
+    public static synchronized void setMenuSuspended(boolean value) {
+        menuSuspended = value;
+        if (!InbuiltModsNative.isLoaded()) return;
+        try {
+            nativeSetMenuSuspended(value);
+        } catch (LinkageError | RuntimeException error) {
+            Log.w(TAG, "Could not suspend UnViableTweaks", error);
+        }
     }
 
     /** Pushes persisted color/RGB values into the game process when it is ready. */
@@ -73,6 +86,7 @@ public final class UnViableTweaksMod {
     }
 
     private static native boolean nativeSetEnabled(String modId, boolean enabled);
+    private static native void nativeSetMenuSuspended(boolean suspended);
     private static native void nativeSetConfig(boolean outlineRgb, int outlineColor,
             boolean nametagRgb, int nametagColor, int shadowColor);
     private static native void nativeDisableAll();

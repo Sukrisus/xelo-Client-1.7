@@ -12,6 +12,7 @@
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 static bool g_initialized = false;
+static std::atomic_bool g_menuSuspended{false};
 static std::atomic<int> g_frameCount{0};
 static std::atomic<int> g_currentFps{0};
 static std::chrono::steady_clock::time_point g_lastFpsTime;
@@ -22,6 +23,9 @@ static EGLBoolean (*g_orig_eglSwapBuffers)(EGLDisplay, EGLSurface) = nullptr;
 
 static EGLBoolean hook_eglSwapBuffers(EGLDisplay dpy, EGLSurface surf) {
     if (!g_orig_eglSwapBuffers) return EGL_FALSE;
+    if (g_menuSuspended.load(std::memory_order_acquire)) {
+        return g_orig_eglSwapBuffers(dpy, surf);
+    }
 
     EGLContext ctx = eglGetCurrentContext();
     if (ctx == EGL_NO_CONTEXT) return g_orig_eglSwapBuffers(dpy, surf);
@@ -106,6 +110,12 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeIni
     g_initialized = true;
     LOGI("FPS mod initialized successfully");
     return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_FpsMod_nativeSetMenuSuspended(
+        JNIEnv*, jclass, jboolean value) {
+    g_menuSuspended.store(value == JNI_TRUE, std::memory_order_release);
 }
 
 JNIEXPORT jint JNICALL

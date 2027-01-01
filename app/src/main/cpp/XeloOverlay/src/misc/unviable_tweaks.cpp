@@ -64,6 +64,7 @@ struct ConfigSnapshot {
 
 std::mutex g_configMutex;
 TweakConfig g_config;
+std::atomic_bool g_menuSuspended{false};
 
 ConfigSnapshot snapshotConfig() {
     std::lock_guard<std::mutex> lock(g_configMutex);
@@ -289,6 +290,7 @@ ProgState getState(GLuint program) {
 }
 
 bool shouldSkipDraw() {
+    if (g_menuSuspended.load(std::memory_order_acquire)) return false;
     ConfigSnapshot config = snapshotConfig();
     switch (getState(g_currentProgram.load()).skipKind) {
         case SKIP_PARTICLE: return config.noParticles;
@@ -304,6 +306,7 @@ bool shouldSkipDraw() {
 void hookGlUseProgram(GLuint program) {
     g_currentProgram.store(program);
     if (orig_glUseProgram) orig_glUseProgram(program);
+    if (g_menuSuspended.load(std::memory_order_acquire)) return;
     updateRgbColor();
 }
 
@@ -347,6 +350,10 @@ void hookGlDisable(GLenum capability) {
 
 void hookGlUniform4fv(GLint location, GLsizei count, const GLfloat* value) {
     if (!orig_glUniform4fv) return;
+    if (g_menuSuspended.load(std::memory_order_acquire)) {
+        orig_glUniform4fv(location, count, value);
+        return;
+    }
     if (location < 0 || !value || count <= 0) {
         orig_glUniform4fv(location, count, value);
         return;
@@ -616,6 +623,12 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMo
     g_config.nametagRgb = nametagRgb == JNI_TRUE;
     g_config.nametagColor = static_cast<std::uint32_t>(nametagColor);
     g_config.shadowColor = static_cast<std::uint32_t>(shadowColor);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_UnViableTweaksMod_nativeSetMenuSuspended(
+        JNIEnv*, jclass, jboolean value) {
+    g_menuSuspended.store(value == JNI_TRUE, std::memory_order_release);
 }
 
 extern "C" JNIEXPORT void JNICALL
