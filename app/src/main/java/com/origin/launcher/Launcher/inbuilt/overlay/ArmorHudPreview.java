@@ -40,9 +40,16 @@ public final class ArmorHudPreview extends View {
     }
 
     private float cellSize() {
-        // Match the native renderer's ItemSizeScale instead of imposing a
-        // separate 18 dp floor that made the smallest setting look oversized.
+        // Match the native renderer's ItemSizeScale and Android-density scale.
         return dp(Math.max(1f, sizeDp * ArmorHudSettings.ITEM_SIZE_SCALE));
+    }
+
+    private float gap() {
+        return dp(3);
+    }
+
+    private float textHeight() {
+        return dp(14);
     }
 
     private int visibleCount() {
@@ -57,13 +64,14 @@ public final class ArmorHudPreview extends View {
         float cell = cellSize();
         int count = Math.max(1, visibleCount());
         boolean horizontal = ArmorHudSettings.isHorizontal(getContext());
-        float gap = dp(4);
+        float gap = gap();
         int desiredWidth = horizontal
                 ? Math.round(count * cell + (count - 1) * gap + dp(8))
                 : Math.round(cell + dp(8));
         int desiredHeight = horizontal
-                ? Math.round(cell + dp(22) + dp(8))
-                : Math.round(count * (cell + dp(22)) + (count - 1) * gap + dp(8));
+                ? Math.round(cell + textHeight() + dp(8))
+                : Math.round(count * (cell + textHeight())
+                        + (count - 1) * gap + dp(8));
         setMeasuredDimension(resolveSize(desiredWidth, widthMeasureSpec),
                 resolveSize(desiredHeight, heightMeasureSpec));
     }
@@ -81,14 +89,14 @@ public final class ArmorHudPreview extends View {
         }
 
         float cell = cellSize();
-        float gap = dp(4);
+        float gap = gap();
         boolean horizontal = ArmorHudSettings.isHorizontal(getContext());
         int textColor = ArmorHudSettings.getTextColor(getContext());
         float index = 0;
         for (int i = 0; i < SLOTS.length; ++i) {
             if ((visible & SLOTS[i]) == 0) continue;
             float x = dp(4) + (horizontal ? index * (cell + gap) : 0);
-            float y = dp(4) + (horizontal ? 0 : index * (cell + gap + dp(22)));
+            float y = dp(4) + (horizontal ? 0 : index * (cell + gap + textHeight()));
             drawSlot(canvas, x, y, cell, LABELS[i], DURABILITY[i], textColor);
             index += 1f;
         }

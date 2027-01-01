@@ -54,6 +54,7 @@ public final class ArmorHudMod {
                     ArmorHudSettings.areDurabilityNumbersEnabled(context),
                     ArmorHudSettings.isHorizontal(context),
                     ArmorHudSettings.getSizeDp(context),
+                    ArmorHudSettings.getLayoutScale(context),
                     ArmorHudSettings.getOpacity(context),
                     ArmorHudSettings.getTextColor(context),
                     x < 0f ? 24f : x,
@@ -66,6 +67,6 @@ public final class ArmorHudMod {
     private static native boolean nativeSetEnabled(boolean enabled);
     private static native void nativeSetMenuSuspended(boolean suspended);
     private static native void nativeSetConfig(int visibleSlots, boolean showDurability,
-            boolean showNumbers, boolean horizontal, int sizeDp, int opacity,
-            int textColor, float x, float y);
+            boolean showNumbers, boolean horizontal, int sizeDp, float layoutScale,
+            int opacity, int textColor, float x, float y);
 }

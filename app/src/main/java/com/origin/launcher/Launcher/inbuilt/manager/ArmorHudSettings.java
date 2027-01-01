@@ -20,11 +20,16 @@ public final class ArmorHudSettings {
     public static final int MAINHAND = 1 << 5;
     public static final int ALL_SLOTS = HELMET | CHESTPLATE | LEGGINGS | BOOTS | OFFHAND | MAINHAND;
 
-    public static final int MIN_SIZE_DP = 8;
+    public static final int MIN_SIZE_DP = 4;
     public static final int MAX_SIZE_DP = 100;
     public static final int DEFAULT_SIZE_DP = 40;
     /** Shared by the native renderer and the customize preview. */
     public static final float ITEM_SIZE_SCALE = 0.55f;
+
+    /** Android density used by both the preview and the native HUD layout. */
+    public static float getLayoutScale(Context context) {
+        return context.getResources().getDisplayMetrics().density;
+    }
 
     private static final String PREFS = "armor_hud_settings";
     private static final String VISIBLE_SLOTS = "visible_slots";
@@ -46,11 +51,14 @@ public final class ArmorHudSettings {
     }
 
     public static int getVisibleSlots(Context context) {
+        Integer configured = ModConfigStore.getIntSetting(ModIds.ARMOR_HUD, "visible_slots", null);
+        if (configured != null) return configured & ALL_SLOTS;
         return prefs(context).getInt(VISIBLE_SLOTS, ALL_SLOTS) & ALL_SLOTS;
     }
 
     public static void setVisibleSlots(Context context, int slots) {
         prefs(context).edit().putInt(VISIBLE_SLOTS, slots & ALL_SLOTS).commit();
+        ModConfigStore.putSetting(ModIds.ARMOR_HUD, "visible_slots", slots & ALL_SLOTS);
         ArmorHudMod.syncSettings(context);
     }
 
@@ -59,29 +67,38 @@ public final class ArmorHudSettings {
     }
 
     public static boolean isDurabilityEnabled(Context context) {
-        return prefs(context).getBoolean(DURABILITY, true);
+        Boolean configured = ModConfigStore.getBooleanSetting(
+                ModIds.ARMOR_HUD, "durability", null);
+        return configured != null ? configured : prefs(context).getBoolean(DURABILITY, true);
     }
 
     public static void setDurabilityEnabled(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(DURABILITY, enabled).commit();
+        ModConfigStore.putSetting(ModIds.ARMOR_HUD, "durability", enabled);
         ArmorHudMod.syncSettings(context);
     }
 
     public static boolean areDurabilityNumbersEnabled(Context context) {
-        return prefs(context).getBoolean(NUMBERS, true);
+        Boolean configured = ModConfigStore.getBooleanSetting(
+                ModIds.ARMOR_HUD, "durability_numbers", null);
+        return configured != null ? configured : prefs(context).getBoolean(NUMBERS, true);
     }
 
     public static void setDurabilityNumbersEnabled(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(NUMBERS, enabled).commit();
+        ModConfigStore.putSetting(ModIds.ARMOR_HUD, "durability_numbers", enabled);
         ArmorHudMod.syncSettings(context);
     }
 
     public static boolean isHorizontal(Context context) {
-        return prefs(context).getBoolean(HORIZONTAL, true);
+        Boolean configured = ModConfigStore.getBooleanSetting(
+                ModIds.ARMOR_HUD, "horizontal", null);
+        return configured != null ? configured : prefs(context).getBoolean(HORIZONTAL, true);
     }
 
     public static void setHorizontal(Context context, boolean horizontal) {
         prefs(context).edit().putBoolean(HORIZONTAL, horizontal).commit();
+        ModConfigStore.putSetting(ModIds.ARMOR_HUD, "horizontal", horizontal);
         ArmorHudMod.syncSettings(context);
     }
 
@@ -112,35 +129,46 @@ public final class ArmorHudSettings {
     }
 
     public static int getTextColor(Context context) {
+        String configured = ModConfigStore.getStringSetting(
+                ModIds.ARMOR_HUD, "text_color", null);
         try {
-            return Color.parseColor(prefs(context).getString(TEXT_COLOR, "#FFFFFFFF"));
+            return Color.parseColor(configured != null
+                    ? configured : prefs(context).getString(TEXT_COLOR, "#FFFFFFFF"));
         } catch (RuntimeException error) {
             return Color.WHITE;
         }
     }
 
     public static void setTextColor(Context context, int color) {
-        prefs(context).edit().putString(TEXT_COLOR,
-                String.format(Locale.US, "#%08X", color)).commit();
+        String value = String.format(Locale.US, "#%08X", color);
+        prefs(context).edit().putString(TEXT_COLOR, value).commit();
+        ModConfigStore.putSetting(ModIds.ARMOR_HUD, "text_color", value);
         ArmorHudMod.syncSettings(context);
     }
 
     public static float getPositionX(Context context) {
-        return prefs(context).getFloat(POSITION_X, -1f);
+        Float configured = ModConfigStore.getFloatSetting(
+                ModIds.ARMOR_HUD, "position_x", null);
+        return configured != null ? configured : prefs(context).getFloat(POSITION_X, -1f);
     }
 
     public static float getPositionY(Context context) {
-        return prefs(context).getFloat(POSITION_Y, -1f);
+        Float configured = ModConfigStore.getFloatSetting(
+                ModIds.ARMOR_HUD, "position_y", null);
+        return configured != null ? configured : prefs(context).getFloat(POSITION_Y, -1f);
     }
 
     public static void setPosition(Context context, float x, float y) {
         if (Float.isNaN(x) || Float.isInfinite(x) || Float.isNaN(y) || Float.isInfinite(y)) return;
         prefs(context).edit().putFloat(POSITION_X, x).putFloat(POSITION_Y, y).commit();
+        ModConfigStore.putSetting(ModIds.ARMOR_HUD, "position_x", x);
+        ModConfigStore.putSetting(ModIds.ARMOR_HUD, "position_y", y);
         ArmorHudMod.syncSettings(context);
     }
 
     public static void reset(Context context) {
         prefs(context).edit().clear().commit();
+        ModConfigStore.clearSettings(ModIds.ARMOR_HUD);
         InbuiltModManager manager = InbuiltModManager.getInstance(context);
         manager.setOverlayButtonSize(ModIds.ARMOR_HUD, DEFAULT_SIZE_DP, true);
         manager.setOverlayButtonOpacity(ModIds.ARMOR_HUD, 100, true);
@@ -190,6 +218,37 @@ public final class ArmorHudSettings {
                 editor.putFloat(POSITION_Y, values.getFloat("position_y", -1f));
             }
             editor.commit();
+
+            // Keep the shared file authoritative when this snapshot arrives from
+            // the launcher process, not only in this process's preferences.
+            if (values.containsKey("visible_slots")) {
+                ModConfigStore.putSetting(ModIds.ARMOR_HUD, "visible_slots",
+                        values.getInt("visible_slots") & ALL_SLOTS);
+            }
+            if (values.containsKey("durability")) {
+                ModConfigStore.putSetting(ModIds.ARMOR_HUD, "durability",
+                        values.getBoolean("durability"));
+            }
+            if (values.containsKey("durability_numbers")) {
+                ModConfigStore.putSetting(ModIds.ARMOR_HUD, "durability_numbers",
+                        values.getBoolean("durability_numbers"));
+            }
+            if (values.containsKey("horizontal")) {
+                ModConfigStore.putSetting(ModIds.ARMOR_HUD, "horizontal",
+                        values.getBoolean("horizontal"));
+            }
+            if (values.containsKey("text_color")) {
+                ModConfigStore.putSetting(ModIds.ARMOR_HUD, "text_color",
+                        String.format(Locale.US, "#%08X", values.getInt("text_color")));
+            }
+            if (values.containsKey("position_x")) {
+                ModConfigStore.putSetting(ModIds.ARMOR_HUD, "position_x",
+                        values.getFloat("position_x", -1f));
+            }
+            if (values.containsKey("position_y")) {
+                ModConfigStore.putSetting(ModIds.ARMOR_HUD, "position_y",
+                        values.getFloat("position_y", -1f));
+            }
 
             InbuiltModManager manager = InbuiltModManager.getInstance(context);
             if (values.containsKey("size_dp")) {

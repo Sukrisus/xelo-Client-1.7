@@ -40,7 +40,7 @@ constexpr char kLogTag[] = "XeloArmorHud";
 constexpr std::size_t SlotCount = 6;
 constexpr int kAllSlots = (1 << SlotCount) - 1;
 constexpr std::size_t MaxContainerSlots = 64;
-constexpr int MinSizeDp = 8;
+constexpr int MinSizeDp = 4;
 constexpr int MaxSizeDp = 100;
 constexpr float ItemSizeScale = 0.55f;
 constexpr float VanillaItemSize = 16.0f;
@@ -204,8 +204,11 @@ static_assert(sizeof(CaretMeasureData) == 8);
 
 enum class TextAlignment : std::int32_t { Left = 0, Right = 1, Center = 2 };
 
-using DrawTextFn = void (*)(void*, void*, const RectangleArea&, std::string&&,
-        const Color&, float, TextAlignment, const TextMeasureData&, const CaretMeasureData&);
+// Keep the exact opaque ABI used by HUDium's UiRenderPass.cpp. The game
+// build resolves this function directly; do not substitute a C++ declaration
+// with a different parameter type here.
+using DrawTextFn = void (*)(void*, void*, const void*, std::string&&, const void*,
+        float, std::uint8_t, const void*, const void*);
 using FinishFn = void (*)(void*);
 using FillRectangleFn = void (*)(void*, const RectangleArea&, const Color&, float);
 using ClippingRectangleFn = RectangleArea (*)(void*);
@@ -264,6 +267,7 @@ struct HudConfig {
     bool numbers = true;
     bool horizontal = true;
     int sizeDp = 40;
+    float layoutScale = 1.0f;
     int opacity = 100;
     int textColor = static_cast<int>(0xFFFFFFFFu);
     float x = 24.0f;
@@ -301,10 +305,9 @@ void removeHook(GHook& handle) {
 
 // HUDium's UiRenderPass.cpp captures the font before Finish and invokes its
 // callbacks with drawing set, preventing recursive UI render passes.
-void drawTextDetour(void* context, void* font, const RectangleArea& rectangle,
-                    std::string&& text, const Color& color, float alpha,
-                    TextAlignment alignment, const TextMeasureData& measure,
-                    const CaretMeasureData& caret) {
+void drawTextDetour(void* context, void* font, const void* rectangle,
+                    std::string&& text, const void* color, float alpha,
+                    std::uint8_t alignment, const void* measure, const void* caret) {
     if (!renderingArmorHud && context != nullptr) {
         capturedFontContext = context;
         capturedFont = font;
@@ -540,7 +543,12 @@ void renderHud(void* context, void* font) {
     const auto stacks = getHudStacks(localPlayer);
     const RectangleArea full = getFullClippingRectangle(context);
     if (!validRectangle(full)) return;
-    float scale = api.guiScale != nullptr ? api.guiScale(client) : 1.0f;
+    // The customize preview uses Android density. Feed that same value from
+    // Java instead of mixing it with the game's separate GUI-scale setting.
+    float scale = current.layoutScale;
+    if (!std::isfinite(scale) || scale < 0.25f || scale > 8.0f) {
+        scale = api.guiScale != nullptr ? api.guiScale(client) : 1.0f;
+    }
     if (!std::isfinite(scale) || scale < 0.25f || scale > 8.0f) scale = 1.0f;
     const auto slots = makeSlotConfigs(current, stacks, full, scale);
 
@@ -671,15 +679,19 @@ void renderHud(void* context, void* font) {
         if (current.numbers && font != nullptr && originalDrawText != nullptr) {
             const int remaining = std::max(0, maximums[i] - safeDamage);
             const int percentage = static_cast<int>(std::lround(remaining * 100.0 / maximums[i]));
-            const RectangleArea textRectangle{x + inset, x + width - inset,
+            const RectangleArea textRectangle{x, x + width,
                     y + height + 2.0f * scale, y + height + 14.0f * scale};
-            TextMeasureData measure{1.0f, 0.0f, false, false, false};
-            CaretMeasureData caret{-1, false};
             const Color textColor = colorFromArgb(current.textColor, opacity);
+            // A stable stack address for Rectangle, Color, TextMeasureData,
+            // and CaretMeasureData avoids temporary ABI/lifetime ambiguity.
+            const RectangleArea rectangle = textRectangle;
+            const Color color = textColor;
+            const TextMeasureData measure{1.0f, 0.0f, false, false, false};
+            const CaretMeasureData caret{0, false};
             std::string value = std::to_string(percentage) + "%";
-            if (validRectangle(textRectangle)) {
-                originalDrawText(context, font, textRectangle, std::move(value), textColor,
-                        opacity, TextAlignment::Center, measure, caret);
+            if (validRectangle(rectangle)) {
+                originalDrawText(context, font, &rectangle, std::move(value), &color,
+                        opacity, static_cast<std::uint8_t>(TextAlignment::Left), &measure, &caret);
                 drewText = true;
             }
         }
@@ -694,13 +706,8 @@ void renderHud(void* context, void* font) {
 void finishDetour(void* context) {
     if (!renderingArmorHud && context != nullptr) {
         renderingArmorHud = true;
-        void* font = capturedFontContext == context ? capturedFont : nullptr;
-        renderHud(context, font);
+        renderHud(context, capturedFont);
         renderingArmorHud = false;
-    }
-    if (capturedFontContext == context) {
-        capturedFont = nullptr;
-        capturedFontContext = nullptr;
     }
     if (originalFinish != nullptr) originalFinish(context);
 }
@@ -820,14 +827,16 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ArmorHudMod_nati
 JNIEXPORT void JNICALL
 Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ArmorHudMod_nativeSetConfig(
         JNIEnv*, jclass, jint visibleSlots, jboolean durability, jboolean numbers,
-        jboolean horizontal, jint sizeDp, jint opacity, jint textColorValue,
-        jfloat x, jfloat y) {
+        jboolean horizontal, jint sizeDp, jfloat layoutScale,
+        jint opacity, jint textColorValue, jfloat x, jfloat y) {
     std::lock_guard<std::mutex> lock(configMutex);
     config.visibleSlots = visibleSlots & kAllSlots;
     config.durability = durability == JNI_TRUE;
     config.numbers = numbers == JNI_TRUE;
     config.horizontal = horizontal == JNI_TRUE;
     config.sizeDp = std::clamp(static_cast<int>(sizeDp), MinSizeDp, MaxSizeDp);
+    config.layoutScale = std::isfinite(layoutScale) && layoutScale >= 0.25f
+            && layoutScale <= 8.0f ? layoutScale : 1.0f;
     config.opacity = std::clamp(static_cast<int>(opacity), 20, 100);
     config.textColor = textColorValue;
     config.x = std::isfinite(x) && x >= 0.0f ? std::min(x, 10000.0f) : 24.0f;
