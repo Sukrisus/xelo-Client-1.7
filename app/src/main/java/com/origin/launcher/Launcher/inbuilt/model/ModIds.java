@@ -28,6 +28,7 @@ public final class ModIds {
     // LeviMenu toggle is named ingame_pack_switcher_toggle. Xelo uses the
     // native mod ID for this inbuilt selection.
     public static final String INGAME_PACK_SWITCHER = "ingame_pack_switcher";
+    public static final String FORCE_CLOSE_ORE_UI = "force_close_ore_ui";
 
     // UnViableTweaks. The first four IDs retain the old launcher config keys
     // so existing selections can be migrated instead of duplicated.
@@ -55,7 +56,7 @@ public final class ModIds {
             HOTBAR_FIVE, HOTBAR_SIX, HOTBAR_SEVEN, HOTBAR_EIGHT, HOTBAR_NINE,
             CAMERA_PERSPECTIVE, TOGGLE_HUD, AUTO_SPRINT, ZOOM, FPS_DISPLAY, CPS_DISPLAY,
             DISABLE_VSYNC, ARMOR_HUD, THIRD_PERSON_NAMETAG, MOTION_BLUR, NO_FOG, FULLBRIGHT,
-            FORCE_GLOBAL_RP, INGAME_PACK_SWITCHER, NO_PARTICLES, NO_FLIPBOOK,
+            FORCE_GLOBAL_RP, INGAME_PACK_SWITCHER, FORCE_CLOSE_ORE_UI, NO_PARTICLES, NO_FLIPBOOK,
             NO_SHADOWS, BLOCK_OUTLINE, NO_WEATHER, NO_STARS, NO_SUN_MOON,
             NAMETAG_COLOR, HIT_COLOR, FOG_COLOR, SHADOW_COLOR_OVERRIDE,
             KEYSTROKES, SKIN_LAYERS, VIA, FREELOOK

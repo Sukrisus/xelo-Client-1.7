@@ -12,6 +12,7 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.DisableVSyncMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ForceCloseOreUiMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ForceGlobalRPMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.InGamePackSwitcherMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.UnViableTweaksMod;
@@ -813,6 +814,9 @@ public class InbuiltModManager {
             case ModIds.INGAME_PACK_SWITCHER:
                 result = InGamePackSwitcherMod.setEnabled(enabled);
                 break;
+            case ModIds.FORCE_CLOSE_ORE_UI:
+                result = ForceCloseOreUiMod.setEnabled(enabled);
+                break;
             case ModIds.NO_PARTICLES:
             case ModIds.NO_FLIPBOOK:
             case ModIds.NO_SHADOWS:
@@ -863,6 +867,7 @@ public class InbuiltModManager {
         applyModPatch(ModIds.DISABLE_VSYNC);
         applyModPatch(ModIds.FORCE_GLOBAL_RP);
         applyModPatch(ModIds.INGAME_PACK_SWITCHER);
+        applyModPatch(ModIds.FORCE_CLOSE_ORE_UI);
         applyModPatch(ModIds.NO_PARTICLES);
         applyModPatch(ModIds.NO_FLIPBOOK);
         applyModPatch(ModIds.NO_SHADOWS);
@@ -906,6 +911,7 @@ public class InbuiltModManager {
         if (DisableVSyncMod.isEnabled()) DisableVSyncMod.setEnabled(false);
         if (ForceGlobalRPMod.isEnabled()) ForceGlobalRPMod.setEnabled(false);
         if (InGamePackSwitcherMod.isEnabled()) InGamePackSwitcherMod.setEnabled(false);
+        if (ForceCloseOreUiMod.isEnabled()) ForceCloseOreUiMod.setEnabled(false);
         if (!deferNativeRender) UnViableTweaksMod.disableAll();
         if (!deferNativeRender) ArmorHudMod.setEnabled(false);
     }

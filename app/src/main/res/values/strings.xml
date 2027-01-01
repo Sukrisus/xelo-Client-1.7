@@ -151,6 +151,8 @@ main menu first</string>
 <string name="inbuilt_mod_force_global_rp_desc">Forces global resource packs and Vibrant Visuals when servers restrict them</string>
 <string name="inbuilt_mod_ingame_pack_switcher">In-Game Pack Switcher</string>
 <string name="inbuilt_mod_ingame_pack_switcher_desc">Changes global resource packs inside a world or server</string>
+<string name="inbuilt_mod_force_close_ore_ui">Force Close Ore UI</string>
+<string name="inbuilt_mod_force_close_ore_ui_desc">Restores classic JSON UI instead of Ore UI; restart the game to apply</string>
 <string name="inbuilt_mod_no_particles">No Particles</string>
 <string name="inbuilt_mod_no_particles_desc">Disables particle rendering</string>
 <string name="inbuilt_mod_no_flipbook">No Flipbook</string>

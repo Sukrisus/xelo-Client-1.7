@@ -536,6 +536,11 @@ public class ModulesFragment extends BaseThemedFragment {
                     ModIds.INGAME_PACK_SWITCHER
             ));
             moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_force_close_ore_ui),
+                    getString(R.string.inbuilt_mod_force_close_ore_ui_desc),
+                    ModIds.FORCE_CLOSE_ORE_UI
+            ));
+            moduleItems.add(new ModuleItem(
                     getString(R.string.inbuilt_mod_armor_hud),
                     getString(R.string.inbuilt_mod_armor_hud_desc),
                     ModIds.ARMOR_HUD

@@ -17,6 +17,7 @@ add_library(XeloOverlay SHARED
     src/misc/force_global_rp.cpp
     src/misc/disable_vsync.cpp
     src/misc/ingame_pack_switcher.cpp
+    src/misc/force_close_ore_ui.cpp
     src/misc/unviable_tweaks.cpp
 )
 
