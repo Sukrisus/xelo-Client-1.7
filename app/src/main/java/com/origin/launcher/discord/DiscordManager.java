@@ -258,8 +258,14 @@ public class DiscordManager {
     
     public void startRPC() {
         // Direct Android RPC does not require Xelo OAuth credentials. In
-        // particular, do not redirect to DiscordLoginActivity here.
+        // particular, do not redirect to DiscordLoginActivity here. Respect a
+        // previous explicit choice to keep Rich Presence disabled.
         Log.d(TAG, "Starting direct Discord RPC without OAuth");
+        discordRPC.start();
+    }
+
+    /** Enables presence from the Settings button, even if it was previously disabled. */
+    public void enableRPC() {
         discordRPC.connect();
     }
     
@@ -286,12 +292,12 @@ public class DiscordManager {
     }
     
     public void destroy() {
-        stopRPC();
-        
+        rpcConnected = false;
         if (discordRPC != null) {
+            // Tearing down the native client must not disable the user's
+            // persisted Rich Presence preference.
             discordRPC.destroy();
         }
-        
     }
     
     public DiscordRPC getDiscordRPC() {

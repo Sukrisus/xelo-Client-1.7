@@ -1,5 +1,7 @@
 package com.origin.launcher.discord;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -21,6 +23,8 @@ public class DiscordRPC {
     private static final long RECONNECT_DELAY_MS = 5000L;
     private static final String DEFAULT_ACTIVITY = "Using Xelo Client";
     private static final String DEFAULT_DETAILS = "In launcher";
+    private static final String PREFS_NAME = "discord_rpc_prefs";
+    private static final String KEY_PRESENCE_ENABLED = "presence_enabled";
 
     private static final String NATIVE_LOAD_ERROR = loadNativeLibrary();
 
@@ -42,8 +46,10 @@ public class DiscordRPC {
     }
 
     private final Handler mainHandler;
+    private final SharedPreferences preferences;
 
     private volatile DiscordRPCCallback callback;
+    private volatile boolean enabled;
     private volatile boolean connected;
     private volatile boolean connecting;
     private volatile boolean destroyed;
@@ -92,16 +98,18 @@ public class DiscordRPC {
         @Override
         public void run() {
             reconnectScheduled = false;
-            if (!destroyed && shouldReconnect) connect();
+            if (!destroyed && enabled && shouldReconnect) startInternal();
         }
     };
 
-    public DiscordRPC(android.content.Context context) {
-        // Keep the constructor compatible with the existing manager while
-        // making it explicit that no OAuth preferences are needed here.
+    public DiscordRPC(Context context) {
         if (context == null) {
             throw new IllegalArgumentException("Context is required");
         }
+        Context applicationContext = context.getApplicationContext();
+        Context preferenceContext = applicationContext == null ? context : applicationContext;
+        preferences = preferenceContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        enabled = preferences.getBoolean(KEY_PRESENCE_ENABLED, true);
         mainHandler = new Handler(Looper.getMainLooper());
     }
 
@@ -117,15 +125,31 @@ public class DiscordRPC {
         return connecting && !destroyed;
     }
 
-    /** Starts direct RPC without checking for or requesting an OAuth token. */
+    public boolean isEnabled() {
+        return enabled && !destroyed;
+    }
+
+    /** Explicitly enables presence, including when the user taps the Settings button. */
     public void connect() {
-        if (destroyed || connected || connecting) return;
+        if (destroyed) return;
+        enabled = true;
+        preferences.edit().putBoolean(KEY_PRESENCE_ENABLED, true).apply();
+        startInternal();
+    }
+
+    /** Starts direct RPC at launch without overriding an explicit user choice to disable it. */
+    public void start() {
+        startInternal();
+    }
+
+    private void startInternal() {
+        if (destroyed || !enabled || connected || connecting) return;
         if (NATIVE_LOAD_ERROR != null) {
             notifyError("Discord Rich Presence is unavailable: " + NATIVE_LOAD_ERROR);
             return;
         }
         runOnMain(() -> {
-            if (destroyed || connected || connecting) return;
+            if (destroyed || !enabled || connected || connecting) return;
             connecting = true;
             shouldReconnect = true;
             cancelReconnect();
@@ -157,11 +181,10 @@ public class DiscordRPC {
         currentActivity = activity == null ? "" : activity;
         currentDetails = details == null ? "" : details;
         runOnMain(() -> {
-            if (destroyed) return;
+            // Menu/game updates never re-enable presence after the user disabled it.
+            if (destroyed || !enabled) return;
             if (nativeHandle != 0) {
                 publishNativePresence();
-            } else if (!connecting) {
-                connect();
             }
         });
     }
@@ -195,7 +218,7 @@ public class DiscordRPC {
 
     private void scheduleReconnect() {
         runOnMain(() -> {
-            if (!shouldReconnect || destroyed || reconnectScheduled) return;
+            if (!enabled || !shouldReconnect || destroyed || reconnectScheduled) return;
             reconnectScheduled = true;
             mainHandler.postDelayed(reconnect, RECONNECT_DELAY_MS);
         });
@@ -265,6 +288,8 @@ public class DiscordRPC {
     }
 
     public void disconnect() {
+        enabled = false;
+        preferences.edit().putBoolean(KEY_PRESENCE_ENABLED, false).apply();
         shouldReconnect = false;
         runOnMain(() -> {
             boolean wasActive = connected || connecting || nativeHandle != 0;

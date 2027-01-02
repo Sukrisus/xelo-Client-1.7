@@ -5,6 +5,7 @@
 #include <android/log.h>
 
 #include <atomic>
+#include <cstdint>
 #include <ctime>
 #include <memory>
 #include <mutex>
@@ -25,6 +26,7 @@ struct NativeRpc {
     jmethodID resultMethod = nullptr;
     std::atomic<jlong> handle{0};
     std::atomic<bool> destroyed{false};
+    std::uint64_t startTime = static_cast<std::uint64_t>(std::time(nullptr));
 };
 
 using NativeRpcPtr = std::shared_ptr<NativeRpc>;
@@ -217,7 +219,8 @@ Java_com_origin_launcher_discord_DiscordRPC_nativeUpdatePresence(
         activity.SetDetails(presenceText(stringFromJava(env, detailsText), "In launcher"));
 
         discordpp::ActivityTimestamps timestamps;
-        timestamps.SetStart(static_cast<uint64_t>(std::time(nullptr)));
+        // Keep the elapsed timer stable across presence text updates.
+        timestamps.SetStart(state->startTime);
         activity.SetTimestamps(timestamps);
 
         std::weak_ptr<NativeRpc> weakState(state);

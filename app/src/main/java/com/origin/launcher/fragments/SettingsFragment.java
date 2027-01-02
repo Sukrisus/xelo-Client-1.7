@@ -272,7 +272,7 @@ public void onVersionSelected(GameVersion version) {
             Log.d(TAG, "Starting direct Discord Rich Presence");
             discordLoginButton.setEnabled(false);
             discordLoginButton.setText("Connecting...");
-            discordManager.startRPC();
+            discordManager.enableRPC();
             mainHandler.postDelayed(() -> {
                 if (isAdded() && !discordManager.isRPCConnected()
                         && "Connecting...".contentEquals(discordLoginButton.getText())) {
