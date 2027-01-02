@@ -253,7 +253,7 @@ public class DiscordRPC {
     private void restartHeartbeat() {
         stopHeartbeat();
         try {
-            heartbeatFuture = executor.scheduleWithFixedRate(this::sendHeartbeat,
+            heartbeatFuture = executor.scheduleAtFixedRate(this::sendHeartbeat,
                     heartbeatInterval, heartbeatInterval, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException ignored) {
         }
