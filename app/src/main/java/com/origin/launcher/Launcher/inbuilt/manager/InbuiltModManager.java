@@ -53,6 +53,9 @@ public class InbuiltModManager {
     private static final String KEY_MOD_MENU_CARD_OPACITY = "mod_menu_card_opacity";
     private static final String KEY_MOD_MENU_TAB_OPACITY = "mod_menu_tab_opacity";
     private static final String KEY_MOD_MENU_BLUR_AMOUNT = "mod_menu_blur_amount";
+    private static final String KEY_MOD_MENU_ENABLE_SOUND = "mod_menu_enable_sound";
+    private static final String KEY_MOD_MENU_START_SOUND = "mod_menu_start_sound";
+    private static final String KEY_MOD_MENU_NORMAL_SOUND = "mod_menu_normal_sound";
     private static final String KEY_MOD_MENU_SLIDE_IN_DURATION = "mod_menu_slide_in_duration";
     private static final String KEY_MOD_MENU_SLIDE_OUT_DURATION = "mod_menu_slide_out_duration";
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
@@ -137,6 +140,9 @@ public class InbuiltModManager {
             importInt(settings, ModIds.MOD_MENU, "card_opacity", editor, KEY_MOD_MENU_CARD_OPACITY);
             importInt(settings, ModIds.MOD_MENU, "tab_opacity", editor, KEY_MOD_MENU_TAB_OPACITY);
             importInt(settings, ModIds.MOD_MENU, "blur_amount", editor, KEY_MOD_MENU_BLUR_AMOUNT);
+            importBoolean(settings, ModIds.MOD_MENU, "enable_sound", editor, KEY_MOD_MENU_ENABLE_SOUND);
+            importBoolean(settings, ModIds.MOD_MENU, "start_menu_sound", editor, KEY_MOD_MENU_START_SOUND);
+            importBoolean(settings, ModIds.MOD_MENU, "normal_click_sound", editor, KEY_MOD_MENU_NORMAL_SOUND);
             importInt(settings, ModIds.MOD_MENU, "slide_in_duration", editor,
                     KEY_MOD_MENU_SLIDE_IN_DURATION);
             importInt(settings, ModIds.MOD_MENU, "slide_out_duration", editor,
@@ -237,6 +243,9 @@ public class InbuiltModManager {
             exportIntIfPresent(settings, ModIds.MOD_MENU, "card_opacity", KEY_MOD_MENU_CARD_OPACITY);
             exportIntIfPresent(settings, ModIds.MOD_MENU, "tab_opacity", KEY_MOD_MENU_TAB_OPACITY);
             exportIntIfPresent(settings, ModIds.MOD_MENU, "blur_amount", KEY_MOD_MENU_BLUR_AMOUNT);
+            exportBooleanIfPresent(settings, ModIds.MOD_MENU, "enable_sound", KEY_MOD_MENU_ENABLE_SOUND);
+            exportBooleanIfPresent(settings, ModIds.MOD_MENU, "start_menu_sound", KEY_MOD_MENU_START_SOUND);
+            exportBooleanIfPresent(settings, ModIds.MOD_MENU, "normal_click_sound", KEY_MOD_MENU_NORMAL_SOUND);
             exportIntIfPresent(settings, ModIds.MOD_MENU, "slide_in_duration",
                     KEY_MOD_MENU_SLIDE_IN_DURATION);
             exportIntIfPresent(settings, ModIds.MOD_MENU, "slide_out_duration",
@@ -1072,6 +1081,33 @@ public class InbuiltModManager {
         int clamped = Math.max(0, Math.min(100, amount));
         setIntPreference(KEY_MOD_MENU_BLUR_AMOUNT, ModIds.MOD_MENU, "blur_amount", clamped);
         ModMenuBlurMod.setAmount(clamped);
+    }
+
+    public boolean getModMenuEnableSoundEnabled() {
+        return getBooleanPreference(KEY_MOD_MENU_ENABLE_SOUND, ModIds.MOD_MENU,
+                "enable_sound", true);
+    }
+
+    public void setModMenuEnableSoundEnabled(boolean enabled) {
+        setBooleanPreference(KEY_MOD_MENU_ENABLE_SOUND, ModIds.MOD_MENU, "enable_sound", enabled);
+    }
+
+    public boolean getModMenuStartSoundEnabled() {
+        return getBooleanPreference(KEY_MOD_MENU_START_SOUND, ModIds.MOD_MENU,
+                "start_menu_sound", true);
+    }
+
+    public void setModMenuStartSoundEnabled(boolean enabled) {
+        setBooleanPreference(KEY_MOD_MENU_START_SOUND, ModIds.MOD_MENU, "start_menu_sound", enabled);
+    }
+
+    public boolean getModMenuNormalSoundEnabled() {
+        return getBooleanPreference(KEY_MOD_MENU_NORMAL_SOUND, ModIds.MOD_MENU,
+                "normal_click_sound", true);
+    }
+
+    public void setModMenuNormalSoundEnabled(boolean enabled) {
+        setBooleanPreference(KEY_MOD_MENU_NORMAL_SOUND, ModIds.MOD_MENU, "normal_click_sound", enabled);
     }
 
     public int getModMenuSlideInDuration() {

@@ -23,8 +23,19 @@ public final class ModMenuSound {
     private final Set<Integer> loadedResources = new HashSet<>();
     private final Set<Integer> pendingResources = new HashSet<>();
     private boolean released;
+    private boolean enableSoundEnabled;
+    private boolean startMenuSoundEnabled;
+    private boolean normalClickSoundEnabled;
 
     public ModMenuSound(Context context) {
+        this(context, true, true, true);
+    }
+
+    public ModMenuSound(Context context, boolean enableSoundEnabled,
+                        boolean startMenuSoundEnabled, boolean normalClickSoundEnabled) {
+        this.enableSoundEnabled = enableSoundEnabled;
+        this.startMenuSoundEnabled = startMenuSoundEnabled;
+        this.normalClickSoundEnabled = normalClickSoundEnabled;
         AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -54,6 +65,21 @@ public final class ModMenuSound {
         if (pendingResources.remove(resource)) playSample(resource);
     }
 
+    public synchronized void setEnableSoundEnabled(boolean enabled) {
+        enableSoundEnabled = enabled;
+        if (!enabled) pendingResources.remove(R.raw.xenable);
+    }
+
+    public synchronized void setStartMenuSoundEnabled(boolean enabled) {
+        startMenuSoundEnabled = enabled;
+        if (!enabled) pendingResources.remove(R.raw.xstartmenu);
+    }
+
+    public synchronized void setNormalClickSoundEnabled(boolean enabled) {
+        normalClickSoundEnabled = enabled;
+        if (!enabled) pendingResources.remove(R.raw.xnormal);
+    }
+
     public synchronized void playEnable() {
         play(R.raw.xenable);
     }
@@ -66,8 +92,15 @@ public final class ModMenuSound {
         play(R.raw.xnormal);
     }
 
+    private boolean isResourceEnabled(int resource) {
+        if (resource == R.raw.xenable) return enableSoundEnabled;
+        if (resource == R.raw.xstartmenu) return startMenuSoundEnabled;
+        if (resource == R.raw.xnormal) return normalClickSoundEnabled;
+        return false;
+    }
+
     private void play(int resource) {
-        if (released) return;
+        if (released || !isResourceEnabled(resource)) return;
         if (loadedResources.contains(resource)) {
             playSample(resource);
         } else {
@@ -76,7 +109,7 @@ public final class ModMenuSound {
     }
 
     private void playSample(int resource) {
-        if (released) return;
+        if (released || !isResourceEnabled(resource)) return;
         Integer sampleId = resourceToSample.get(resource);
         if (sampleId != null) {
             soundPool.play(sampleId, 1f, 1f, 0, 0, 1f);

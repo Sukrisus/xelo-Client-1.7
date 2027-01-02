@@ -14,6 +14,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "common/egl_swap.h"
 #include "common/game_signatures.h"
 #include "mod_menu_blur.h"
 #include "pl/Gloss.h"
@@ -29,7 +30,6 @@ constexpr float kFallbackMix = 0.55f;
 
 using RenderLevelFn = void (*)(void*, void*, void*);
 using UpdateCameraFn = void (*)(void*, void*, void*);
-using SwapBuffersFn = EGLBoolean (*)(EGLDisplay, EGLSurface);
 
 std::atomic_bool enabled{false};
 std::atomic_bool menuSuspended{false};
@@ -43,15 +43,12 @@ std::mutex frameMutex;
 bool hooksReady = false;
 GHook renderHook = nullptr;
 GHook cameraHook = nullptr;
-GHook swapHook = nullptr;
-void* eglLibrary = nullptr;
 RenderLevelFn renderLevelOriginal = nullptr;
 UpdateCameraFn updateCameraOriginal = nullptr;
-SwapBuffersFn originalSwapBuffers = nullptr;
 
 void renderLevelDetour(void* renderer, void* context, void* view);
 void updateCameraDetour(void* camera, void* component, void* player);
-EGLBoolean swapBuffersDetour(EGLDisplay display, EGLSurface surface);
+void motionBlurSwapObserver(EGLDisplay display, EGLSurface surface);
 void renderPresentationBlur(EGLDisplay display, EGLSurface surface);
 void releaseResourcesIfRequested();
 
@@ -281,6 +278,9 @@ void releaseResourcesIfRequested() {
 }
 
 bool ensureResources(EGLContext context, EGLSurface surface, int width, int height) {
+    // The game can leave a pixel unpack buffer bound. A null texImage2D
+    // allocation must not be interpreted as an offset into that buffer.
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
     if (resourceContext != context || resourceSurface != surface) {
         forgetResources();
         resourceContext = context;
@@ -384,6 +384,7 @@ struct GlState {
     void prepare() {
         for (GLenum capability : capabilities) glDisable(capability);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
         glBindVertexArray(fullscreenVao);
         glBindSampler(0, 0);
         glBindSampler(1, 0);
@@ -560,14 +561,13 @@ void renderLevelDetour(void* renderer, void* context, void* view) {
     if (!presentationHookReady.load(std::memory_order_acquire)) renderWorldBlur();
 }
 
-EGLBoolean swapBuffersDetour(EGLDisplay display, EGLSurface surface) {
+void motionBlurSwapObserver(EGLDisplay display, EGLSurface surface) {
     releaseResourcesIfRequested();
     const bool menuBlur = xelo::renderModMenuBlur(display, surface);
     if (!menuBlur && enabled.load(std::memory_order_acquire)
             && !menuSuspended.load(std::memory_order_acquire)) {
         renderPresentationBlur(display, surface);
     }
-    return originalSwapBuffers != nullptr ? originalSwapBuffers(display, surface) : EGL_FALSE;
 }
 
 void updateCameraDetour(void* camera, void* component, void* player) {
@@ -589,50 +589,20 @@ void updateCameraDetour(void* camera, void* component, void* player) {
 }
 
 bool installPresentationHook() {
-    if (swapHook != nullptr && originalSwapBuffers != nullptr) {
-        presentationHookReady.store(true, std::memory_order_release);
-        return true;
-    }
+    if (presentationHookReady.load(std::memory_order_acquire)) return true;
 
-    // Resolve EGL through the platform loader. GlossHook's optional linker
-    // hooks are not needed for a direct inline hook and can destabilize the
-    // game process on some Android builds.
-    void* handle = dlopen("libEGL.so", RTLD_NOW);
-    if (handle == nullptr) {
-        const char* error = dlerror();
+    // FPS, V-Sync and both blur effects share one inline eglSwapBuffers hook.
+    // Registering an observer lets the real swap call run exactly once and
+    // avoids replacing another module's hook when this library is loaded later.
+    if (!xelo::registerEglSwapObserver(motionBlurSwapObserver)
+            || !xelo::installEglSwapHook()) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                "Could not open libEGL.so for Motion Blur: %s",
-                error != nullptr ? error : "unknown error");
+                "Could not register Motion Blur with the shared EGL swap hook");
         return false;
     }
-    void* swap = dlsym(handle, "eglSwapBuffers");
-    if (swap == nullptr) {
-        const char* error = dlerror();
-        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                "Could not find eglSwapBuffers for Motion Blur: %s",
-                error != nullptr ? error : "unknown error");
-        dlclose(handle);
-        return false;
-    }
-
-    GlossInit(false);
-    GHook hook = GlossHook(swap, reinterpret_cast<void*>(&swapBuffersDetour),
-            reinterpret_cast<void**>(&originalSwapBuffers));
-    if (hook == nullptr || originalSwapBuffers == nullptr) {
-        if (hook != nullptr) GlossHookDelete(hook);
-        originalSwapBuffers = nullptr;
-        dlclose(handle);
-        __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                "Could not install Motion Blur presentation hook");
-        return false;
-    }
-
-    // Keep the dlopen reference alive for as long as the hook is installed.
-    eglLibrary = handle;
-    swapHook = hook;
     presentationHookReady.store(true, std::memory_order_release);
     __android_log_print(ANDROID_LOG_INFO, kLogTag,
-            "Motion Blur presentation hook installed");
+            "Motion Blur registered with the shared EGL swap hook");
     return true;
 }
 
@@ -640,63 +610,73 @@ bool installHooks() {
     std::lock_guard<std::mutex> guard(hookMutex);
     if (hooksReady) return true;
 
-    // Either hook is sufficient: presentation blur needs no game signature,
-    // while the RenderLevel path remains available as a fallback. If the EGL
-    // hook works, do not install another game hook that could crash the process.
+    // The EGL observer presents the final frame. RenderLevel and the camera
+    // hook are still needed for camera sampling; without them motionAmount()
+    // would permanently use its constant fallback instead of reacting to motion.
     const bool presentation = installPresentationHook();
-    if (presentation) {
-        hooksReady = true;
-        __android_log_print(ANDROID_LOG_INFO, kLogTag,
-                "Motion Blur using presentation-only render path");
-        return true;
-    }
+    // The EGL hook normally initializes GlossHook. Keep the game-hook fallback
+    // self-contained if libEGL could not be opened or its symbol was missing.
+    GlossInit(false);
 
-    bool render = false;
-    const std::uintptr_t renderAddress = xelo::resolveGameSignature(xelo::GameSignature::RenderLevel);
-    if (renderAddress != 0) {
-        GHook hook = GlossHook(reinterpret_cast<void*>(renderAddress),
-                reinterpret_cast<void*>(&renderLevelDetour),
-                reinterpret_cast<void**>(&renderLevelOriginal));
-        if (hook != nullptr && renderLevelOriginal != nullptr) {
-            renderHook = hook;
-            render = true;
+    bool render = renderHook != nullptr && renderLevelOriginal != nullptr;
+    if (!render) {
+        const std::uintptr_t renderAddress =
+                xelo::resolveGameSignature(xelo::GameSignature::RenderLevel);
+        if (renderAddress != 0) {
+            GHook hook = GlossHook(reinterpret_cast<void*>(renderAddress),
+                    reinterpret_cast<void*>(&renderLevelDetour),
+                    reinterpret_cast<void**>(&renderLevelOriginal));
+            if (hook != nullptr && renderLevelOriginal != nullptr) {
+                renderHook = hook;
+                render = true;
+            } else {
+                if (hook != nullptr) GlossHookDelete(hook);
+                renderLevelOriginal = nullptr;
+                __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                        "Could not install Motion Blur RenderLevel hook");
+            }
         } else {
-            if (hook != nullptr) GlossHookDelete(hook);
-            renderLevelOriginal = nullptr;
-            __android_log_print(ANDROID_LOG_WARN, kLogTag,
-                    "Could not install Motion Blur RenderLevel hook");
+            __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                    "RenderLevel signature unavailable; RenderLevel fallback cannot be installed");
         }
-    } else {
-        __android_log_print(ANDROID_LOG_INFO, kLogTag,
-                "RenderLevel signature unavailable; RenderLevel fallback cannot be installed");
     }
 
-    if (render) {
-        // Camera rotation improves fallback strength, but is optional. The
-        // minimum temporal blend still works without this hook.
+    bool camera = cameraHook != nullptr && updateCameraOriginal != nullptr;
+    if (render && !camera) {
+        // Camera rotation improves motion detection, but is optional. The
+        // position-only temporal blend still works without this hook.
         const std::uintptr_t cameraAddress =
                 xelo::resolveGameSignature(xelo::GameSignature::UpdatePlayerFromCamera);
         if (cameraAddress != 0) {
-            GHook camera = GlossHook(reinterpret_cast<void*>(cameraAddress),
+            GHook hook = GlossHook(reinterpret_cast<void*>(cameraAddress),
                     reinterpret_cast<void*>(&updateCameraDetour),
                     reinterpret_cast<void**>(&updateCameraOriginal));
-            if (camera != nullptr && updateCameraOriginal != nullptr) {
-                cameraHook = camera;
+            if (hook != nullptr && updateCameraOriginal != nullptr) {
+                cameraHook = hook;
+                camera = true;
             } else {
-                if (camera != nullptr) GlossHookDelete(camera);
+                if (hook != nullptr) GlossHookDelete(hook);
                 updateCameraOriginal = nullptr;
+                __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                        "Could not install Motion Blur camera hook; using position-only sampling");
             }
         }
     }
 
-    hooksReady = render;
+    hooksReady = presentation || render;
     if (!hooksReady) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag,
-                "Motion Blur could not install a render hook");
+                "Motion Blur could not install a presentation or render hook");
         return false;
     }
-    __android_log_print(ANDROID_LOG_INFO, kLogTag,
-            "Motion Blur RenderLevel fallback ready");
+    if (presentation) {
+        __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                render ? "Motion Blur presentation path ready with camera sampling"
+                       : "Motion Blur presentation path ready");
+    } else {
+        __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                "Motion Blur RenderLevel fallback ready");
+    }
     return true;
 }
 

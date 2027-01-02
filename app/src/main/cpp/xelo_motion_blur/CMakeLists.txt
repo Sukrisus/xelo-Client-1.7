@@ -12,7 +12,6 @@ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--gc-sections,--
 set(SOURCES
     src/main.cpp
     src/mod_menu_blur.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../XeloOverlay/src/common/game_signatures.cpp
 )
 
 add_library(MotionBlur SHARED ${SOURCES})
@@ -30,6 +29,7 @@ find_library(glesv3-lib GLESv3)
 find_library(glesv2-lib GLESv2)
 
 target_link_libraries(MotionBlur PRIVATE
+    XeloCommon
     preloader
     ${log-lib}
     ${android-lib}

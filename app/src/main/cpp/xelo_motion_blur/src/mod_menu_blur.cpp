@@ -205,6 +205,8 @@ void forgetResources() {
 }
 
 bool ensureResources(EGLContext context, EGLSurface surface, int width, int height) {
+    // A null-sized allocation must not accidentally read a game pixel buffer.
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
     if (resourceContext != context || resourceSurface != surface) {
         forgetResources();
         resourceContext = context;
@@ -321,6 +323,7 @@ struct GlState {
     void prepare() {
         for (GLenum capability : capabilities) glDisable(capability);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
         glBindVertexArray(fullscreenVao);
         glBindSampler(0, 0);
         glBindSampler(1, 0);

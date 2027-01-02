@@ -18,7 +18,6 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Adapter.InbuiltModsAdapter;
 import com.origin.launcher.animation.DynamicAnim;
-import com.origin.launcher.dialogs.ModMenuSound;
 
 import java.util.List;
 
@@ -30,14 +29,11 @@ public class InbuiltModsActivity extends BaseThemedActivity {
     private InbuiltModsAdapter adapter;
     private InbuiltModManager modManager;
     private TextView emptyText;
-    private ModMenuSound modMenuSound;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_inbuilt_mods);
-        modMenuSound = new ModMenuSound(this);
-        modMenuSound.playStartMenu();
 
         View root = findViewById(android.R.id.content);
         if (root != null) {
@@ -52,16 +48,10 @@ public class InbuiltModsActivity extends BaseThemedActivity {
 
     private void setupViews() {
         ImageButton closeButton = findViewById(R.id.close_inbuilt_button);
-        closeButton.setOnClickListener(v -> {
-            playNormalClick();
-            finish();
-        });
+        closeButton.setOnClickListener(v -> finish());
         DynamicAnim.applyPressScale(closeButton);
         ImageButton customiseButton = findViewById(R.id.customise_inbuilt_mod_button);
-        customiseButton.setOnClickListener(v -> {
-            playNormalClick();
-            openCustomizeEditor();
-        });
+        customiseButton.setOnClickListener(v -> openCustomizeEditor());
         DynamicAnim.applyPressScale(customiseButton);
 
         recyclerView = findViewById(R.id.inbuilt_mods_recycler);
@@ -70,20 +60,14 @@ public class InbuiltModsActivity extends BaseThemedActivity {
         emptyText = findViewById(R.id.empty_inbuilt_text);
 
         adapter = new InbuiltModsAdapter(modManager);
-        adapter.setOnSettingsClickListener(mod -> {
-            playNormalClick();
-            InbuiltModSettingsActivity.open(this, mod.getId());
-        });
         adapter.setOnToggleClickListener((mod, enable) -> {
             if (!modManager.setModEnabled(mod.getId(), enable)) {
-                playNormalClick();
                 Toast.makeText(this, mod.getName()
                         + " could not be applied. See the autosaved logcat for details.",
                         Toast.LENGTH_LONG).show();
                 loadMods();
                 return;
             }
-            playModToggle();
             Toast.makeText(this,
                     getString(enable ? R.string.inbuilt_mod_added : R.string.inbuilt_mod_removed,
                             mod.getName()),
@@ -127,28 +111,11 @@ public class InbuiltModsActivity extends BaseThemedActivity {
         }
     }
 
-    private void playNormalClick() {
-        if (modMenuSound != null) modMenuSound.playNormal();
-    }
-
-    private void playModToggle() {
-        if (modMenuSound != null) modMenuSound.playEnable();
-    }
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_CUSTOMIZE_INBUILT && resultCode == RESULT_OK) {
             loadMods();
         }
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (modMenuSound != null) {
-            modMenuSound.releaseAfterPlayback();
-            modMenuSound = null;
-        }
-        super.onDestroy();
     }
 }

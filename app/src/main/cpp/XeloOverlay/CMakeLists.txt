@@ -6,9 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_library(XeloOverlay SHARED
     src/common/transition.cpp
-    src/common/game_signatures.cpp
     src/common/pause_screen.cpp
-    src/common/egl_swap.cpp
     src/extras/extras.cpp
     src/zoom/zoom.cpp
     src/counter/fps.cpp
@@ -34,6 +32,7 @@ find_library(egl-lib EGL)
 
 target_link_libraries(XeloOverlay
     PRIVATE
+    XeloCommon
     preloader
     ${log-lib}
     ${egl-lib}

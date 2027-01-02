@@ -13,6 +13,22 @@ endif()
 
 add_subdirectory(unpaircore)
 add_subdirectory(Preloader)
+
+# Keep the process-wide EGL swap hook and signature resolver in one shared
+# library. XeloOverlay and MotionBlur both need them; compiling separate EGL
+# hooks for the same symbol can replace one another instead of invoking both
+# effects, and separate resolver instances repeat the full game-binary scan.
+add_library(XeloCommon SHARED
+    XeloOverlay/src/common/egl_swap.cpp
+    XeloOverlay/src/common/game_signatures.cpp
+)
+target_compile_features(XeloCommon PRIVATE cxx_std_20)
+target_include_directories(XeloCommon PRIVATE
+    XeloOverlay/src
+    Preloader/src
+)
+target_link_libraries(XeloCommon PRIVATE preloader EGL log dl)
+
 add_subdirectory(XeloOverlay)
 add_subdirectory(libHttpClient/Build/libHttpClient.Android)
 add_subdirectory(xelo_motion_blur)

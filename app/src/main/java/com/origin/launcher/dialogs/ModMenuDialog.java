@@ -31,11 +31,13 @@ import androidx.core.content.res.ResourcesCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.origin.launcher.Adapter.ModMenuAdapter;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ModMenuBlurMod;
+import com.origin.launcher.manager.ThemeManager;
 import com.origin.launcher.R;
 
 import java.util.ArrayList;
@@ -67,6 +69,7 @@ public class ModMenuDialog {
     private static final int SELECTED_COLOR = 0xff474354;
     private static final int TEXT_PRIMARY = 0xffe8e6ef;
     private static final int TEXT_SECONDARY = 0xff9895a4;
+    private static final int SOUND_SWITCH_OFF = 0xff757575;
 
     private final Activity activity;
     private Dialog dialog;
@@ -178,7 +181,6 @@ public class ModMenuDialog {
         if (isShowing() || isEditing) return;
         releaseModMenuSound();
         modMenuSound = new ModMenuSound(activity);
-        modMenuSound.playStartMenu();
         isClosing = false;
         lastEditTapTime = 0;
         hasAnimated = false;
@@ -190,6 +192,10 @@ public class ModMenuDialog {
         InbuiltModManager modManager = InbuiltModManager.getInstance(activity);
         modManager.reloadFromConfig();
         menuBlurAmount = modManager.getModMenuBlurAmount();
+        modMenuSound.setEnableSoundEnabled(modManager.getModMenuEnableSoundEnabled());
+        modMenuSound.setStartMenuSoundEnabled(modManager.getModMenuStartSoundEnabled());
+        modMenuSound.setNormalClickSoundEnabled(modManager.getModMenuNormalSoundEnabled());
+        modMenuSound.playStartMenu();
         InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
         if (manager != null) manager.hideForModMenu();
         panelOpacity = Math.max(20, Math.min(100, modManager.getModMenuPanelOpacity()));
@@ -819,6 +825,21 @@ public class ModMenuDialog {
         moduleSettingsContainer.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        InbuiltModManager manager = InbuiltModManager.getInstance(activity);
+        addSectionTitle("Sounds");
+        addSoundToggle("Mod toggle sound", manager.getModMenuEnableSoundEnabled(), enabled -> {
+            manager.setModMenuEnableSoundEnabled(enabled);
+            if (modMenuSound != null) modMenuSound.setEnableSoundEnabled(enabled);
+        });
+        addSoundToggle("Menu open sound", manager.getModMenuStartSoundEnabled(), enabled -> {
+            manager.setModMenuStartSoundEnabled(enabled);
+            if (modMenuSound != null) modMenuSound.setStartMenuSoundEnabled(enabled);
+        });
+        addSoundToggle("Click sound", manager.getModMenuNormalSoundEnabled(), enabled -> {
+            manager.setModMenuNormalSoundEnabled(enabled);
+            if (modMenuSound != null) modMenuSound.setNormalClickSoundEnabled(enabled);
+        });
+
         addSectionTitle("Background");
         addSettingSlider("Background blur", menuBlurAmount, 0, 100, "%",
                 new SettingSliderListener() {
@@ -851,6 +872,50 @@ public class ModMenuDialog {
         title.setPadding(dp(4), dp(8), dp(4), dp(4));
         moduleSettingsContainer.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private interface SoundToggleListener {
+        void onChanged(boolean enabled);
+    }
+
+    private void updateSoundSwitch(MaterialSwitch toggle, boolean checked) {
+        int color = checked ? ThemeManager.getInstance().getColor("primary") : SOUND_SWITCH_OFF;
+        toggle.setThumbTintList(ColorStateList.valueOf(color));
+        toggle.setTrackTintList(ColorStateList.valueOf(withAlpha(color, 0.5f)));
+    }
+
+    private void addSoundToggle(String label, boolean initialValue,
+                                SoundToggleListener listener) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(4), dp(10), dp(4));
+        row.setBackground(cardShape(dp(10)));
+
+        TextView labelView = text(label, 13);
+        labelView.setTextColor(TEXT_SECONDARY);
+        row.addView(labelView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        MaterialSwitch toggle = new MaterialSwitch(activity);
+        toggle.setChecked(initialValue);
+        toggle.setContentDescription(label);
+        updateSoundSwitch(toggle, initialValue);
+        toggle.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            updateSoundSwitch(toggle, isChecked);
+            listener.onChanged(isChecked);
+            // Apply the new Click sound setting before deciding whether this
+            // toggle itself should make a sound.
+            playNormalClick();
+        });
+        row.addView(toggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowParams.setMargins(0, 0, 0, dp(6));
+        moduleSettingsContainer.addView(row, rowParams);
     }
 
     private interface SettingSliderListener {

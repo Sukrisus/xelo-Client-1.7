@@ -31,14 +31,9 @@ public class InbuiltModsAdapter extends RecyclerView.Adapter<InbuiltModsAdapter.
         void onToggleClick(InbuiltMod mod, boolean enable);
     }
 
-    public interface OnSettingsClickListener {
-        void onSettingsClick(InbuiltMod mod);
-    }
-
     private final InbuiltModManager modManager;
     private List<InbuiltMod> mods = new ArrayList<>();
     private OnToggleClickListener onToggleClickListener;
-    private OnSettingsClickListener onSettingsClickListener;
 
     public InbuiltModsAdapter(InbuiltModManager modManager) {
         this.modManager = modManager;
@@ -46,10 +41,6 @@ public class InbuiltModsAdapter extends RecyclerView.Adapter<InbuiltModsAdapter.
 
     public void setOnToggleClickListener(OnToggleClickListener listener) {
         this.onToggleClickListener = listener;
-    }
-
-    public void setOnSettingsClickListener(OnSettingsClickListener listener) {
-        this.onSettingsClickListener = listener;
     }
 
     public void updateMods(List<InbuiltMod> mods) {
@@ -104,13 +95,8 @@ holder.description.setText(mod.getDescription());
             holder.configSettingsButton.setVisibility(View.VISIBLE);
             holder.configSettingsButton.setContentDescription(
                     context.getString(R.string.settings_for, mod.getName()));
-            holder.configSettingsButton.setOnClickListener(v -> {
-                if (onSettingsClickListener != null) {
-                    onSettingsClickListener.onSettingsClick(mod);
-                } else {
-                    InbuiltModSettingsActivity.open(context, mod.getId());
-                }
-            });
+            holder.configSettingsButton.setOnClickListener(v ->
+                    InbuiltModSettingsActivity.open(context, mod.getId()));
         }
 
         holder.addButton.setOnClickListener(v -> {
