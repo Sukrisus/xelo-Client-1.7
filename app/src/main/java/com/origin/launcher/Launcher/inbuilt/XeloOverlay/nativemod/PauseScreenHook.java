@@ -10,7 +10,12 @@ import com.origin.launcher.Launcher.inbuilt.overlay.ModMenuOverlay;
 /** Native PauseScreenController lifecycle bridge used by the mod menu. */
 public final class PauseScreenHook {
     private static final String TAG = "PauseScreenHook";
-    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+
+    // Keep Android classes out of PauseScreenHook's static initializer. Local
+    // unit tests and pre-ready state queries must not initialize a Handler.
+    private static final class MainThreadHandler {
+        private static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
 
     private static volatile boolean initialized;
     private static boolean initializationAttempted;
@@ -62,7 +67,7 @@ public final class PauseScreenHook {
      * operation is always posted to Android's main thread.
      */
     public static void onNativePauseScreenStateChanged(boolean open) {
-        MAIN_HANDLER.post(() -> {
+        MainThreadHandler.INSTANCE.post(() -> {
             InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
             if (manager == null) return;
             ModMenuOverlay overlay = manager.getModMenuOverlay();

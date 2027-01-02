@@ -26,6 +26,7 @@ public class XeloCore {
     }
 
     public static boolean isPauseVisibleSafe() {
+        if (!NativeModRuntime.isGameProcessReady()) return false;
         // Pause visibility now comes from the verified PauseScreenController
         // hooks in XeloOverlay, not the legacy prebuilt state byte.
         return PauseScreenHook.isPauseMenuOpenSafe();
