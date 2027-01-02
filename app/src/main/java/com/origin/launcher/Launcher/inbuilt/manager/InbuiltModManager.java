@@ -10,6 +10,7 @@ import com.origin.launcher.Launcher.inbuilt.model.InbuiltMod;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.MotionBlurMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ModMenuBlurMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FullbrightMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.DisableVSyncMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ForceCloseOreUiMod;
@@ -51,6 +52,7 @@ public class InbuiltModManager {
     private static final String KEY_MOD_MENU_PANEL_OPACITY = "mod_menu_panel_opacity";
     private static final String KEY_MOD_MENU_CARD_OPACITY = "mod_menu_card_opacity";
     private static final String KEY_MOD_MENU_TAB_OPACITY = "mod_menu_tab_opacity";
+    private static final String KEY_MOD_MENU_BLUR_AMOUNT = "mod_menu_blur_amount";
     private static final String KEY_MOD_MENU_SLIDE_IN_DURATION = "mod_menu_slide_in_duration";
     private static final String KEY_MOD_MENU_SLIDE_OUT_DURATION = "mod_menu_slide_out_duration";
     private static final int DEFAULT_OVERLAY_BUTTON_SIZE = 56;
@@ -61,6 +63,7 @@ public class InbuiltModManager {
     private static final int DEFAULT_MOD_MENU_PANEL_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_CARD_OPACITY = 100;
     private static final int DEFAULT_MOD_MENU_TAB_OPACITY = 100;
+    private static final int DEFAULT_MOD_MENU_BLUR_AMOUNT = 50;
     private static final int DEFAULT_MOD_MENU_SLIDE_IN_DURATION = 220;
     private static final int DEFAULT_MOD_MENU_SLIDE_OUT_DURATION = 180;
     private static final int MIN_MOD_MENU_ANIMATION_DURATION = 80;
@@ -133,6 +136,7 @@ public class InbuiltModManager {
             importInt(settings, ModIds.MOD_MENU, "panel_opacity", editor, KEY_MOD_MENU_PANEL_OPACITY);
             importInt(settings, ModIds.MOD_MENU, "card_opacity", editor, KEY_MOD_MENU_CARD_OPACITY);
             importInt(settings, ModIds.MOD_MENU, "tab_opacity", editor, KEY_MOD_MENU_TAB_OPACITY);
+            importInt(settings, ModIds.MOD_MENU, "blur_amount", editor, KEY_MOD_MENU_BLUR_AMOUNT);
             importInt(settings, ModIds.MOD_MENU, "slide_in_duration", editor,
                     KEY_MOD_MENU_SLIDE_IN_DURATION);
             importInt(settings, ModIds.MOD_MENU, "slide_out_duration", editor,
@@ -232,6 +236,7 @@ public class InbuiltModManager {
             exportIntIfPresent(settings, ModIds.MOD_MENU, "panel_opacity", KEY_MOD_MENU_PANEL_OPACITY);
             exportIntIfPresent(settings, ModIds.MOD_MENU, "card_opacity", KEY_MOD_MENU_CARD_OPACITY);
             exportIntIfPresent(settings, ModIds.MOD_MENU, "tab_opacity", KEY_MOD_MENU_TAB_OPACITY);
+            exportIntIfPresent(settings, ModIds.MOD_MENU, "blur_amount", KEY_MOD_MENU_BLUR_AMOUNT);
             exportIntIfPresent(settings, ModIds.MOD_MENU, "slide_in_duration",
                     KEY_MOD_MENU_SLIDE_IN_DURATION);
             exportIntIfPresent(settings, ModIds.MOD_MENU, "slide_out_duration",
@@ -1056,6 +1061,17 @@ public class InbuiltModManager {
     public void setModMenuTabOpacity(int opacity) {
         setIntPreference(KEY_MOD_MENU_TAB_OPACITY, ModIds.MOD_MENU, "tab_opacity",
                 Math.max(20, Math.min(100, opacity)));
+    }
+
+    public int getModMenuBlurAmount() {
+        return Math.max(0, Math.min(100, getIntPreference(KEY_MOD_MENU_BLUR_AMOUNT,
+                ModIds.MOD_MENU, "blur_amount", DEFAULT_MOD_MENU_BLUR_AMOUNT)));
+    }
+
+    public void setModMenuBlurAmount(int amount) {
+        int clamped = Math.max(0, Math.min(100, amount));
+        setIntPreference(KEY_MOD_MENU_BLUR_AMOUNT, ModIds.MOD_MENU, "blur_amount", clamped);
+        ModMenuBlurMod.setAmount(clamped);
     }
 
     public int getModMenuSlideInDuration() {

@@ -19,6 +19,7 @@ import com.origin.launcher.Launcher.inbuilt.overlay.ToggleHudOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ZoomOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.KeystrokesOverlay;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ModMenuBlurMod;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -367,14 +368,20 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     }
 
     public void hideForModMenu() {
+        boolean wasOpen = modMenuOpen;
         modMenuOpen = true;
         updateNativeRenderSuspension();
+        if (!wasOpen) {
+            ModMenuBlurMod.setAmount(modManager.getModMenuBlurAmount());
+            ModMenuBlurMod.setMenuOpen(true);
+        }
         hideAllOverlays();
     }
 
     public void showAfterModMenu() {
         modMenuOpen = false;
         updateNativeRenderSuspension();
+        ModMenuBlurMod.setMenuOpen(false);
         if (customizeOpen) hideAllOverlays();
         else showEnabledOverlays();
     }

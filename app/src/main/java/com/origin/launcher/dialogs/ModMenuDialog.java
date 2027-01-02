@@ -35,6 +35,7 @@ import com.origin.launcher.Adapter.ModMenuAdapter;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ModMenuBlurMod;
 import com.origin.launcher.R;
 
 import java.util.ArrayList;
@@ -85,6 +86,7 @@ public class ModMenuDialog {
     private int panelOpacity = 100;
     private int cardOpacity = 100;
     private int tabOpacity = 100;
+    private int menuBlurAmount = 50;
     private int slideInDuration = DEFAULT_SLIDE_IN_DURATION;
     private int slideOutDuration = DEFAULT_SLIDE_OUT_DURATION;
     private int tabAnimationGeneration;
@@ -185,10 +187,11 @@ public class ModMenuDialog {
         tabAnimationGeneration++;
         settingsModId = null;
 
-        InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
-        if (manager != null) manager.hideForModMenu();
         InbuiltModManager modManager = InbuiltModManager.getInstance(activity);
         modManager.reloadFromConfig();
+        menuBlurAmount = modManager.getModMenuBlurAmount();
+        InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
+        if (manager != null) manager.hideForModMenu();
         panelOpacity = Math.max(20, Math.min(100, modManager.getModMenuPanelOpacity()));
         cardOpacity = Math.max(20, Math.min(100, modManager.getModMenuCardOpacity()));
         tabOpacity = Math.max(20, Math.min(100, modManager.getModMenuTabOpacity()));
@@ -815,6 +818,22 @@ public class ModMenuDialog {
         title.setPadding(dp(4), dp(2), dp(4), dp(10));
         moduleSettingsContainer.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        addSectionTitle("Background");
+        addSettingSlider("Background blur", menuBlurAmount, 0, 100, "%",
+                new SettingSliderListener() {
+                    @Override
+                    public void onChanged(int value) {
+                        menuBlurAmount = value;
+                        ModMenuBlurMod.setAmount(value);
+                    }
+
+                    @Override
+                    public void onSaved(int value) {
+                        menuBlurAmount = value;
+                        InbuiltModManager.getInstance(activity).setModMenuBlurAmount(value);
+                    }
+                });
 
         addSectionTitle("Opacity");
         addOpacitySlider("Menu background", panelOpacity, OPACITY_PANEL);

@@ -15,6 +15,7 @@
 #include <mutex>
 
 #include "common/game_signatures.h"
+#include "mod_menu_blur.h"
 #include "pl/Gloss.h"
 
 namespace {
@@ -561,7 +562,8 @@ void renderLevelDetour(void* renderer, void* context, void* view) {
 
 EGLBoolean swapBuffersDetour(EGLDisplay display, EGLSurface surface) {
     releaseResourcesIfRequested();
-    if (enabled.load(std::memory_order_acquire)
+    const bool menuBlur = xelo::renderModMenuBlur(display, surface);
+    if (!menuBlur && enabled.load(std::memory_order_acquire)
             && !menuSuspended.load(std::memory_order_acquire)) {
         renderPresentationBlur(display, surface);
     }
@@ -735,4 +737,19 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_MotionBlurMod_na
             std::memory_order_release);
     resetFrame.store(true, std::memory_order_release);
     resetRequested.store(true, std::memory_order_release);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ModMenuBlurMod_nativeSetMenuBlurEnabled(
+        JNIEnv*, jclass, jboolean value) {
+    const bool requested = value == JNI_TRUE;
+    if (requested && !installPresentationHook()) return JNI_FALSE;
+    xelo::setModMenuBlurEnabled(requested);
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ModMenuBlurMod_nativeSetMenuBlurAmount(
+        JNIEnv*, jclass, jfloat value) {
+    xelo::setModMenuBlurAmount(value);
 }
