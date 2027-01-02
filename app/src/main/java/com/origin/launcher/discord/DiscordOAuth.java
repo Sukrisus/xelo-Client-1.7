@@ -21,6 +21,8 @@ import okhttp3.ResponseBody;
 /** Discord OAuth2 helpers used by the launcher login and RPC connection. */
 public final class DiscordOAuth {
     public static final String APPLICATION_ID = "1403634750559752296";
+    // Temporary hosted callback. Register this exact URI in Discord's OAuth2 settings.
+    public static final String REDIRECT_URI = "https://xelo-client.github.io/discord-callback.html";
     public static final String AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
     public static final String TOKEN_URL = "https://discord.com/api/oauth2/token";
     public static final String USERS_ME_URL = "https://discord.com/api/users/@me";

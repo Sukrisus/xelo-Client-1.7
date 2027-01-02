@@ -7,6 +7,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.ProgressBar;
 
 import androidx.appcompat.widget.Toolbar;
@@ -15,12 +19,16 @@ import com.google.android.material.floatingactionbutton.ExtendedFloatingActionBu
 import com.origin.launcher.R;
 import com.origin.launcher.activity.BaseThemedActivity;
 
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import okhttp3.OkHttpClient;
 
-/** Starts Discord's OAuth2 flow instead of reading tokens from a WebView. */
+/**
+ * Runs the OAuth authorization-code flow and captures the hosted redirect so the
+ * code can be exchanged with PKCE. WebView storage is never used for tokens.
+ */
 public class DiscordLoginActivity extends BaseThemedActivity {
     private static final String TAG = "DiscordLoginActivity";
     public static final int DISCORD_LOGIN_REQUEST_CODE = 1001;
@@ -33,11 +41,12 @@ public class DiscordLoginActivity extends BaseThemedActivity {
     private Handler mainHandler;
     private ProgressBar progressBar;
     private ExtendedFloatingActionButton backButton;
-    private LoopbackCallbackServer callbackServer;
+    private WebView webView;
     private volatile String pendingState;
     private volatile String pendingVerifier;
     private volatile String pendingRedirectUri;
     private volatile boolean finished;
+    private volatile boolean callbackHandled;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,13 +55,8 @@ public class DiscordLoginActivity extends BaseThemedActivity {
         executor = Executors.newSingleThreadExecutor();
         mainHandler = new Handler(Looper.getMainLooper());
         setupToolbar();
-        progressBar = findViewById(R.id.progress_bar);
-        backButton = findViewById(R.id.back_button);
-        if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
-        if (backButton != null) {
-            backButton.setText("Cancel");
-            backButton.setOnClickListener(v -> onBackPressed());
-        }
+        initializeViews();
+        setupWebView();
         startLogin();
     }
 
@@ -67,72 +71,157 @@ public class DiscordLoginActivity extends BaseThemedActivity {
         }
     }
 
-    private void startLogin() {
-        executor.execute(() -> {
-            try {
-                pendingState = DiscordOAuth.newState();
-                pendingVerifier = DiscordOAuth.generateCodeVerifier();
-                callbackServer = new LoopbackCallbackServer();
-                callbackServer.start(this::handleOAuthCallback);
-                pendingRedirectUri = callbackServer.getRedirectUri();
-                String url = DiscordOAuth.buildAuthorizeUrl(
-                        DiscordOAuth.APPLICATION_ID,
-                        pendingRedirectUri,
-                        DiscordOAuth.codeChallenge(pendingVerifier),
-                        pendingState);
-                mainHandler.post(() -> openBrowser(url));
-            } catch (Exception e) {
-                Log.e(TAG, "Unable to start Discord OAuth", e);
-                finishWithError("Unable to start Discord login: " + e.getMessage());
+    private void initializeViews() {
+        webView = findViewById(R.id.webview);
+        progressBar = findViewById(R.id.progress_bar);
+        backButton = findViewById(R.id.back_button);
+        if (webView == null) {
+            finishWithError("Unable to initialize Discord login");
+            return;
+        }
+        if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
+        if (backButton != null) {
+            backButton.setText("Cancel");
+            backButton.setOnClickListener(v -> onBackPressed());
+        }
+    }
+
+    private void setupWebView() {
+        if (webView == null) return;
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleRedirect(url);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handleRedirect(request.getUrl().toString());
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (handleRedirect(url)) return;
+                if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (progressBar != null) progressBar.setVisibility(View.GONE);
             }
         });
     }
 
-    private void openBrowser(String url) {
-        if (finished) return;
+    private void startLogin() {
+        if (finished || webView == null) return;
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            startActivity(intent);
+            pendingState = DiscordOAuth.newState();
+            pendingVerifier = DiscordOAuth.generateCodeVerifier();
+            pendingRedirectUri = DiscordOAuth.REDIRECT_URI;
+            callbackHandled = false;
+            String url = DiscordOAuth.buildAuthorizeUrl(
+                    DiscordOAuth.APPLICATION_ID,
+                    pendingRedirectUri,
+                    DiscordOAuth.codeChallenge(pendingVerifier),
+                    pendingState);
+            webView.loadUrl(url);
         } catch (Exception e) {
-            Log.e(TAG, "No browser available for Discord login", e);
-            finishWithError("No browser is available for Discord login");
+            Log.e(TAG, "Unable to start Discord OAuth", e);
+            finishWithError("Unable to start Discord login: " + e.getMessage());
         }
+    }
+
+    private boolean handleRedirect(String url) {
+        if (finished || callbackHandled || url == null) return false;
+        Uri callback = Uri.parse(url);
+        if (!isHostedCallback(callback)) return false;
+
+        callbackHandled = true;
+        if (webView != null) webView.stopLoading();
+        handleOAuthCallback(
+                getParameter(callback, "state"),
+                getParameter(callback, "code"),
+                getParameter(callback, "error"),
+                getParameter(callback, "error_description"));
+        return true;
+    }
+
+    private static boolean isHostedCallback(Uri callback) {
+        Uri expected = Uri.parse(DiscordOAuth.REDIRECT_URI);
+        String expectedPath = expected.getPath();
+        String callbackPath = callback.getPath();
+        boolean samePath = same(expectedPath, callbackPath)
+                || (expectedPath != null && (expectedPath + "/").equals(callbackPath));
+        return same(expected.getScheme(), callback.getScheme())
+                && same(expected.getHost(), callback.getHost())
+                && expected.getPort() == callback.getPort()
+                && samePath;
+    }
+
+    private static boolean same(String first, String second) {
+        return first == null ? second == null : first.equalsIgnoreCase(second);
+    }
+
+    private static String getParameter(Uri uri, String name) {
+        String value = uri.getQueryParameter(name);
+        if (value == null && uri.getFragment() != null) {
+            Uri fragment = Uri.parse("https://callback/?" + uri.getFragment());
+            value = fragment.getQueryParameter(name);
+        }
+        return value;
     }
 
     private void handleOAuthCallback(String state, String code, String error,
                                      String errorDescription) {
-        executor.execute(() -> {
-            if (finished || pendingState == null || !pendingState.equals(state)) return;
-            if (error != null) {
-                finishWithError("Discord login failed: " + error
-                        + (errorDescription == null ? "" : ": " + errorDescription));
-                return;
-            }
-            if (code == null || code.isEmpty()) {
-                finishWithError("Discord did not return an authorization code");
-                return;
-            }
-            try {
-                DiscordOAuth.Tokens tokens = DiscordOAuth.exchangeCode(
-                        httpClient, DiscordOAuth.APPLICATION_ID, pendingRedirectUri,
-                        code, pendingVerifier);
-                DiscordOAuth.User user = DiscordOAuth.fetchUser(httpClient, tokens);
-                Intent result = new Intent();
-                result.putExtra("success", true);
-                result.putExtra("access_token", tokens.accessToken);
-                result.putExtra("refresh_token", tokens.refreshToken);
-                result.putExtra("expires_in", tokens.expiresIn);
-                result.putExtra("obtained_at", tokens.obtainedAt);
-                result.putExtra("user_id", user.id);
-                result.putExtra("username", user.username);
-                result.putExtra("discriminator", user.discriminator);
-                result.putExtra("avatar", user.avatar);
-                mainHandler.post(() -> finishWithSuccess(result));
-            } catch (Exception e) {
-                Log.e(TAG, "Discord OAuth exchange failed", e);
-                finishWithError("Discord login failed: " + e.getMessage());
-            }
-        });
+        try {
+            executor.execute(() -> {
+                if (finished) return;
+                if (pendingState == null || !pendingState.equals(state)) {
+                    finishWithError("Discord login state mismatch. Please try again.");
+                    return;
+                }
+                if (error != null) {
+                    finishWithError("Discord login failed: " + error
+                            + (errorDescription == null ? "" : ": " + errorDescription));
+                    return;
+                }
+                if (code == null || code.isEmpty()) {
+                    finishWithError("Discord did not return an authorization code");
+                    return;
+                }
+                try {
+                    String redirectUri = pendingRedirectUri == null
+                            ? DiscordOAuth.REDIRECT_URI : pendingRedirectUri;
+                    DiscordOAuth.Tokens tokens = DiscordOAuth.exchangeCode(
+                            httpClient, DiscordOAuth.APPLICATION_ID, redirectUri,
+                            code, pendingVerifier);
+                    DiscordOAuth.User user = DiscordOAuth.fetchUser(httpClient, tokens);
+                    Intent result = new Intent();
+                    result.putExtra("success", true);
+                    result.putExtra("access_token", tokens.accessToken);
+                    result.putExtra("refresh_token", tokens.refreshToken);
+                    result.putExtra("expires_in", tokens.expiresIn);
+                    result.putExtra("obtained_at", tokens.obtainedAt);
+                    result.putExtra("user_id", user.id);
+                    result.putExtra("username", user.username);
+                    result.putExtra("discriminator", user.discriminator);
+                    result.putExtra("avatar", user.avatar);
+                    mainHandler.post(() -> finishWithSuccess(result));
+                } catch (Exception e) {
+                    Log.e(TAG, "Discord OAuth exchange failed", e);
+                    finishWithError("Discord login failed: " + e.getMessage());
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            Log.w(TAG, "Discord login executor is no longer available", e);
+        }
     }
 
     private void finishWithSuccess(Intent result) {
@@ -142,7 +231,7 @@ public class DiscordLoginActivity extends BaseThemedActivity {
         }
         if (finished) return;
         finished = true;
-        stopCallbackServer();
+        if (webView != null) webView.stopLoading();
         setResult(RESULT_OK, result);
         finish();
     }
@@ -154,18 +243,12 @@ public class DiscordLoginActivity extends BaseThemedActivity {
         }
         if (finished) return;
         finished = true;
-        stopCallbackServer();
+        if (webView != null) webView.stopLoading();
         Intent result = new Intent();
         result.putExtra("success", false);
         result.putExtra("error", error == null ? "Discord login failed" : error);
         setResult(RESULT_CANCELED, result);
         finish();
-    }
-
-    private void stopCallbackServer() {
-        LoopbackCallbackServer server = callbackServer;
-        callbackServer = null;
-        if (server != null) server.stop();
     }
 
     @Override
@@ -182,7 +265,11 @@ public class DiscordLoginActivity extends BaseThemedActivity {
     @Override
     protected void onDestroy() {
         finished = true;
-        stopCallbackServer();
+        if (webView != null) {
+            webView.stopLoading();
+            webView.destroy();
+            webView = null;
+        }
         if (executor != null) executor.shutdownNow();
         super.onDestroy();
     }
