@@ -900,6 +900,11 @@ public class ModMenuDialog {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         MaterialSwitch toggle = new MaterialSwitch(activity);
+        // SwitchCompat measures textOn/textOff when showText is enabled. These
+        // switches use contentDescription instead of visible on/off labels.
+        toggle.setShowText(false);
+        toggle.setTextOn("");
+        toggle.setTextOff("");
         toggle.setChecked(initialValue);
         toggle.setContentDescription(label);
         updateSoundSwitch(toggle, initialValue);

@@ -1193,6 +1193,10 @@ public class ModulesFragment extends BaseThemedFragment {
             }
 
             MaterialSwitch moduleSwitch = new MaterialSwitch(requireContext());
+            // Keep SwitchCompat's optional on/off text measurement disabled.
+            moduleSwitch.setShowText(false);
+            moduleSwitch.setTextOn("");
+            moduleSwitch.setTextOff("");
             moduleSwitch.setChecked(module.isEnabled());
 
             // Apply theme colors to the switch
