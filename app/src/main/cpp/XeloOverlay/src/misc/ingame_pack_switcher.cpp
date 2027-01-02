@@ -1,5 +1,3 @@
-// InGamePackSwitcher v1.0.5, ported to Xelo's inbuilt native module runtime.
-// The supplied LeviLauncher source targets Minecraft Bedrock 1.26.7* arm64.
 #include <jni.h>
 #include <android/log.h>
 
@@ -25,8 +23,6 @@ constexpr std::uint32_t kNopArm64 = 0xD503201F;
 #define XELO_PACK_LOG(level, ...) \
     __android_log_print(level, kLogTag, __VA_ARGS__)
 
-// ABI-compatible resource-location and RB-tree layouts used by the supplied
-// TextureGroup lookup. Android's 64-bit libc++ string is 24 bytes.
 struct ResourceLocation {
     std::int32_t fileSystem{0};
     std::int32_t padding{0};
@@ -229,7 +225,6 @@ void detourGeneralSettingsCtor(void* self, void* model, bool showGlobalResources
         }
         return;
     }
-    // Preserve the supplied mod's x4..x7 forwarding while opening Global Resources.
     originalGeneralSettingsCtor(self, model, true, true, arg4, arg5, arg6, arg7);
 }
 
@@ -513,8 +508,6 @@ bool setEnabled(bool enabled) {
         syncPatches();
         return true;
     }
-    // Like the supplied module, installation is non-blocking: a missing
-    // signature is logged and leaves that hook as a pass-through.
     install();
     moduleEnabled.store(true, std::memory_order_release);
     syncPatches();

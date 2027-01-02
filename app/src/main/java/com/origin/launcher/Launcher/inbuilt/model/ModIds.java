@@ -25,14 +25,9 @@ public final class ModIds {
     public static final String NO_FOG = "no_fog";
     public static final String FULLBRIGHT = "fullbright";
     public static final String FORCE_GLOBAL_RP = "force_global_rp";
-    // The supplied archive's native mod ID is ingame_pack_switcher; its
-    // LeviMenu toggle is named ingame_pack_switcher_toggle. Xelo uses the
-    // native mod ID for this inbuilt selection.
     public static final String INGAME_PACK_SWITCHER = "ingame_pack_switcher";
     public static final String FORCE_CLOSE_ORE_UI = "force_close_ore_ui";
 
-    // UnViableTweaks. The first four IDs retain the old launcher config keys
-    // so existing selections can be migrated instead of duplicated.
     public static final String NO_PARTICLES = "particles_disabler";
     public static final String NO_FLIPBOOK = "no_flipbook_animations";
     public static final String NO_SHADOWS = "no_shadows";

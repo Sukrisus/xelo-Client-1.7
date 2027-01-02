@@ -61,7 +61,6 @@ public class ModMenuDialog {
     private static final int OPACITY_CARD = 1;
     private static final int OPACITY_TAB = 2;
 
-    // These are the existing menu colors, rather than the reference image's palette.
     private static final int PANEL_COLOR = 0xff201f25;
     private static final int CARD_COLOR = 0xff131217;
     private static final int SELECTED_COLOR = 0xff474354;

@@ -1,6 +1,3 @@
-# 3D Skin Layers (tr7zw Protective License: non-commercial only, see LICENSE)
-# Xelo keeps its own JNI entry point; the upstream version metadata is still the single source
-# for the native version string.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/manifest.json" SKINLAYERS_MANIFEST)
 string(JSON SKINLAYERS_VERSION GET "${SKINLAYERS_MANIFEST}" version)
 file(GLOB SKINLAYERS_CORE CONFIGURE_DEPENDS src/core/*.cpp)

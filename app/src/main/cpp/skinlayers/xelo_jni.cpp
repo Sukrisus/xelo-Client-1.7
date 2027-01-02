@@ -1,4 +1,3 @@
-// Xelo launcher bridge for 3D Skin Layers (algorithm by tr7zw, see LICENSE).
 #include <jni.h>
 #include <android/log.h>
 #include <mutex>

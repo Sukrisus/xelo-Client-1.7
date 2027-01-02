@@ -1,4 +1,3 @@
-// Ported from BedrockTools' ForceGlobalRP module (MIT, Copyright (c) 2026 RadiantByte).
 #include <jni.h>
 #include <android/log.h>
 
@@ -26,7 +25,6 @@ GHook resourcePackStackHook = nullptr;
 PacketHandleFn originalResourcePacksInfo = nullptr;
 PacketHandleFn originalResourcePackStack = nullptr;
 
-// BedrockTools packet layout for the resource-pack dispatch thunks.
 constexpr std::size_t kInfoResourcePackRequired = 0x30;
 constexpr std::size_t kInfoForceDisableVibrantVisuals = 0x33;
 constexpr std::size_t kStackResourcePackRequired = 0x68;

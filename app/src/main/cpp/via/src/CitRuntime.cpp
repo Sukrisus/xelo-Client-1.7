@@ -1,5 +1,3 @@
-// CIT-only item runtime adapted from Java&Coffee 2.1.0.
-// This file intentionally contains no CTM, terrain, Java-model, or pack-sync code.
 #include "CitRuntime.h"
 
 #include <nlohmann/json.hpp>
@@ -21,8 +19,6 @@
 #include <utility>
 #include <vector>
 
-// The supplied runtime uses these logging calls for optional probes. Keep the
-// hot path quiet; VIA writes lifecycle and pack diagnostics to runtime.error.
 namespace citlog {
 template <typename... Args> void info(Args&&...) noexcept {}
 template <typename... Args> void warn(Args&&...) noexcept {}

@@ -135,6 +135,10 @@ public class DiscordManager {
         return rpcConnected;
     }
 
+    public boolean isRPCEnabled() {
+        return discordRPC.isEnabled();
+    }
+
     public boolean isRPCConnecting() {
         return discordRPC.isConnecting();
     }

@@ -67,7 +67,7 @@ public class DiscordRPC {
         @Override
         public void run() {
             callbackPumpScheduled = false;
-            if (destroyed) return;
+            if (destroyed || !enabled) return;
             long handle = nativeHandle;
             if (handle == 0) return;
             try {
@@ -133,7 +133,7 @@ public class DiscordRPC {
     public void connect() {
         if (destroyed) return;
         enabled = true;
-        preferences.edit().putBoolean(KEY_PRESENCE_ENABLED, true).apply();
+        preferences.edit().putBoolean(KEY_PRESENCE_ENABLED, true).commit();
         startInternal();
     }
 
@@ -191,7 +191,7 @@ public class DiscordRPC {
 
     private void publishNativePresence() {
         long handle = nativeHandle;
-        if (handle == 0 || destroyed) return;
+        if (handle == 0 || destroyed || !enabled) return;
         try {
             nativeUpdatePresence(handle, currentActivity, currentDetails);
         } catch (Throwable error) {
@@ -236,7 +236,7 @@ public class DiscordRPC {
         // invoke this from inside RunCallbacks while its client mutex is held;
         // running failure cleanup inline would deadlock that mutex.
         mainHandler.post(() -> {
-            if (destroyed || handle != nativeHandle) return;
+            if (destroyed || !enabled || handle != nativeHandle) return;
             if (successful) {
                 cancelConnectTimeout();
                 connecting = false;
@@ -258,7 +258,7 @@ public class DiscordRPC {
     }
 
     private void failNative(long handle, String error) {
-        if (destroyed || handle != nativeHandle) return;
+        if (destroyed || !enabled || handle != nativeHandle) return;
         boolean wasConnected = connected;
         connecting = false;
         connected = false;
@@ -289,7 +289,7 @@ public class DiscordRPC {
 
     public void disconnect() {
         enabled = false;
-        preferences.edit().putBoolean(KEY_PRESENCE_ENABLED, false).apply();
+        preferences.edit().putBoolean(KEY_PRESENCE_ENABLED, false).commit();
         shouldReconnect = false;
         runOnMain(() -> {
             boolean wasActive = connected || connecting || nativeHandle != 0;

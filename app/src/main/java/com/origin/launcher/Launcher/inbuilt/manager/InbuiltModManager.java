@@ -313,7 +313,6 @@ public class InbuiltModManager {
         }
     }
 
-    /** Enables the supplied pack switcher once, without overriding an explicit choice. */
     private void migratePackSwitcherDefault(boolean hadConfigValue) {
         if (prefs.getBoolean(KEY_PACK_SWITCHER_DEFAULTED, false)) return;
         if (!hadConfigValue && !addedMods.contains(ModIds.INGAME_PACK_SWITCHER)) {

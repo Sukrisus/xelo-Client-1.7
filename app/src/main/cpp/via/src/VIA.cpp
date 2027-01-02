@@ -1,10 +1,3 @@
-// Xelo's inbuilt CIT item-appearance module.
-//
-// The public library/JNI names are retained for compatibility with Xelo, but
-// the implementation is deliberately limited to CIT item textures and
-// custom-name predicates. CTM, Java block models, terrain rendering, and
-// Java&Coffee pack conversion are not part of this module.
-
 #include "CitPack.h"
 #include "CitRuntime.h"
 #include "CitSignatures.hpp"

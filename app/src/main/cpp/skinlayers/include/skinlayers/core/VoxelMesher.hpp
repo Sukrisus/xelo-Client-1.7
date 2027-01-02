@@ -1,10 +1,5 @@
 #pragma once
 // Alpha-aware skin-layer voxelizer.
-//
-// The per-pixel face/neighbour logic is a C++ port of SolidPixelWrapper from
-// tr7zw/3d-skin-layers (tr7zw Protective License, see third_party/licenses).
-// Output is expressed directly as Bedrock geometry cubes with per-face UVs.
-//
 // Generalised for Bedrock: any cube size, HD textures (several texels per model unit) and
 // per-face UV mappings (resource-pack remodels / Marketplace geometry).
 

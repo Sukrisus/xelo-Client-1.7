@@ -22,11 +22,6 @@ namespace {
 
 constexpr char kLogTag[] = "XeloKeystrokes";
 
-// These addresses were resolved from the supplied BedrockTools signatures
-// against the exact ARM64 library identified by the build ID below. The
-// ClientInstance vtable contains update at slot 11 (byte offset 0x58), matching
-// the reference UpdateSlot. Keystrokes deliberately does not hook NormalTick:
-// FreeLook and WorldEdit already own that path.
 constexpr std::uintptr_t kClientUpdateRva = 0x90D3AEC;
 constexpr std::uintptr_t kGetLocalPlayerRva = 0x90D801C;
 constexpr std::uintptr_t kClientInstanceVtableRva = 0x13AA5838;
@@ -110,8 +105,6 @@ void addAnalogDirections(const MoveInputState& state, bool& forward, bool& backw
     constexpr float threshold = 0.05f;
     if (y > threshold) forward = true;
     if (y < -threshold) backward = true;
-    // Bedrock's raw move vector is left-positive on X, as in the reference
-    // Keystrokes module in the verified BedrockTools ZIP.
     if (x > threshold) left = true;
     if (x < -threshold) right = true;
 }

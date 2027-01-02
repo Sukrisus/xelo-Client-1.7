@@ -217,7 +217,6 @@ void render(void* renderer,void* context,void* arg) {
         selectionframe::render(renderer,context,true,g_weHasPos1?g_wePos1:g_wePos2,g_weHasPos2?g_wePos2:g_wePos1);
 }
 // Minecraft 1.26.71 ARM64: fe42af0577971740c92ff18cd32978ef4287d824.
-// Addresses and layouts ported from the local WorldEdit 1.26.71 project.
 int locate(dl_phdr_info* info,size_t,void*) {
     if(!std::string_view(info->dlpi_name).ends_with("/libminecraftpe.so"))return 0;
     constexpr unsigned char id[]={0xfe,0x42,0xaf,0x05,0x77,0x97,0x17,0x40,0xc9,0x2f,0xf1,0x8c,0xd3,0x29,0x78,0xef,0x42,0x87,0xd8,0x24};

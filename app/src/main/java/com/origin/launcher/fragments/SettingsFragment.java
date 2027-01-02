@@ -261,7 +261,7 @@ public void onVersionSelected(GameVersion version) {
     
     private void setupDiscordButton() {
         discordLoginButton.setOnClickListener(v -> {
-            if (discordManager.isRPCConnected()) {
+            if (discordManager.isRPCEnabled()) {
                 discordManager.stopRPC();
                 updateDiscordUI();
                 return;
@@ -288,26 +288,11 @@ public void onVersionSelected(GameVersion version) {
             return;
         }
 
+        boolean enabled = discordManager.isRPCEnabled();
         boolean connected = discordManager.isRPCConnected();
         boolean connecting = discordManager.isRPCConnecting();
         discordUserText.setVisibility(View.VISIBLE);
-        if (connected) {
-            discordStatusText.setText("Rich Presence active");
-            discordStatusText.setTextColor(0xFF4CAF50);
-            discordUserText.setText("Using the Discord app • no Xelo login required");
-            discordLoginButton.setText("Disable Rich Presence");
-            discordLoginButton.setEnabled(true);
-            discordLoginButton.setBackgroundTintList(
-                    android.content.res.ColorStateList.valueOf(0xFFF44336));
-        } else if (connecting) {
-            discordStatusText.setText("Connecting to Discord...");
-            discordStatusText.setTextColor(0xFF5865F2);
-            discordUserText.setText("No Xelo login required");
-            discordLoginButton.setText("Connecting...");
-            discordLoginButton.setEnabled(false);
-            discordLoginButton.setBackgroundTintList(
-                    android.content.res.ColorStateList.valueOf(0xFF5865F2));
-        } else {
+        if (!enabled) {
             discordStatusText.setText("Rich Presence off");
             discordStatusText.setTextColor(0xFFF44336);
             discordUserText.setText("Discord app must be installed and signed in");
@@ -315,7 +300,19 @@ public void onVersionSelected(GameVersion version) {
             discordLoginButton.setEnabled(true);
             discordLoginButton.setBackgroundTintList(
                     android.content.res.ColorStateList.valueOf(0xFF5865F2));
+            return;
         }
+
+        discordStatusText.setText(connected ? "Rich Presence active"
+                : connecting ? "Connecting to Discord..." : "Rich Presence enabled");
+        discordStatusText.setTextColor(connected ? 0xFF4CAF50 : 0xFF5865F2);
+        discordUserText.setText(connected
+                ? "Using the Discord app • no Xelo login required"
+                : "Discord app must be installed and signed in");
+        discordLoginButton.setText("Disable Rich Presence");
+        discordLoginButton.setEnabled(true);
+        discordLoginButton.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(0xFFF44336));
     }
     
     // Discord callback methods

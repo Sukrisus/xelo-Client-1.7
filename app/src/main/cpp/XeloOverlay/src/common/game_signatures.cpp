@@ -101,7 +101,6 @@ constexpr SignatureSpec kSpecs[] = {
      "48 00 40 F9 E0 03 02 AA ? ? ? F9 03 75 40 F9 60 00 1F D6 ? ? ? ? ? ? ? 91 08 00 00 F9", 0},
     {GameSignature::ResourcePackStackPacketHandle,
      "48 00 40 F9 E0 03 02 AA ? ? ? F9 03 79 40 F9 60 00 1F D6 ? ? ? ? ? ? ? 91 08 00 00 F9", 0},
-    // InGamePackSwitcher v1.0.5 signatures (Minecraft Bedrock 1.26.7*, arm64).
     {GameSignature::AppPlatformCtor,
      "? ? ? A9 FC 6F 01 A9 FA 67 02 A9 F8 5F 03 A9 F6 57 04 A9 F4 4F 05 A9 "
     "FD 03 00 91 FF C3 06 D1 48 D0 3B D5 F3 03 00 AA F4 03 02 2A E8 07 00 F9", 0},
@@ -167,20 +166,13 @@ constexpr SignatureSpec kSpecs[] = {
      "? ? ? 34 ? ? ? F9 ? ? ? 94 ? ? ? F9 ? ? ? F8 1F 01 09 EB ? ? ? 54 "
     "E0 03 1F 2A ? ? ? A9 ? ? ? A9 ? ? ? 91 C0 03 5F D6 ? ? ? 39 "
     "F3 03 00 AA ? ? ? 36 ? ? ? F9", 0},
-    // The direct-call helper signature supplied with InGamePackSwitcher. The
-    // longer Armor HUD signature above intentionally remains independent.
     {GameSignature::ClientInstanceGetLocalPlayerPackSwitcher,
      "? ? ? D1 ? ? ? A9 ? ? ? F9 ? ? ? 91 53 D0 3B D5 E8 03 00 AA ? ? ? 91 "
     "? ? ? F9 ? ? ? 91 ? ? ? F8 ? ? ? 95 ? ? ? 91 ? ? ? 95 ? ? ? 36 "
     "? ? ? 91 ? ? ? 52 ? ? ? 94", 0},
-    // ForceCloseOreUI's five-argument registration routine. This exact unique
-    // match was checked against the supplied 1.26.71.01_RC0 ARM64 game ELF.
     {GameSignature::OreUiRegisterConfigs,
      "? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? A9 ? ? ? 91 ? ? ? D1 "
      "? ? ? B9 ? ? ? D5 F7 03 04 AA ? ? ? F9 F6 03 02 2A", 0},
-    // LeviLauncher Android resources/preloader/preloader_signature_rules_source.json,
-    // min 1.26.70.00 profile. Verified as unique matches in the supplied
-    // 1.26.71.01_RC0 ARM64 libminecraftpe.so; do not substitute offsets.
     {GameSignature::PauseScreenControllerDtor,
      "? ? ? A9 ? ? ? A9 FD 03 00 91 ? ? ? ? ? ? ? 91 F3 03 00 AA ? ? ? 91 ? ? ? F9 ? ? ? F9 ? ? ? 91 ? ? ? ? ? ? ? "
      "F9 ? ? ? ? ? ? ? ? ? ? ? 91 ? ? ? ? ? ? ? F9 ? ? ? ? ? ? ? ? ? ? ? 91 ? ? ? ? ? ? ? F9 ? ? ? ? ? ? ? ? ? ? ? "
@@ -276,9 +268,6 @@ CompiledSignature compileSignature(const SignatureSpec& spec) {
     result.pattern = compile(spec);
     if (result.pattern.value.empty()) return result;
 
-    // A fully fixed instruction gives us a cheap lookup key. The complete
-    // pattern is still checked before a match is accepted, so wildcards and
-    // duplicate detection retain the original resolver's semantics.
     for (std::size_t offset = 0; offset + kInstructionSize <= result.pattern.value.size();
          offset += kInstructionSize) {
         bool fixed = true;
@@ -381,8 +370,6 @@ int visitModule(dl_phdr_info* info, std::size_t, void* data) {
             (header.p_flags & (PF_X | PF_R)) != (PF_X | PF_R) || header.p_filesz == 0) continue;
         scanSegment(info->dlpi_addr + header.p_vaddr, header.p_filesz, scan);
     }
-    // Use the first game-library instance, just like the original resolver.
-    // Scanning another linker namespace would create false duplicates.
     return 1;
 }
 

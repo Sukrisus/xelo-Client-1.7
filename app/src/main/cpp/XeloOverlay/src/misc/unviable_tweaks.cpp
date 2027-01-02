@@ -1,7 +1,3 @@
-// OpenGL visual tweaks ported from the supplied UnViableTweaks source.
-// The original module used libGLESv2.so directly; this port also discovers
-// GLES3 entry points without making the client depend on a particular GLES
-// version being loaded before XeloOverlay.
 #include <jni.h>
 #include <android/log.h>
 

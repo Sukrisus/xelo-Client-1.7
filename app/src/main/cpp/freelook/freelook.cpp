@@ -1,4 +1,3 @@
-// FreeLook camera logic, adapted from QYCottage/BedrockTools (see LICENSE.BedrockTools).
 // Built into libxelo_worldedit.so; GlossHook is shared through libpreloader.so.
 #include <jni.h>
 #include <android/log.h>

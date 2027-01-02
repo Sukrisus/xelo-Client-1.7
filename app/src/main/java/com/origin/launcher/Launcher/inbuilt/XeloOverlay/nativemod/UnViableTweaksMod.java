@@ -9,7 +9,6 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Process-local bridge for the supplied UnViableTweaks OpenGL module. */
 public final class UnViableTweaksMod {
     private static final String TAG = "XeloUnViableTweaks";
     private static final Set<String> enabledMods = new HashSet<>();

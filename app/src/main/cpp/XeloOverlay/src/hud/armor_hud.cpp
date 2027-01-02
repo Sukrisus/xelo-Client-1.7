@@ -50,8 +50,6 @@ constexpr float HotbarItemInsetX = 2.0f;
 constexpr float HotbarItemInsetY = 3.0f;
 constexpr const char* HotbarTexturePath = "textures/ui/hotbar_1";
 
-// This is the exact ARM64 game profile used by the Drive reference. A
-// different engine build is rejected before any hook is installed.
 constexpr unsigned char kGameBuildId[] = {
     0xfe, 0x42, 0xaf, 0x05, 0x77, 0x97, 0x17, 0x40, 0xc9, 0x2f,
     0xf1, 0x8c, 0xd3, 0x29, 0x78, 0xef, 0x42, 0x87, 0xd8, 0x24
@@ -112,7 +110,6 @@ std::uintptr_t resolveArmorHudSignature(GameSignature signature) {
     return isGameAddress(address) ? address : 0;
 }
 
-// These layouts are copied from HUDium's ArmorHUD/UiRenderPass interface.
 struct RectangleArea {
     float x0;
     float x1;
@@ -204,9 +201,6 @@ static_assert(sizeof(CaretMeasureData) == 8);
 
 enum class TextAlignment : std::int32_t { Left = 0, Right = 1, Center = 2 };
 
-// Keep the exact opaque ABI used by HUDium's UiRenderPass.cpp. The game
-// build resolves this function directly; do not substitute a C++ declaration
-// with a different parameter type here.
 using DrawTextFn = void (*)(void*, void*, const void*, std::string&&, const void*,
         float, std::uint8_t, const void*, const void*);
 using FinishFn = void (*)(void*);
@@ -303,8 +297,6 @@ void removeHook(GHook& handle) {
     handle = nullptr;
 }
 
-// HUDium's UiRenderPass.cpp captures the font before Finish and invokes its
-// callbacks with drawing set, preventing recursive UI render passes.
 void drawTextDetour(void* context, void* font, const void* rectangle,
                     std::string&& text, const void* color, float alpha,
                     std::uint8_t alignment, const void* measure, const void* caret) {
@@ -470,9 +462,6 @@ struct SlotConfig {
     float size = 0.0f;
 };
 
-// Keep Xelo's existing horizontal/vertical editor layout, but feed the Drive
-// renderer's per-slot configuration. The clipping rectangle is the surface
-// size because Xelo does not use HUDium's pl::modmenu surface provider.
 std::array<SlotConfig, SlotCount> makeSlotConfigs(const HudConfig& current,
         const std::array<void*, SlotCount>& stacks, const RectangleArea& full, float scale) {
     std::array<SlotConfig, SlotCount> result{};
@@ -574,7 +563,6 @@ void renderHud(void* context, void* font) {
     const float opacity = std::clamp(current.opacity / 100.0f, 0.0f, 1.0f);
     bool renderedAny = false;
 
-    // HUDium's hotbar texture pass.
     TexturePtr hotbarTexture = getTexture(context, ResourceLocation(HotbarTexturePath));
     if (hotbarTexture.clientTexture) {
         bool renderedBackground = false;
@@ -602,8 +590,6 @@ void renderHud(void* context, void* font) {
     setHudOpacity(context, opacity);
     if (itemRenderer != nullptr && api.rawName != nullptr) {
         bool renderedTexturePass = false;
-        // This is the reference's special texture-opacity pass for leather and
-        // firework items. Restore Xelo's configured opacity afterwards.
         setHudOpacity(context, 90.0f);
         for (std::size_t i = 0; i < SlotCount; ++i) {
             const auto& slot = slots[i];
@@ -646,16 +632,12 @@ void renderHud(void* context, void* font) {
         const float iconSize = std::max(1.0f, std::min(width, height));
         if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(iconSize)) continue;
 
-        // Animation-specific signatures are optional in HUDium. Frame zero is
-        // the safe reference fallback when no animation profile is available.
         api.renderItem(itemRenderer, baseActorRenderContext, stack, 0, false, 0,
                 x, y, 1.0f, 1.0f, iconSize / VanillaItemSize);
         renderedAny = true;
     }
     if (renderedAny) flushImages(context);
 
-    // Xelo's existing durability bars and numeric labels remain available while
-    // using the corrected UI text ABI and the font captured by the Drive hook.
     bool drewText = false;
     for (std::size_t i = 0; i < SlotCount; ++i) {
         const auto& slot = slots[i];

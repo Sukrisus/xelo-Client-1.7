@@ -1,8 +1,5 @@
 #pragma once
 
-// Item-only signatures from the supplied Java&Coffee 2.1.0 source. These are
-// AArch64 byte patterns for the MCPE 1.26.70/1.26.71 layouts; the resolver
-// refuses ambiguous matches instead of guessing a function address.
 namespace cit::signatures {
 
 inline constexpr const char* iconGetter =

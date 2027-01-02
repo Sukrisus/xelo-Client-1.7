@@ -101,7 +101,6 @@ repositories {
 }
 
 dependencies {
-    // Discord Partner SDK supplied by the user (1.11.25943).
     implementation files('libs/discord_partner_sdk.aar')
     implementation project(':minecraft')
     implementation 'com.google.android.gms:play-services-games-v2:21.0.0'

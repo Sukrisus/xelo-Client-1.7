@@ -2,7 +2,6 @@ package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
 import android.util.Log;
 
-/** Process-local bridge for the supplied InGamePackSwitcher native module. */
 public final class InGamePackSwitcherMod {
     private static final String TAG = "XeloInGamePackSwitcher";
 

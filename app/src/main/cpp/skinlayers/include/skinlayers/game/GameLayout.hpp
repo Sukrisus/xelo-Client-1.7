@@ -1,6 +1,4 @@
 #pragma once
-// Build-gated facts about libminecraftpe.so. Every value below was recovered from the supplied
-// arm64-v8a binary of each listed build; the corresponding hook signatures are in Signatures.hpp.
 // Offsets are only used after the running binary's GNU build-id matches.
 
 #include <cstddef>

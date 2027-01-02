@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Color and RGB-cycle editor for the supplied OpenGL visual tweaks. */
 public final class UnViableTweaksSettingsDialog {
     private UnViableTweaksSettingsDialog() {}
 

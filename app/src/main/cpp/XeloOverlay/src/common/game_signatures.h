@@ -53,12 +53,8 @@ enum class GameSignature {
     LevelRendererCameraPreDimensionChanged,
     ComposeFullStackPatch,
     HandleMenuExitPatch,
-    // PackSwitcher v1.0.5 has its own shorter local-player signature. Keep it
-    // separate from the existing Armor HUD signature for this function.
     ClientInstanceGetLocalPlayerPackSwitcher,
     OreUiRegisterConfigs,
-    // LeviLauncher Android pause/HUD screen lifecycle signatures. These are
-    // ARM64 patterns from preloader_signature_rules_source.json (1.26.70+).
     PauseScreenControllerDtor,
     PauseScreenControllerOnOpen,
     HudScreenControllerDtor,

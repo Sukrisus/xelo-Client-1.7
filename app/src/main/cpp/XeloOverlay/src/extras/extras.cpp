@@ -96,7 +96,6 @@ float fogChannel(std::uint32_t color, int shift) {
 }
 
 void fogRgbColor(float& r, float& g, float& b) {
-    // Match the animated RGB cycle used by the other color-override mods.
     timespec ts{};
     clock_gettime(CLOCK_MONOTONIC, &ts);
     float t = fmodf(((float)ts.tv_sec + (float)ts.tv_nsec * 1e-9f) * 0.5f * 6.0f, 6.0f);
