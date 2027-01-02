@@ -20,14 +20,16 @@ import com.origin.launcher.Launcher.inbuilt.overlay.ZoomOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.KeystrokesOverlay;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ModMenuBlurMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.XeloCore;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class InbuiltOverlayManager {
     private static volatile InbuiltOverlayManager instance;
     private final Activity activity;
-    private final List<Object> overlays = new ArrayList<>();
+    private final List<Object> overlays = new CopyOnWriteArrayList<>();
     private final InbuiltModManager modManager;
     private static final int SPACING = 70;
     private static final int START_X = 50;
@@ -52,6 +54,8 @@ public class InbuiltOverlayManager {
     private ModMenuOverlay modMenuOverlay;
     private boolean modMenuOpen = false;
     private boolean customizeOpen = false;
+    private volatile boolean screenShowingMenu = false;
+    private volatile boolean screenRefreshPending = false;
     private boolean f3Down = false;
 
     public InbuiltOverlayManager(Activity activity) {
@@ -61,11 +65,10 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleKeyEvent(int keyCode, int action) {
+        if (!isGameplayInputEnabled()) return false;
         if (keystrokesOverlay != null) {
-            // Observe first; a menu must not leave the HUD with stale key state.
             keystrokesOverlay.handleKeyEvent(keyCode, action);
         }
-        if (!isGameplayInputEnabled()) return false;
         if (debugMenuOverlay != null && modManager.isModAdded(ModIds.DEBUG_MENU)
                 && keyCode == KeyEvent.KEYCODE_F3) {
             if (action == KeyEvent.ACTION_DOWN) {
@@ -108,8 +111,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleTouchEvent(MotionEvent event) {
-        if (keystrokesOverlay != null) keystrokesOverlay.handleTouchEvent(event);
         if (!isGameplayInputEnabled()) return false;
+        if (keystrokesOverlay != null) keystrokesOverlay.handleTouchEvent(event);
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleTouchEvent(event);
         }
@@ -117,8 +120,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleMouseEvent(MotionEvent event) {
-        if (keystrokesOverlay != null) keystrokesOverlay.handleMouseEvent(event);
         if (!isGameplayInputEnabled()) return false;
+        if (keystrokesOverlay != null) keystrokesOverlay.handleMouseEvent(event);
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleMouseEvent(event);
         }
@@ -152,22 +155,14 @@ public class InbuiltOverlayManager {
     }
 
     public void showEnabledOverlays() {
-        if (modMenuOpen || customizeOpen) {
-            hideAllOverlays();
-            return;
-        }
-        for (Object overlay : new ArrayList<>(overlays)) {
-            if (overlay instanceof BaseOverlayButton) {
-                ((BaseOverlayButton) overlay).hide();
-            } else {
-                try {
-                    overlay.getClass().getMethod("hide").invoke(overlay);
-                } catch (Exception ignored) {}
-            }
-        }
-        overlays.clear();
+        updateNativeRenderSuspension();
+        hideAllOverlays();
+        if (modMenuOpen || customizeOpen) return;
+
         int nextY = 150;
 
+        // The mod-menu control is the exception to the HUD-only rule: it stays
+        // available on the pause screen, but is hidden by ModMenuOverlay in HUD.
         if (modManager.isModAdded(ModIds.MOD_MENU)) {
             if (modMenuOverlay == null) modMenuOverlay = new ModMenuOverlay(activity);
             int[] menuPos = getStartPosition(ModIds.MOD_MENU, START_X, 10);
@@ -175,6 +170,11 @@ public class InbuiltOverlayManager {
             overlays.add(modMenuOverlay);
             nextY += SPACING;
         }
+
+        // No gameplay display or button is created while any game menu is open.
+        // Existing views are removed above, so this also hides debug, keystrokes,
+        // FPS/CPS, zoom, motion-blur controls, auto sprint, and hotbar shortcuts.
+        if (screenShowingMenu) return;
 
         if (modManager.isModAdded(ModIds.QUICK_DROP)) {
             int[] pos = getStartPosition(ModIds.QUICK_DROP, START_X, nextY);
@@ -320,8 +320,36 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         overlays.clear();
     }
 
+    /** Re-reads the native predicate after a screen-controller transition. */
+    public void onScreenStateChanged() {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        final boolean currentShowingMenu = XeloCore.isShowingMenuSafe();
+        if (currentShowingMenu == screenShowingMenu) {
+            // Sample once here; a later transition will be observed by tick() or
+            // another native callback rather than being lost in a second read.
+            modManager.setNativeRenderSuspended(
+                    currentShowingMenu || modMenuOpen || customizeOpen);
+            return;
+        }
+        showEnabledOverlays();
+    }
+
     public void tick() {
-        for (Object overlay : overlays) {
+        boolean currentShowingMenu = XeloCore.isShowingMenuSafe();
+        if (currentShowingMenu != screenShowingMenu) {
+            // Native ticks can run on the game thread; WindowManager changes
+            // must remain on Android's main thread. Coalesce repeated ticks
+            // while that refresh is waiting in the UI queue.
+            if (!screenRefreshPending) {
+                screenRefreshPending = true;
+                activity.runOnUiThread(() -> {
+                    screenRefreshPending = false;
+                    onScreenStateChanged();
+                });
+            }
+            return;
+        }
+        for (Object overlay : new ArrayList<>(overlays)) {
             if (overlay instanceof BaseOverlayButton) {
                 ((BaseOverlayButton) overlay).tick();
             }
@@ -365,7 +393,12 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     }
 
     private void updateNativeRenderSuspension() {
-        modManager.setNativeRenderSuspended(modMenuOpen || customizeOpen);
+        // Use the same inverse ClientInstance::isShowingMenu state as the Java
+        // overlays so motion blur, Armor HUD, FPS, and visual tweaks cannot
+        // render behind a non-pause game menu either. Refresh here as well as
+        // in tick() so closing a dialog cannot briefly unsuspend an open menu.
+        screenShowingMenu = XeloCore.isShowingMenuSafe();
+        modManager.setNativeRenderSuspended(screenShowingMenu || modMenuOpen || customizeOpen);
     }
 
     public void hideForModMenu() {
@@ -401,7 +434,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     }
 
     public boolean isGameplayInputEnabled() {
-        return !modMenuOpen && !customizeOpen;
+        return !XeloCore.isShowingMenuSafe() && !modMenuOpen && !customizeOpen;
     }
 
     public void clearInputState() {

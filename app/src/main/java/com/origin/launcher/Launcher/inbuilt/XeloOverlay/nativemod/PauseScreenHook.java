@@ -63,6 +63,21 @@ public final class PauseScreenHook {
     }
 
     /**
+     * Returns the cached result of ClientInstance::isShowingMenu. Gameplay
+     * displays use its inverse; fail closed when the native predicate is not
+     * available so a menu cannot accidentally leave HUD overlays visible.
+     */
+    public static boolean isShowingMenuSafe() {
+        if (!ensureInitialized()) return true;
+        try {
+            return nativeIsShowingMenu();
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not read ClientInstance::isShowingMenu", error);
+            return true;
+        }
+    }
+
+    /**
      * Called from native code on an attached game thread. The actual overlay
      * operation is always posted to Android's main thread.
      */
@@ -70,6 +85,9 @@ public final class PauseScreenHook {
         MainThreadHandler.INSTANCE.post(() -> {
             InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
             if (manager == null) return;
+            // This callback also covers non-pause screens through the
+            // ClientInstance::isShowingMenu detour.
+            manager.onScreenStateChanged();
             ModMenuOverlay overlay = manager.getModMenuOverlay();
             if (overlay != null) overlay.onPauseScreenChanged(open);
         });
@@ -77,4 +95,5 @@ public final class PauseScreenHook {
 
     private static native boolean nativeInitialize();
     private static native boolean nativeIsPauseMenuOpen();
+    private static native boolean nativeIsShowingMenu();
 }

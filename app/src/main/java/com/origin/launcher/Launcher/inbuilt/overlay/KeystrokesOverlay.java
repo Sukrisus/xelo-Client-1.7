@@ -22,6 +22,7 @@ import android.widget.TextView;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.KeystrokesMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.XeloCore;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -51,7 +52,12 @@ public class KeystrokesOverlay {
     private final Runnable nativePoll = new Runnable() {
         @Override
         public void run() {
-            if (!showing || !nativeReady) return;
+            if (!showing) return;
+            if (XeloCore.isShowingMenuSafe()) {
+                hide();
+                return;
+            }
+            if (!nativeReady) return;
             int state = KeystrokesMod.getInputState();
             nativeInputValid = state >= 0;
             nativeInputState = nativeInputValid ? state : 0;
@@ -66,13 +72,14 @@ public class KeystrokesOverlay {
     }
 
     public void show(int x, int y) {
-        if (showing) return;
+        if (showing || XeloCore.isShowingMenuSafe()) return;
         if (pendingShow != null) handler.removeCallbacks(pendingShow);
         pendingShow = () -> showInternal(x, y);
         handler.post(pendingShow);
     }
 
     public void showImmediate(int x, int y) {
+        if (XeloCore.isShowingMenuSafe()) return;
         if (pendingShow != null) {
             handler.removeCallbacks(pendingShow);
             pendingShow = null;
@@ -264,7 +271,8 @@ public class KeystrokesOverlay {
 
     /** Observes keys but always lets the game receive them. */
     public boolean handleKeyEvent(int keyCode, int action) {
-        if (!showing || action == KeyEvent.ACTION_MULTIPLE) return false;
+        if (!showing || XeloCore.isShowingMenuSafe()
+                || action == KeyEvent.ACTION_MULTIPLE) return false;
         if (action == KeyEvent.ACTION_DOWN) setKey(keyCode, true);
         else if (action == KeyEvent.ACTION_UP) setKey(keyCode, false);
         return false;
@@ -290,7 +298,8 @@ public class KeystrokesOverlay {
 
     private void showInternal(int x, int y) {
         pendingShow = null;
-        if (showing || activity.isFinishing() || activity.isDestroyed()) return;
+        if (showing || activity.isFinishing() || activity.isDestroyed()
+                || XeloCore.isShowingMenuSafe()) return;
         try {
             overlayView = createContent();
             windowParams = new WindowManager.LayoutParams(
@@ -315,7 +324,7 @@ public class KeystrokesOverlay {
     }
 
     private void showFallback(int x, int y) {
-        if (showing) return;
+        if (showing || XeloCore.isShowingMenuSafe()) return;
         ViewGroup root = activity.findViewById(android.R.id.content);
         if (root == null) return;
         try {

@@ -14,15 +14,9 @@ public class XeloCore {
         return true;
     }
 
-    /** Safe entry points used by overlays; native symbols retain their original names. */
+    /** Compatibility name for callers that used the old HUD-state helper. */
     public static boolean isHudClearSafe() {
-        if (!ensureLoaded()) return false;
-        try {
-            return isHudClear();
-        } catch (LinkageError | RuntimeException error) {
-            Log.e(TAG, "Could not read HUD state", error);
-            return false;
-        }
+        return !isShowingMenuSafe();
     }
 
     public static boolean isPauseVisibleSafe() {
@@ -30,6 +24,12 @@ public class XeloCore {
         // Pause visibility now comes from the verified PauseScreenController
         // hooks in XeloOverlay, not the legacy prebuilt state byte.
         return PauseScreenHook.isPauseMenuOpenSafe();
+    }
+
+    /** The native ClientInstance::isShowingMenu predicate, with safe fallback. */
+    public static boolean isShowingMenuSafe() {
+        if (!NativeModRuntime.isGameProcessReady()) return true;
+        return PauseScreenHook.isShowingMenuSafe();
     }
 
     public static boolean isInWorldSafe() {

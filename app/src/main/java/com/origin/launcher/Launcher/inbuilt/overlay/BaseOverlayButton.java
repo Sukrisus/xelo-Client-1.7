@@ -21,7 +21,6 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 
-import com.mojang.minecraftpe.MainActivity;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.XeloCore;
 import com.origin.launcher.R;
 import com.origin.launcher.dialogs.ButtonStyleDialog;
@@ -54,12 +53,9 @@ public abstract class BaseOverlayButton {
     }
 
     protected boolean isHudClear() {
-        if (activity instanceof MainActivity game && game.usesModernGameRuntime()) {
-            String screen = game.MC_GetActiveScreen();
-            // Retail builds disable test infrastructure and return an empty screen name.
-            return screen == null || screen.isEmpty() || "hud_screen".equals(screen);
-        }
-        return XeloCore.isHudClearSafe();
+        // Gameplay buttons are visible exactly when ClientInstance::isShowingMenu
+        // is false. Do not infer HUD visibility from an optional screen name.
+        return !XeloCore.isShowingMenuSafe();
     }
 
     protected boolean isPauseVisible() {

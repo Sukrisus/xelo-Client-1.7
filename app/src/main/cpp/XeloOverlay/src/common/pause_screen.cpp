@@ -142,7 +142,12 @@ void hookHudDtor(void* self) {
 bool hookIsShowingMenu(void* self) {
     const bool result = originalIsShowingMenu != nullptr
             ? originalIsShowingMenu(self) : false;
-    showingMenu.store(result, std::memory_order_release);
+    const bool previous = showingMenu.exchange(result, std::memory_order_acq_rel);
+    if (previous != result) {
+        // The same Java callback refreshes gameplay overlays and native render
+        // suspension for every screen, not just PauseScreenController.
+        notifyPauseScreenState(isPauseMenuOpen());
+    }
     return result;
 }
 

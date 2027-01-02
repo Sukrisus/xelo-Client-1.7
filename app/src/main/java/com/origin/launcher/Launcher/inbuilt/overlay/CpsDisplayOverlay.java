@@ -17,6 +17,7 @@ import android.widget.TextView;
 import com.origin.launcher.R;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.XeloCore;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -49,6 +50,10 @@ public class CpsDisplayOverlay {
         @Override
         public void run() {
             if (!isShowing) return;
+            if (XeloCore.isShowingMenuSafe()) {
+                hide();
+                return;
+            }
             updateDisplay();
             handler.postDelayed(this, UPDATE_INTERVAL);
         }
@@ -134,7 +139,7 @@ public class CpsDisplayOverlay {
     }
 
     public void show(int startX, int startY) {
-        if (isShowing) return;
+        if (isShowing || XeloCore.isShowingMenuSafe()) return;
         if (pendingShowRunnable != null) {
             handler.removeCallbacks(pendingShowRunnable);
         }
@@ -144,7 +149,8 @@ public class CpsDisplayOverlay {
 
     private void showInternal(int startX, int startY) {
         pendingShowRunnable = null;
-        if (isShowing || activity.isFinishing() || activity.isDestroyed()) return;
+        if (isShowing || activity.isFinishing() || activity.isDestroyed()
+                || XeloCore.isShowingMenuSafe()) return;
 
         try {
             overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
@@ -177,7 +183,7 @@ public class CpsDisplayOverlay {
     }
 
     private void showFallback(int startX, int startY) {
-        if (isShowing) return;
+        if (isShowing || XeloCore.isShowingMenuSafe()) return;
         ViewGroup rootView = activity.findViewById(android.R.id.content);
         if (rootView == null) return;
 

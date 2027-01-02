@@ -26,6 +26,7 @@ import com.mojang.minecraftpe.MainActivity;
 import com.origin.launcher.R;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.DebugMenuMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FpsMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.XeloCore;
 
 import java.text.DateFormat;
 import java.util.Date;
@@ -61,6 +62,10 @@ public class DebugMenuOverlay {
         @Override
         public void run() {
             if (!showing) return;
+            if (XeloCore.isShowingMenuSafe()) {
+                hide();
+                return;
+            }
             updateDisplay();
             handler.postDelayed(this, UPDATE_INTERVAL_MS);
         }
@@ -132,7 +137,8 @@ public class DebugMenuOverlay {
     }
 
     public void show(int x, int y) {
-        if (showing || activity.isFinishing() || activity.isDestroyed()) return;
+        if (showing || activity.isFinishing() || activity.isDestroyed()
+                || XeloCore.isShowingMenuSafe()) return;
         statsText = makeTextView(false);
         systemText = makeTextView(true);
         try {
@@ -155,6 +161,7 @@ public class DebugMenuOverlay {
     }
 
     private void showInActivity() {
+        if (XeloCore.isShowingMenuSafe()) return;
         ViewGroup root = activity.findViewById(android.R.id.content);
         if (root == null || statsText == null || systemText == null) return;
         try {
@@ -218,6 +225,7 @@ public class DebugMenuOverlay {
     }
 
     public void toggle() {
+        if (XeloCore.isShowingMenuSafe()) return;
         if (!showing) {
             debugVisible = true;
             show(0, 0);
