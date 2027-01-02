@@ -95,9 +95,32 @@ public class ModMenuDialog {
     private boolean settingsTransitionRunning;
     private String settingsModId;
     private long lastEditTapTime;
+    private ModMenuSound modMenuSound;
 
     public ModMenuDialog(Activity activity) {
         this.activity = activity;
+    }
+
+    public void playNormalClick() {
+        if (modMenuSound != null) modMenuSound.playNormal();
+    }
+
+    private void playModToggle() {
+        if (modMenuSound != null) modMenuSound.playEnable();
+    }
+
+    private void releaseModMenuSound() {
+        if (modMenuSound != null) {
+            modMenuSound.release();
+            modMenuSound = null;
+        }
+    }
+
+    private void finishModMenuSound() {
+        if (modMenuSound != null) {
+            modMenuSound.releaseAfterPlayback();
+            modMenuSound = null;
+        }
     }
 
     private GradientDrawable shape(int color, int radius) {
@@ -151,6 +174,9 @@ public class ModMenuDialog {
 
     public void show() {
         if (isShowing() || isEditing) return;
+        releaseModMenuSound();
+        modMenuSound = new ModMenuSound(activity);
+        modMenuSound.playStartMenu();
         isClosing = false;
         lastEditTapTime = 0;
         hasAnimated = false;
@@ -172,6 +198,7 @@ public class ModMenuDialog {
         dialog = new Dialog(activity) {
             @Override
             public void onBackPressed() {
+                playNormalClick();
                 if (settingsTransitionRunning) return;
                 if (settingsModId != null) {
                     showModMenuPage();
@@ -182,6 +209,7 @@ public class ModMenuDialog {
         };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setOnDismissListener(d -> {
+            finishModMenuSound();
             isClosing = false;
             tabTransitionRunning = false;
             settingsTransitionRunning = false;
@@ -195,7 +223,10 @@ public class ModMenuDialog {
         });
 
         FrameLayout root = new FrameLayout(activity);
-        root.setOnClickListener(v -> hide());
+        root.setOnClickListener(v -> {
+            playNormalClick();
+            hide();
+        });
         dialog.setContentView(root);
         Window window = dialog.getWindow();
         if (window != null) {
@@ -211,7 +242,7 @@ public class ModMenuDialog {
                 .inflate(R.layout.dialog_mod_menu, root, false);
         applyPanelBackground();
         // The panel consumes clicks; only the transparent area outside it dismisses.
-        panel.setOnClickListener(v -> { });
+        panel.setOnClickListener(v -> playNormalClick());
         root.addView(panel, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -238,6 +269,7 @@ public class ModMenuDialog {
         moduleSettingsContainer = panel.findViewById(R.id.module_settings_container);
         ImageButton editButton = panel.findViewById(R.id.btn_edit);
         editButton.setOnClickListener(v -> {
+            playNormalClick();
             long now = SystemClock.uptimeMillis();
             if (now - lastEditTapTime <= ViewConfiguration.getDoubleTapTimeout()) {
                 lastEditTapTime = 0;
@@ -249,7 +281,10 @@ public class ModMenuDialog {
             }
         });
         ImageButton closeButton = panel.findViewById(R.id.btn_close);
-        closeButton.setOnClickListener(v -> hide());
+        closeButton.setOnClickListener(v -> {
+            playNormalClick();
+            hide();
+        });
 
         gridLayoutManager = new GridLayoutManager(activity, 4);
         modGrid.setLayoutManager(gridLayoutManager);
@@ -373,6 +408,7 @@ public class ModMenuDialog {
             int horizontalPadding = dp(8);
             tab.setPadding(horizontalPadding, dp(8), horizontalPadding, dp(8));
             tab.setOnClickListener(v -> {
+                playNormalClick();
                 if (settingsTransitionRunning || tabTransitionRunning) return;
                 if (page != index) {
                     int direction = index > page ? 1 : -1;
@@ -500,6 +536,7 @@ public class ModMenuDialog {
     private void openModuleSettings(String modId) {
         if (!hasModuleSettings(modId) || moduleSettingsContainer == null
                 || settingsTransitionRunning || tabTransitionRunning) return;
+        playNormalClick();
         animateSettingsTransition(true, modId);
     }
 
@@ -640,6 +677,7 @@ public class ModMenuDialog {
     }
 
     private void onModToggleChanged(String modId, boolean checked) {
+        playModToggle();
         InbuiltModManager modManager = InbuiltModManager.getInstance(activity);
         InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
         if (manager != null && modManager.isModAdded(modId) != checked) {
@@ -768,7 +806,7 @@ public class ModMenuDialog {
 
     private void buildModuleSettings(String modId) {
         new ModuleSettingsController(activity, moduleSettingsContainer, modId,
-                this::showModMenuPage).bind();
+                this::showModMenuPage, this::playNormalClick).bind();
     }
 
     private void buildMenuSettings() {
@@ -900,6 +938,7 @@ public class ModMenuDialog {
 
             @Override
             public void onStartTrackingTouch(SeekBar bar) {
+                playNormalClick();
                 bar.animate().cancel();
                 bar.animate().alpha(0.65f).setDuration(80)
                         .setInterpolator(EASE_OUT).start();

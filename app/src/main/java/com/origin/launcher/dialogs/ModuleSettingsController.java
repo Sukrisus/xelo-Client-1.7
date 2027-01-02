@@ -6,6 +6,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -36,14 +38,21 @@ public final class ModuleSettingsController {
     private final LinearLayout container;
     private final String modId;
     private final Runnable onBack;
+    private final Runnable clickListener;
     private InbuiltModManager manager;
 
     public ModuleSettingsController(Activity activity, LinearLayout container,
                                     String modId, Runnable onBack) {
+        this(activity, container, modId, onBack, null);
+    }
+
+    public ModuleSettingsController(Activity activity, LinearLayout container,
+                                    String modId, Runnable onBack, Runnable clickListener) {
         this.activity = activity;
         this.container = container;
         this.modId = modId;
         this.onBack = onBack;
+        this.clickListener = clickListener;
     }
 
     public void bind() {
@@ -53,11 +62,13 @@ public final class ModuleSettingsController {
         if (ModIds.ARMOR_HUD.equals(modId)) {
             ArmorHudSettingsDialog.populate(activity, container);
             addActions(true);
+            attachClickSounds(container);
             return;
         }
         if (ModIds.isUnViableTweaksSetting(modId)) {
             UnViableTweaksSettingsDialog.populate(activity, container, modId);
             addActions(true);
+            attachClickSounds(container);
             return;
         }
 
@@ -80,6 +91,26 @@ public final class ModuleSettingsController {
             addAmountSlider(zoom ? "Zoom amount" : "Motion Blur amount", initialValue, zoom);
         }
         addActions(false);
+        attachClickSounds(container);
+    }
+
+    private void attachClickSounds(View view) {
+        if (view.isClickable() || view instanceof SeekBar || view instanceof Spinner) {
+            view.setOnTouchListener((v, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) playClick();
+                return false;
+            });
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                attachClickSounds(group.getChildAt(i));
+            }
+        }
+    }
+
+    private void playClick() {
+        if (clickListener != null) clickListener.run();
     }
 
     private String modName() {
