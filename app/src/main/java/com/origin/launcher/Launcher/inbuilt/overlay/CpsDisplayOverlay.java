@@ -17,6 +17,7 @@ import android.widget.TextView;
 import com.origin.launcher.R;
 import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.XeloCore;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -49,6 +50,10 @@ public class CpsDisplayOverlay {
         @Override
         public void run() {
             if (!isShowing) return;
+            if (!XeloCore.shouldShowDisplayModulesSafe()) {
+                hide();
+                return;
+            }
             updateDisplay();
             handler.postDelayed(this, UPDATE_INTERVAL);
         }
@@ -134,22 +139,25 @@ public class CpsDisplayOverlay {
     }
 
     public void show(int startX, int startY) {
-        if (isShowing) return;
         if (pendingShowRunnable != null) {
             handler.removeCallbacks(pendingShowRunnable);
+            pendingShowRunnable = null;
         }
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         pendingShowRunnable = () -> showInternal(startX, startY);
         handler.postDelayed(pendingShowRunnable, 500);
     }
 
     private void showInternal(int startX, int startY) {
         pendingShowRunnable = null;
-        if (isShowing || activity.isFinishing() || activity.isDestroyed()) return;
+        if (isShowing || activity.isFinishing() || activity.isDestroyed()
+                || !XeloCore.shouldShowDisplayModulesSafe()) return;
 
         try {
             overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
             statsText = overlayView.findViewById(R.id.stats_text);
             statsText.setText("CPS: 0");
+            StatsDisplayOverlayStyle.apply(activity, overlayView, statsText, ModIds.CPS_DISPLAY);
 
             wmParams = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -176,13 +184,14 @@ public class CpsDisplayOverlay {
     }
 
     private void showFallback(int startX, int startY) {
-        if (isShowing) return;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         ViewGroup rootView = activity.findViewById(android.R.id.content);
         if (rootView == null) return;
 
         overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
         statsText = overlayView.findViewById(R.id.stats_text);
         statsText.setText("CPS: 0");
+        StatsDisplayOverlayStyle.apply(activity, overlayView, statsText, ModIds.CPS_DISPLAY);
 
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -272,21 +281,23 @@ public class CpsDisplayOverlay {
             handler.removeCallbacks(pendingShowRunnable);
             pendingShowRunnable = null;
         }
-        if (!isShowing) return;
-        isShowing = false;
         handler.removeCallbacks(updateRunnable);
-        try {
-            if (wmParams != null && windowManager != null) {
-                windowManager.removeView(overlayView);
-            } else {
-                ViewGroup rootView = activity.findViewById(android.R.id.content);
-                if (rootView != null) {
-                    rootView.removeView(overlayView);
+        isShowing = false;
+        if (overlayView != null) {
+            try {
+                if (wmParams != null && windowManager != null) {
+                    windowManager.removeView(overlayView);
+                } else {
+                    ViewGroup rootView = activity.findViewById(android.R.id.content);
+                    if (rootView != null) {
+                        rootView.removeView(overlayView);
+                    }
                 }
-            }
-        } catch (Exception ignored) {}
+            } catch (Exception ignored) {}
+        }
         overlayView = null;
         statsText = null;
+        wmParams = null;
         synchronized (clickTimes) {
             clickTimes.clear();
         }

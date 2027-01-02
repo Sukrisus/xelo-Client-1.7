@@ -70,17 +70,18 @@ public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle sa
     discordStatusText = fragmentView.findViewById(R.id.discord_status_text);
     discordUserText = fragmentView.findViewById(R.id.discord_user_text);
     
-    // Initialize Discord manager
-    discordManager = new DiscordManager(getActivity());
-    discordManager.setCallback(this);
-    discordManager.setFragment(this);
-    
-    // Initialize the global RPC helper
-    DiscordRPCHelper.getInstance().initialize(discordManager);
-    
-    if (discordManager != null) {
-        DiscordRPCHelper.getInstance().initializeRPC(discordManager.getDiscordRPC());
+    // Reuse the launcher-wide manager so Settings does not open a second
+    // Gateway connection or replace the presence state owned by MainActivity.
+    DiscordRPCHelper discordHelper = DiscordRPCHelper.getInstance();
+    discordManager = discordHelper.getDiscordManager();
+    if (discordManager == null) {
+        discordManager = new DiscordManager(requireContext());
+        discordHelper.initialize(discordManager);
     }
+        discordManager.initializeDiscord(requireActivity());
+        discordManager.setCallback(this);
+        discordManager.setFragment(this);
+        discordHelper.initializeRPC(discordManager.getDiscordRPC());
     
     // Initialize handler
     mainHandler = new Handler(Looper.getMainLooper());
@@ -92,17 +93,14 @@ public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle sa
     // Set up button click listeners
     setupButtonListeners();
     
-    // Setup Discord login button
+    // Setup direct Rich Presence control (no account login)
     setupDiscordButton();
     
     // Update Discord UI immediately
     updateDiscordUI();
     
-    // If already logged in, start RPC
-    if (discordManager.isLoggedIn()) {
-        Log.d(TAG, "User already logged in, starting RPC...");
-        discordManager.startRPC();
-    }
+    // Direct RPC does not depend on the optional legacy OAuth login.
+    discordManager.startRPC();
     
     return fragmentView;
 }
@@ -263,34 +261,24 @@ public void onVersionSelected(GameVersion version) {
     
     private void setupDiscordButton() {
         discordLoginButton.setOnClickListener(v -> {
-            if (discordManager.isLoggedIn()) {
-                // Show logout confirmation
-                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
-                    .setTitle("Logout from Discord")
-                    .setMessage("Are you sure you want to logout from Discord? This will also disconnect Rich Presence.")
-                    .setPositiveButton("Logout", (dialog, which) -> {
-                        Log.d(TAG, "User confirmed logout");
-                        discordManager.logout();
-                        // UI will be updated via callback
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-            } else {
-                // Disable button during login process
-                Log.d(TAG, "Starting Discord login process from button click");
-                discordLoginButton.setEnabled(false);
-                discordLoginButton.setText("Connecting...");
-                discordManager.login();
-                
-                // Add a timeout to reset the button if something goes wrong
-                mainHandler.postDelayed(() -> {
-                    if (isAdded() && !discordManager.isLoggedIn() && 
-                        discordLoginButton.getText().toString().equals("Connecting...")) {
-                        Log.w(TAG, "Discord login timeout - resetting button");
-                        updateDiscordUI();
-                    }
-                }, 30000); // 30 second timeout
+            if (discordManager.isRPCEnabled()) {
+                discordManager.stopRPC();
+                updateDiscordUI();
+                return;
             }
+
+            // Enable presence directly. This must never launch DiscordLoginActivity:
+            // the Social SDK uses the already signed-in Discord app over local RPC.
+            Log.d(TAG, "Starting direct Discord Rich Presence");
+            discordLoginButton.setEnabled(false);
+            discordLoginButton.setText("Connecting...");
+            discordManager.enableRPC();
+            mainHandler.postDelayed(() -> {
+                if (isAdded() && !discordManager.isRPCConnected()
+                        && "Connecting...".contentEquals(discordLoginButton.getText())) {
+                    updateDiscordUI();
+                }
+            }, 10000);
         });
     }
     
@@ -299,36 +287,32 @@ public void onVersionSelected(GameVersion version) {
             Log.w(TAG, "Fragment not attached, cannot update Discord UI");
             return;
         }
-        
-        Log.d(TAG, "Updating Discord UI, isLoggedIn: " + discordManager.isLoggedIn());
-        
-        if (discordManager.isLoggedIn()) {
-            DiscordManager.DiscordUser user = discordManager.getCurrentUser();
-            if (user != null) {
-                discordStatusText.setText("Connected");
-                discordStatusText.setTextColor(0xFF4CAF50); // Green
-                discordUserText.setText("Logged in as: " + user.displayName);
-                discordUserText.setVisibility(View.VISIBLE);
-                discordLoginButton.setText("Logout");
-                discordLoginButton.setEnabled(true);
-                
-                // Set red color for logout button
-                discordLoginButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFF44336)); // Red for logout
-                
-                Log.d(TAG, "Discord UI updated for logged in user: " + user.displayName);
-            }
-        } else {
-            discordStatusText.setText("Not connected");
-            discordStatusText.setTextColor(0xFFF44336); // Red
-            discordUserText.setVisibility(View.GONE);
-            discordLoginButton.setText("Login with Discord");
+
+        boolean enabled = discordManager.isRPCEnabled();
+        boolean connected = discordManager.isRPCConnected();
+        boolean connecting = discordManager.isRPCConnecting();
+        discordUserText.setVisibility(View.VISIBLE);
+        if (!enabled) {
+            discordStatusText.setText("Rich Presence off");
+            discordStatusText.setTextColor(0xFFF44336);
+            discordUserText.setText("Discord app must be installed and signed in");
+            discordLoginButton.setText("Enable Rich Presence");
             discordLoginButton.setEnabled(true);
-            
-            // Set Discord brand color for login
-            discordLoginButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF5865F2)); // Discord blue
-            
-            Log.d(TAG, "Discord UI updated for logged out state");
+            discordLoginButton.setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(0xFF5865F2));
+            return;
         }
+
+        discordStatusText.setText(connected ? "Rich Presence active"
+                : connecting ? "Connecting to Discord..." : "Rich Presence enabled");
+        discordStatusText.setTextColor(connected ? 0xFF4CAF50 : 0xFF5865F2);
+        discordUserText.setText(connected
+                ? "Using the Discord app • no Xelo login required"
+                : "Discord app must be installed and signed in");
+        discordLoginButton.setText("Disable Rich Presence");
+        discordLoginButton.setEnabled(true);
+        discordLoginButton.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(0xFFF44336));
     }
     
     // Discord callback methods
@@ -376,37 +360,18 @@ public void onVersionSelected(GameVersion version) {
     
     @Override
     public void onRPCConnected() {
-        Log.i(TAG, "Discord RPC connected");
-        
+        Log.i(TAG, "Discord direct RPC connected");
         if (isAdded()) {
             Toast.makeText(getContext(), "Discord Rich Presence connected!", Toast.LENGTH_SHORT).show();
-            
-            // Show a subtle indication that RPC is working
-            if (discordUserText.getVisibility() == View.VISIBLE) {
-                String currentText = discordUserText.getText().toString();
-                if (!currentText.contains("Rich Presence")) {
-                    discordUserText.setText(currentText + " • Rich Presence Active");
-                }
-            }
-            
-            // Set initial presence when RPC connects
+            updateDiscordUI();
             discordManager.updatePresence("Browsing Settings", "Configuring Xelo Client");
         }
     }
     
     @Override
     public void onRPCDisconnected() {
-        Log.i(TAG, "Discord RPC disconnected");
-        
-        if (isAdded()) {
-            // Remove RPC indication from user text
-            if (discordUserText.getVisibility() == View.VISIBLE) {
-                String currentText = discordUserText.getText().toString();
-                if (currentText.contains(" • Rich Presence Active")) {
-                    discordUserText.setText(currentText.replace(" • Rich Presence Active", ""));
-                }
-            }
-        }
+        Log.i(TAG, "Discord direct RPC disconnected");
+        if (isAdded()) updateDiscordUI();
     }
     
     @Override

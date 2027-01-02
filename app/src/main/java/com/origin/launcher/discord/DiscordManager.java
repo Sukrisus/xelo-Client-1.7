@@ -8,23 +8,25 @@ import android.app.Activity;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.fragment.app.Fragment;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import com.discord.socialsdk.DiscordSocialSdkInit;
 
 public class DiscordManager {
     private static final String TAG = "DiscordManager";
     
     private static final String PREFS_NAME = "discord_prefs";
     private static final String KEY_ACCESS_TOKEN = "access_token";
+    private static final String KEY_REFRESH_TOKEN = "refresh_token";
     private static final String KEY_USER_ID = "user_id";
+    private static final String KEY_EXPIRES_IN = "expires_in";
+    private static final String KEY_OBTAINED_AT = "obtained_at";
     private static final String KEY_USERNAME = "username";
     private static final String KEY_DISCRIMINATOR = "discriminator";
     private static final String KEY_AVATAR = "avatar";
     
     private Context context;
-    private Fragment fragment; // Add fragment reference for startActivityForResult
+    private Activity loginActivity;
+    private Fragment fragment; // Add fragment reference for optional legacy account linking
     private SharedPreferences prefs;
-    private ExecutorService executor;
     private Handler mainHandler;
     private DiscordLoginCallback callback;
     private DiscordRPC discordRPC;
@@ -57,11 +59,16 @@ public class DiscordManager {
     }
     
     public DiscordManager(Context context) {
-        this.context = context;
-        this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        this.executor = Executors.newSingleThreadExecutor();
+        // The Social SDK needs the current Activity before its native client is
+        // created. Keep only the application context after initializing it.
+        if (context instanceof Activity) {
+            initializeDiscord((Activity) context);
+        }
+        Context applicationContext = context.getApplicationContext();
+        this.context = applicationContext == null ? context : applicationContext;
+        this.prefs = this.context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         this.mainHandler = new Handler(Looper.getMainLooper());
-        this.discordRPC = new DiscordRPC(context);
+        this.discordRPC = new DiscordRPC(this.context);
         this.discordRPC.setCallback(new DiscordRPC.DiscordRPCCallback() {
             @Override
             public void onConnected() {
@@ -87,6 +94,9 @@ public class DiscordManager {
             public void onError(String error) {
                 Log.e(TAG, "Discord RPC error: " + error);
                 rpcConnected = false;
+                mainHandler.post(() -> {
+                    if (callback != null) callback.onRPCDisconnected();
+                });
             }
             
             @Override
@@ -96,6 +106,19 @@ public class DiscordManager {
         });
     }
     
+    /** Refreshes the SDK's Activity reference after configuration changes. */
+    public void initializeDiscord(Activity activity) {
+        if (activity == null) return;
+        loginActivity = activity;
+        try {
+            if (DiscordSocialSdkInit.getEngineActivity() != activity) {
+                DiscordSocialSdkInit.setEngineActivity(activity);
+            }
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Unable to initialize Discord Social SDK", error);
+        }
+    }
+
     public void setCallback(DiscordLoginCallback callback) {
         this.callback = callback;
     }
@@ -110,6 +133,14 @@ public class DiscordManager {
     
     public boolean isRPCConnected() {
         return rpcConnected;
+    }
+
+    public boolean isRPCEnabled() {
+        return discordRPC.isEnabled();
+    }
+
+    public boolean isRPCConnecting() {
+        return discordRPC.isConnecting();
     }
     
     public DiscordUser getCurrentUser() {
@@ -138,10 +169,10 @@ public class DiscordManager {
             }
         }
         
-        // Fallback to Activity if Fragment not available
-        if (context instanceof Activity) {
+        // Fallback to the current Activity if Fragment not available.
+        if (loginActivity != null) {
             try {
-                Activity activity = (Activity) context;
+                Activity activity = loginActivity;
                 Intent intent = new Intent(activity, DiscordLoginActivity.class);
                 Log.d(TAG, "Starting DiscordLoginActivity via Activity");
                 activity.startActivityForResult(intent, DiscordLoginActivity.DISCORD_LOGIN_REQUEST_CODE);
@@ -165,6 +196,9 @@ public class DiscordManager {
             Log.d(TAG, "Processing Discord login result");
             if (resultCode == Activity.RESULT_OK && data != null) {
                 String accessToken = data.getStringExtra("access_token");
+                String refreshToken = data.getStringExtra("refresh_token");
+                long expiresIn = data.getLongExtra("expires_in", 0L);
+                long obtainedAt = data.getLongExtra("obtained_at", System.currentTimeMillis());
                 String userId = data.getStringExtra("user_id");
                 String username = data.getStringExtra("username");
                 String discriminator = data.getStringExtra("discriminator");
@@ -180,6 +214,9 @@ public class DiscordManager {
                     // Save user info
                     SharedPreferences.Editor editor = prefs.edit();
                     editor.putString(KEY_ACCESS_TOKEN, accessToken);
+                    editor.putString(KEY_REFRESH_TOKEN, refreshToken != null ? refreshToken : "");
+                    editor.putLong(KEY_EXPIRES_IN, expiresIn);
+                    editor.putLong(KEY_OBTAINED_AT, obtainedAt);
                     editor.putString(KEY_USER_ID, userId);
                     editor.putString(KEY_USERNAME, username);
                     editor.putString(KEY_DISCRIMINATOR, discriminator != null ? discriminator : "0");
@@ -188,10 +225,8 @@ public class DiscordManager {
                     
                     Log.d(TAG, "User data saved successfully: " + saved);
                     
-                    // Set access token for RPC
-                    discordRPC.setAccessToken(accessToken);
-                    discordRPC.setUserId(userId);
-                    
+                    // OAuth is only retained for the optional legacy account-linking
+                    // flow. Rich Presence itself uses direct RPC and needs no token.
                     DiscordUser user = new DiscordUser(userId, username, discriminator, avatar);
                     
                     if (callback != null) {
@@ -226,106 +261,47 @@ public class DiscordManager {
     }
     
     public void startRPC() {
-        if (!isLoggedIn()) {
-            Log.w(TAG, "Cannot start RPC: not logged in");
-            return;
-        }
-        
-        Log.d(TAG, "Starting Discord RPC connection");
+        // Direct Android RPC does not require Xelo OAuth credentials. In
+        // particular, do not redirect to DiscordLoginActivity here. Respect a
+        // previous explicit choice to keep Rich Presence disabled.
+        Log.d(TAG, "Starting direct Discord RPC without OAuth");
+        discordRPC.start();
+    }
+
+    /** Enables presence from the Settings button, even if it was previously disabled. */
+    public void enableRPC() {
         discordRPC.connect();
     }
     
     public void stopRPC() {
         Log.d(TAG, "Stopping Discord RPC connection");
+        rpcConnected = false;
         discordRPC.disconnect();
     }
     
     public void updatePresence(String activity, String details) {
-        if (!isLoggedIn()) {
-            Log.d(TAG, "Cannot update presence: not logged in");
-            return;
-        }
-        
-        if (!rpcConnected) {
-            Log.d(TAG, "Cannot update presence: RPC not connected, attempting to connect...");
-            startRPC();
-            return;
-        }
-        
+        // DiscordRPC starts the direct transport if necessary and retains the
+        // latest values until the first successful presence callback.
         Log.d(TAG, "Updating Discord presence: " + activity + " - " + details);
         discordRPC.updatePresence(activity, details);
     }
     
     public void logout() {
-        // Stop RPC first
+        // Stop direct presence and remove only the optional legacy OAuth data.
         stopRPC();
-        
-        // Clear WebView data (similar to your friend's approach)
-        executor.execute(() -> {
-            try {
-                clearDiscordWebViewData();
-            } catch (Exception e) {
-                Log.w(TAG, "Error clearing WebView data: " + e.getMessage());
-            }
-            
-            // Clear all stored data
-            prefs.edit().clear().commit(); // Use commit() for immediate clear
-            
-            Log.i(TAG, "Discord logout successful");
-            mainHandler.post(() -> {
-                if (callback != null) {
-                    callback.onLogout();
-                }
-            });
+        prefs.edit().clear().apply();
+        Log.i(TAG, "Discord logout successful");
+        mainHandler.post(() -> {
+            if (callback != null) callback.onLogout();
         });
     }
     
-    private void clearDiscordWebViewData() {
-        try {
-            // Clear WebView storage (similar to your friend's logout method)
-            java.io.File webViewDir = new java.io.File(context.getFilesDir().getParentFile(), "app_webview");
-            java.io.File cacheDir = new java.io.File(context.getFilesDir().getParentFile(), "cache");
-            java.io.File sharedPrefsDir = new java.io.File(context.getFilesDir().getParentFile(), "shared_prefs");
-            
-            deleteRecursively(webViewDir);
-            deleteRecursively(cacheDir);
-            // Don't delete all shared prefs, just Discord-related ones
-            // deleteRecursively(sharedPrefsDir);
-            
-        } catch (Exception e) {
-            Log.w(TAG, "Error clearing WebView data", e);
-        }
-    }
-    
-    private boolean deleteRecursively(java.io.File dir) {
-        if (dir != null && dir.isDirectory()) {
-            java.io.File[] children = dir.listFiles();
-            if (children != null) {
-                for (java.io.File child : children) {
-                    deleteRecursively(child);
-                }
-            }
-        }
-        return dir != null && dir.delete();
-    }
-    
     public void destroy() {
-        stopRPC();
-        
+        rpcConnected = false;
         if (discordRPC != null) {
+            // Tearing down the native client must not disable the user's
+            // persisted Rich Presence preference.
             discordRPC.destroy();
-        }
-        
-        if (executor != null && !executor.isShutdown()) {
-            executor.shutdown();
-            try {
-                if (!executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                    executor.shutdownNow();
-                }
-            } catch (InterruptedException e) {
-                executor.shutdownNow();
-                Thread.currentThread().interrupt();
-            }
         }
     }
     

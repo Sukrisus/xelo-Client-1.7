@@ -1,22 +1,26 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
 import android.content.Context;
+import android.util.Log;
 
 import java.io.File;
 
 public class SkinLayersMod {
-
+    private static final String TAG = "XeloSkinLayers";
     private static boolean loaded = false;
 
-    /** Installs the hooks on first use (even when off, so the toggle works live). */
+    /** Loads on first enable; once loaded, disabling keeps the hooks dormant for live toggles. */
     public static synchronized boolean setEnabled(Context context, boolean enabled) {
+        if (!enabled && !loaded) return true;
+        if (!NativeModRuntime.isGameProcessReady()) return false;
         try {
             if (!loaded) {
-                System.loadLibrary("skinlayers3d");
+                if (!NativeModRuntime.loadLibrary("skinlayers3d")) return false;
                 loaded = true;
             }
             return nativeSetEnabled(enabled, new File(context.getFilesDir(), "skins.db").getAbsolutePath());
-        } catch (UnsatisfiedLinkError e) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not change 3D Skin Layers", error);
             return false;
         }
     }

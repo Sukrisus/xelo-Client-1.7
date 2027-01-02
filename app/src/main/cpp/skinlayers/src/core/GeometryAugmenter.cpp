@@ -5,6 +5,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 
@@ -74,7 +76,7 @@ json cubeJson(const Vec3& mn, const Vec3& sz) {
     return c;
 }
 
-json shellJson(const PartMesh& m, const LayerBox& b) {
+[[maybe_unused]] json shellJson(const PartMesh& m, const LayerBox& b) {
     json c = cubeJson(m.shellMin, m.shellSize);
     json uv = json::object();
     for (int f = 0; f < 6; ++f) {
@@ -86,7 +88,73 @@ json shellJson(const PartMesh& m, const LayerBox& b) {
     return c;
 }
 
-json voxelJson(const VoxelCube& v, int s) {
+// ---- fast text emission (generated cubes are the bulk of the document) ----
+// Numbers: at most 4 decimals, trailing zeros trimmed ("1.18", "-4", "0.5"), never 17-digit doubles.
+void putNum(std::string& o, double v) {
+    char buf[32];
+    if (std::fabs(v) < 5e-5) v = 0;
+    int n = std::snprintf(buf, sizeof buf, "%.4f", v);
+    while (n > 1 && buf[n - 1] == '0') --n;
+    if (n > 1 && buf[n - 1] == '.') --n;
+    o.append(buf, static_cast<std::size_t>(n));
+}
+void putVec(std::string& o, double a, double b, double c) {
+    o += '[';
+    putNum(o, a);
+    o += ',';
+    putNum(o, b);
+    o += ',';
+    putNum(o, c);
+    o += ']';
+}
+void putFace(std::string& o, bool& first, const char* key, double u, double v, double su, double sv) {
+    if (!first) o += ',';
+    first = false;
+    o += '"';
+    o += key;
+    o += "\":{\"uv\":[";
+    putNum(o, u);
+    o += ',';
+    putNum(o, v);
+    o += "],\"uv_size\":[";
+    putNum(o, su);
+    o += ',';
+    putNum(o, sv);
+    o += "]}";
+}
+void putCubeHead(std::string& o, const Vec3& mn, const Vec3& sz) {
+    o += "{\"origin\":";
+    putVec(o, mn.x, mn.y, mn.z);
+    o += ",\"size\":";
+    putVec(o, sz.x, sz.y, sz.z);
+    o += ",\"uv\":{";
+}
+void appendShell(std::string& o, const PartMesh& m, const LayerBox& b) {
+    if (!o.empty()) o += ',';
+    putCubeHead(o, m.shellMin, m.shellSize);
+    bool first = true;
+    for (int f = 0; f < 6; ++f) {
+        const UvRect& r = b.shellUv[static_cast<std::size_t>(f)];
+        if (r.su == 0.0f || r.sv == 0.0f) continue;
+        putFace(o, first, kBFaceKeys[static_cast<std::size_t>(f)], r.u, r.v, r.su, r.sv);
+    }
+    o += "}}";
+}
+void appendVoxel(std::string& o, const VoxelCube& v, int s) {
+    if (!o.empty()) o += ',';
+    putCubeHead(o, v.min, v.size);
+    const double k = 1.0 / s;
+    bool first = true;
+    for (int f = 0; f < 6; ++f) {
+        if (!(v.faceMask & (1u << f))) continue;
+        putFace(o, first, kBFaceKeys[static_cast<std::size_t>(f)], v.u[static_cast<std::size_t>(f)] * k,
+                v.v[static_cast<std::size_t>(f)] * k, k, k);
+    }
+    o += "}}";
+}
+constexpr std::string_view kRawMarker = "@@3dsl_raw#";
+
+[[maybe_unused]] json voxelJson(const VoxelCube& v, int s) {
     json c = cubeJson(v.min, v.size);
     json uv = json::object();
     const double k = 1.0 / s;
@@ -117,7 +185,12 @@ double texSize(const json& geo, const char* key, double fallback) {
 constexpr int kJavaOf[6] = {/*North*/ 2, /*South*/ 3, /*East*/ 4, /*West*/ 5, /*Up*/ 0, /*Down*/ 1};
 
 // Reads one outer-layer cube into a LayerBox (texel space).
-bool layerFromCube(const json& c, int s, LayerBox& out, float& inflate, std::string& why) {
+//   scale = image pixels per UV unit (image width / texture_width): 1, 2 or 4.
+//   The texel density of the cube (texels per model unit) comes from its UV mapping: box UV always
+//   uses `scale`; per-face UV can map an 8-unit face onto 16 texels with texture_width 128, which is
+//   how Marketplace / Blockbench HD skins are usually authored. Every face must agree on the density
+//   and land on whole texels, otherwise the cube stays flat.
+bool layerFromCube(const json& c, int scale, LayerBox& out, float& inflate, std::string& why) {
     if (!c.is_object()) return why = "cube is not an object", false;
     auto origin = c.contains("origin") ? vec3(c["origin"]) : std::nullopt;
     auto size = c.contains("size") ? vec3(c["size"]) : std::nullopt;
@@ -127,61 +200,96 @@ bool layerFromCube(const json& c, int s, LayerBox& out, float& inflate, std::str
         if (!rv || std::fabs(rv->x) + std::fabs(rv->y) + std::fabs(rv->z) > 1e-4f) return why = "rotated cube", false;
     }
     if (c.value("mirror", false)) return why = "mirrored cube", false;
-    auto tw = asTexels(size->x, s), th = asTexels(size->y, s), td = asTexels(size->z, s);
-    if (!tw || !th || !td || *tw < 1 || *th < 1 || *td < 1 || *tw > kMaxLayerTexels || *th > kMaxLayerTexels ||
-        *td > kMaxLayerTexels)
-        return why = "cube size not on the texel grid", false;
     inflate = c.contains("inflate") && c["inflate"].is_number() ? c["inflate"].get<float>() : 0.0f;
+    if (size->x <= 0 || size->y <= 0 || size->z <= 0) return why = "flat cube", false;
 
     auto uv = c.find("uv");
     if (uv == c.end()) return why = "cube without uv", false;
+
+    auto texDims = [&](int k, int& tw, int& th, int& td) -> bool {
+        auto a = asTexels(size->x, k), b = asTexels(size->y, k), d = asTexels(size->z, k);
+        if (!a || !b || !d || *a < 1 || *b < 1 || *d < 1 || *a > kMaxLayerTexels || *b > kMaxLayerTexels ||
+            *d > kMaxLayerTexels)
+            return false;
+        tw = *a;
+        th = *b;
+        td = *d;
+        return true;
+    };
+
     if (uv->is_array()) {
         if (uv->size() != 2 || !(*uv)[0].is_number() || !(*uv)[1].is_number()) return why = "bad box uv", false;
-        auto u0 = asTexels((*uv)[0].get<double>(), s), v0 = asTexels((*uv)[1].get<double>(), s);
+        int tw = 0, th = 0, td = 0;
+        if (!texDims(scale, tw, th, td)) return why = "cube size not on the texel grid", false;
+        auto u0 = asTexels((*uv)[0].get<double>(), scale), v0 = asTexels((*uv)[1].get<double>(), scale);
         if (!u0 || !v0) return why = "box uv not on the texel grid", false;
-        out = boxUvLayer(*origin, *tw, *th, *td, *u0, *v0, s);
+        out = boxUvLayer(*origin, tw, th, td, *u0, *v0, scale);
         return true;
     }
     if (!uv->is_object()) return why = "bad uv", false;
-    // Per-face UV: every present face must map 1:1 onto texels (no stretching).
-    out = LayerBox{};
-    out.origin = *origin;
-    out.w = *tw;
-    out.h = *th;
-    out.d = *td;
-    out.texelsPerUnit = s;
-    const int dims[6][2] = {{*tw, *th}, {*tw, *th}, {*td, *th}, {*td, *th}, {*tw, *td}, {*tw, *td}};
-    int present = 0;
+
+    // Per-face UV. Face sizes in model units: north/south W x H, east/west D x H, up/down W x D.
+    const double unit[6][2] = {{size->x, size->y}, {size->x, size->y}, {size->z, size->y},
+                               {size->z, size->y}, {size->x, size->z}, {size->x, size->z}};
+    struct Face {
+        bool present = false;
+        double u = 0, v = 0, su = 0, sv = 0;
+    };
+    std::array<Face, 6> faces{};
+    int density = 0;  // texels per model unit, agreed by every present face
     for (int bf = 0; bf < 6; ++bf) {
-        FaceMap& fm = out.faces[static_cast<std::size_t>(kJavaOf[bf])];
-        fm = FaceMap{-100000, -100000, 1, 1};  // absent face: samples nothing
         auto f = uv->find(kBFaceKeys[static_cast<std::size_t>(bf)]);
         if (f == uv->end() || !f->is_object()) continue;
         auto p = f->find("uv");
         if (p == f->end() || !p->is_array() || p->size() != 2 || !(*p)[0].is_number() || !(*p)[1].is_number())
             return why = "bad per-face uv", false;
-        const double u = (*p)[0].get<double>(), v = (*p)[1].get<double>();
-        double su = dims[bf][0] / static_cast<double>(s), sv = dims[bf][1] / static_cast<double>(s);
+        Face& fc = faces[static_cast<std::size_t>(bf)];
+        fc.present = true;
+        fc.u = (*p)[0].get<double>();
+        fc.v = (*p)[1].get<double>();
+        fc.su = unit[bf][0];
+        fc.sv = unit[bf][1];
         if (auto z = f->find("uv_size"); z != f->end()) {
             if (!z->is_array() || z->size() != 2 || !(*z)[0].is_number() || !(*z)[1].is_number())
                 return why = "bad uv_size", false;
-            su = (*z)[0].get<double>();
-            sv = (*z)[1].get<double>();
+            fc.su = (*z)[0].get<double>();
+            fc.sv = (*z)[1].get<double>();
         }
-        auto au = asTexels(std::fabs(su), s), av = asTexels(std::fabs(sv), s);
-        if (!au || !av || *au != dims[bf][0] || *av != dims[bf][1]) return why = "stretched per-face uv", false;
-        auto mu = asTexels(u + std::min(0.0, su), s), mv = asTexels(v + std::min(0.0, sv), s);
+        for (int axis = 0; axis < 2; ++axis) {
+            const double texels = std::fabs(axis ? fc.sv : fc.su) * scale;
+            const double k = texels / unit[bf][axis];
+            const double kr = std::round(k);
+            if (kr < 1 || kr > 8 || std::fabs(k - kr) > 1e-3) return why = "stretched per-face uv", false;
+            if (density == 0) density = static_cast<int>(kr);
+            else if (density != static_cast<int>(kr)) return why = "uneven per-face uv density", false;
+        }
+    }
+    if (density == 0) return why = "cube has no faces", false;
+
+    int tw = 0, th = 0, td = 0;
+    if (!texDims(density, tw, th, td)) return why = "cube size not on the texel grid", false;
+    out = LayerBox{};
+    out.origin = *origin;
+    out.w = tw;
+    out.h = th;
+    out.d = td;
+    out.texelsPerUnit = density;
+    const int dims[6][2] = {{tw, th}, {tw, th}, {td, th}, {td, th}, {tw, td}, {tw, td}};
+    for (int bf = 0; bf < 6; ++bf) {
+        FaceMap& fm = out.faces[static_cast<std::size_t>(kJavaOf[bf])];
+        fm = FaceMap{-100000, -100000, 1, 1};  // absent face: samples nothing
+        const Face& fc = faces[static_cast<std::size_t>(bf)];
+        if (!fc.present) continue;
+        auto mu = asTexels(fc.u + std::min(0.0, fc.su), scale), mv = asTexels(fc.v + std::min(0.0, fc.sv), scale);
         if (!mu || !mv) return why = "per-face uv not on the texel grid", false;
         const int expectV = bf == static_cast<int>(BFace::Down) ? -1 : 1;  // box-UV orientation
-        fm.du = su > 0 ? 1 : -1;
-        fm.dv = (sv > 0 ? 1 : -1) == expectV ? 1 : -1;
+        fm.du = fc.su > 0 ? 1 : -1;
+        fm.dv = (fc.sv > 0 ? 1 : -1) == expectV ? 1 : -1;
         fm.ou = fm.du > 0 ? *mu : *mu + dims[bf][0] - 1;
         fm.ov = fm.dv > 0 ? *mv : *mv + dims[bf][1] - 1;
-        out.shellUv[static_cast<std::size_t>(bf)] = UvRect{static_cast<float>(u), static_cast<float>(v),
-                                                           static_cast<float>(su), static_cast<float>(sv)};
-        ++present;
+        out.shellUv[static_cast<std::size_t>(bf)] = UvRect{static_cast<float>(fc.u), static_cast<float>(fc.v),
+                                                           static_cast<float>(fc.su), static_cast<float>(fc.sv)};
     }
-    if (present == 0) return why = "cube has no faces", false;
     return true;
 }
 
@@ -254,6 +362,7 @@ bool isVanillaLayerLayout(const json& bones) {
 struct PatchContext {
     const AugmentRequest& req;
     AugmentStats& stats;
+    std::vector<std::string> raw;  // pre-serialized cube batches, referenced by marker strings
     void skip(std::string reason) {
         if (stats.skipReason.empty()) stats.skipReason = std::move(reason);
     }
@@ -289,11 +398,11 @@ bool patchGeometry(json& geo, PatchContext& ctx) {
         ctx.skip("texture/geometry scale mismatch");
         return false;
     }
-    if (s > 1 && !gs.hdSkins) {
+    if (img.width() > 64 && !gs.hdSkins) {
         ctx.skip("HD skin (enable HD skins)");
         return false;
     }
-    ctx.stats.texelsPerUnit = s;
+    ctx.stats.texelsPerUnit = 1;
 
     MesherOptions mo;
     mo.alphaCutoff = gs.alphaCutoff;
@@ -342,6 +451,7 @@ bool patchGeometry(json& geo, PatchContext& ctx) {
                 continue;
             }
             LayerTransform xf = xfBase;
+            ctx.stats.texelsPerUnit = std::max(ctx.stats.texelsPerUnit, box.texelsPerUnit);
             const PartMesh mesh = buildPartMesh(img, box, xf, mo);
             json f = c;
             if (mesh.pixelCount == 0) {  // nothing on this cube: the flat cube renders nothing either
@@ -351,8 +461,15 @@ bool patchGeometry(json& geo, PatchContext& ctx) {
             const float clearance = shellClearance(box, xf);
             if (clearance > 0.02f) f["inflate"] = r4(std::min(inflate, clearance - 0.01f));
             flat.push_back(std::move(f));
-            if (mesh.hasShell) voxels.push_back(shellJson(mesh, box));
-            for (const auto& v : mesh.voxels) voxels.push_back(voxelJson(v, s));
+            // Generated cubes are written as text once and spliced into the dump (see augmentGeometry).
+            std::string raw;
+            raw.reserve(mesh.voxels.size() * 150 + 256);
+            if (mesh.hasShell) appendShell(raw, mesh, box);
+            for (const auto& v : mesh.voxels) appendVoxel(raw, v, s);
+            if (!raw.empty()) {
+                voxels.push_back(std::string(kRawMarker) + std::to_string(ctx.raw.size()) + "@@");
+                ctx.raw.push_back(std::move(raw));
+            }
             partCubes += static_cast<int>(mesh.voxels.size()) + (mesh.hasShell ? 1 : 0);
             partFaces += static_cast<int>(mesh.faceCount);
         }
@@ -527,7 +644,7 @@ std::string_view baseName(std::string_view id) {
 
 std::optional<AugmentResult> augmentGeometry(const AugmentRequest& req, AugmentStats* failureStats) {
     AugmentResult result;
-    PatchContext ctx{req, result.stats};
+    PatchContext ctx{req, result.stats, {}};
     auto fail = [&](std::string why) -> std::optional<AugmentResult> {
         ctx.skip(std::move(why));
         if (failureStats) *failureStats = result.stats;
@@ -565,7 +682,25 @@ std::optional<AugmentResult> augmentGeometry(const AugmentRequest& req, AugmentS
     if (!any) return fail("nothing to voxelize");
     // Per-face UVs need format >= 1.12.0.
     if (!versionAtLeast(root.value("format_version", std::string{}), 1, 12)) root["format_version"] = "1.12.0";
-    result.json = root.dump();
+    const std::string doc = root.dump();
+    // Splice: "\"@@3dsl_raw#N@@\"" -> the batch's cube objects (already comma-separated).
+    std::size_t total = doc.size();
+    for (const auto& r : ctx.raw) total += r.size();
+    result.json.reserve(total);
+    const std::string open = "\"" + std::string(kRawMarker);
+    std::size_t pos = 0;
+    for (;;) {
+        const std::size_t at = doc.find(open, pos);
+        if (at == std::string::npos) break;
+        const std::size_t idxStart = at + open.size();
+        const std::size_t idxEnd = doc.find("@@\"", idxStart);
+        if (idxEnd == std::string::npos) break;
+        result.json.append(doc, pos, at - pos);
+        const std::size_t idx = std::strtoul(doc.c_str() + idxStart, nullptr, 10);
+        if (idx < ctx.raw.size()) result.json += ctx.raw[idx];
+        pos = idxEnd + 3;
+    }
+    result.json.append(doc, pos, std::string::npos);
     return result;
 }
 

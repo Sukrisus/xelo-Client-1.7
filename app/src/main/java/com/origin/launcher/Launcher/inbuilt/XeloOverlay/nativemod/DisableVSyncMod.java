@@ -1,0 +1,31 @@
+package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
+
+import android.util.Log;
+
+/** Process-local bridge for the Disable V-Sync native module. */
+public final class DisableVSyncMod {
+    private static final String TAG = "XeloDisableVSync";
+
+    private static boolean enabled = false;
+
+    private DisableVSyncMod() {}
+
+    public static synchronized boolean setEnabled(boolean value) {
+        if (!value && !enabled) return true;
+        if (!InbuiltModsNative.loadLibrary()) return false;
+        try {
+            boolean result = nativeSetEnabled(value);
+            if (result) enabled = value;
+            return result;
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not change Disable V-Sync", error);
+            return false;
+        }
+    }
+
+    public static boolean isEnabled() {
+        return enabled;
+    }
+
+    private static native boolean nativeSetEnabled(boolean enabled);
+}

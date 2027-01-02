@@ -9,6 +9,7 @@
 #include <deque>
 #include <string>
 #include <vector>
+#include <iterator>
 #include "pl/Gloss.h"
 #include "BlockFaces.h"
 #include "SelectionProjection.h"
@@ -139,9 +140,37 @@ void SetWePos(int index,const BlockPos& pos) {
     if(index==1){g_wePos1=pos;g_weHasPos1=true;}
     else {g_wePos2=pos;g_weHasPos2=true;}
 }
+struct TrackedHook {
+    GHook handle;
+    void** original;
+};
+// Three tick/render hooks and four WorldEdit action hooks.
+TrackedHook trackedHooks[7]{};
+size_t trackedHookCount = 0;
+
+void removeInstalledHooks() {
+    while (trackedHookCount) {
+        const TrackedHook& hook = trackedHooks[--trackedHookCount];
+        if (hook.handle) GlossHookDelete(hook.handle);
+        if (hook.original) *hook.original = nullptr;
+    }
+}
+
 template<class T> bool installHook(uintptr_t offset,T handler,T& original) {
-    return GlossHook(reinterpret_cast<void*>(g_libraryBase+offset),
-        reinterpret_cast<void*>(handler),reinterpret_cast<void**>(&original)) != nullptr;
+    GHook handle = GlossHook(reinterpret_cast<void*>(g_libraryBase+offset),
+        reinterpret_cast<void*>(handler),reinterpret_cast<void**>(&original));
+    if (!handle || !original) {
+        if (handle) GlossHookDelete(handle);
+        original = nullptr;
+        return false;
+    }
+    if (trackedHookCount >= std::size(trackedHooks)) {
+        GlossHookDelete(handle);
+        original = nullptr;
+        return false;
+    }
+    trackedHooks[trackedHookCount++] = {handle, reinterpret_cast<void**>(&original)};
+    return true;
 }
 std::mutex hostMutex;
 std::atomic<uint64_t> localId{};
@@ -159,6 +188,7 @@ bool worldEditHost(void* player) {
 #include "WorldEditActions.inc"
 #include "SelectionFrame.inc"
 uintptr_t serverTick(void* player) {
+    if (!serverOriginal) return 0;
     auto result=serverOriginal(player);
     if(player && we::on && g_localPlayerPtr.load()){
         auto id=playerId(player);
@@ -168,6 +198,7 @@ uintptr_t serverTick(void* player) {
     return result;
 }
 uintptr_t localTick(void* player) {
+    if (!localOriginal) return 0;
     auto result=localOriginal(player);
     if(player && (we::on || we::reset)) {
         g_localPlayerPtr=player;
@@ -178,6 +209,7 @@ uintptr_t localTick(void* player) {
 }
 void (*renderOriginal)(void*,void*,void*);
 void render(void* renderer,void* context,void* arg) {
+    if (!renderOriginal) return;
     renderOriginal(renderer,context,arg);
     if(!we::on)return;
     std::lock_guard lock(g_weMutex);
@@ -185,7 +217,6 @@ void render(void* renderer,void* context,void* arg) {
         selectionframe::render(renderer,context,true,g_weHasPos1?g_wePos1:g_wePos2,g_weHasPos2?g_wePos2:g_wePos1);
 }
 // Minecraft 1.26.71 ARM64: fe42af0577971740c92ff18cd32978ef4287d824.
-// Addresses and layouts ported from the local WorldEdit 1.26.71 project.
 int locate(dl_phdr_info* info,size_t,void*) {
     if(!std::string_view(info->dlpi_name).ends_with("/libminecraftpe.so"))return 0;
     constexpr unsigned char id[]={0xfe,0x42,0xaf,0x05,0x77,0x97,0x17,0x40,0xc9,0x2f,0xf1,0x8c,0xd3,0x29,0x78,0xef,0x42,0x87,0xd8,0x24};
@@ -229,9 +260,11 @@ bool initialize() {
     }
     GlossInit(false);
     g_getBlock=reinterpret_cast<GetBlock>(g_libraryBase+0xFCC5B6C);
-    return installHook(0xA4F8D0C,localTick,localOriginal) &&
+    const bool installed = installHook(0xA4F8D0C,localTick,localOriginal) &&
            installHook(0xED02078,serverTick,serverOriginal) &&
            installHook(0xAD69980,render,renderOriginal) && we::install();
+    if (!installed) removeInstalledHooks();
+    return installed;
 }
 }
 #define WORLD_JNI(name) Java_com_origin_launcher_dialogs_WorldEdit_##name

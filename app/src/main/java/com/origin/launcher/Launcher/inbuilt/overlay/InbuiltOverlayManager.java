@@ -1,6 +1,9 @@
 package com.origin.launcher.Launcher.inbuilt.overlay;
 
 import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 import android.view.MotionEvent;
 import android.view.KeyEvent;
 
@@ -10,22 +13,28 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.AutoSprintOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.CameraPerspectiveOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.CpsDisplayOverlay;
+import com.origin.launcher.Launcher.inbuilt.overlay.DebugMenuOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.FpsDisplayOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ModMenuOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.QuickDropOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.HotbarOneOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ToggleHudOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ZoomOverlay;
-import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NameTagMod;
+import com.origin.launcher.Launcher.inbuilt.overlay.KeystrokesOverlay;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ModMenuBlurMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.XeloCore;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class InbuiltOverlayManager {
+    private static final String TAG = "XeloOverlays";
     private static volatile InbuiltOverlayManager instance;
     private final Activity activity;
-    private final List<Object> overlays = new ArrayList<>();
+    private final Handler screenHandler = new Handler(Looper.getMainLooper());
+    private final List<Object> overlays = new CopyOnWriteArrayList<>();
     private final InbuiltModManager modManager;
     private static final int SPACING = 70;
     private static final int START_X = 50;
@@ -44,11 +53,18 @@ public class InbuiltOverlayManager {
     private AutoSprintOverlay autoSprintOverlay;
     private ZoomOverlay zoomOverlay;
     private FpsDisplayOverlay fpsDisplayOverlay;
+    private DebugMenuOverlay debugMenuOverlay;
     private CpsDisplayOverlay cpsDisplayOverlay;
+    private KeystrokesOverlay keystrokesOverlay;
     private ModMenuOverlay modMenuOverlay;
-    private WorldEditActionOverlay worldEditFillOverlay;
-    private WorldEditActionOverlay worldEditDeleteOverlay;
     private boolean modMenuOpen = false;
+    private boolean customizeOpen = false;
+    private volatile boolean screenHudOpen = false;
+    private volatile boolean screenPauseOpen = false;
+    private volatile boolean screenRefreshPending = false;
+    private volatile boolean screenStateInitialized = false;
+    private volatile boolean screenDisplayVisible = false;
+    private boolean f3Down = false;
 
     public InbuiltOverlayManager(Activity activity) {
         this.activity = activity;
@@ -57,6 +73,26 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleKeyEvent(int keyCode, int action) {
+        if (keystrokesOverlay != null) {
+            // Observe first; a menu must not leave the HUD with stale key state.
+            keystrokesOverlay.handleKeyEvent(keyCode, action);
+        }
+        if (!isGameplayInputEnabled()) return false;
+        if (debugMenuOverlay != null && modManager.isModAdded(ModIds.DEBUG_MENU)
+                && keyCode == KeyEvent.KEYCODE_F3) {
+            if (action == KeyEvent.ACTION_DOWN) {
+                // dispatchKeyEvent can deliver repeated DOWN events while held.
+                if (!f3Down) {
+                    f3Down = true;
+                    debugMenuOverlay.toggle();
+                }
+                return true;
+            }
+            if (action == KeyEvent.ACTION_UP) {
+                f3Down = false;
+                return true;
+            }
+        }
         boolean zoomEnabled = modManager.isModAdded(ModIds.ZOOM);
         if (!zoomEnabled || zoomOverlay == null) {
             return false;
@@ -75,6 +111,7 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleScrollEvent(float scrollDelta) {
+        if (!isGameplayInputEnabled()) return false;
         if (zoomOverlay != null && zoomOverlay.isZooming()) {
             zoomOverlay.onScroll(scrollDelta);
             return true;
@@ -83,6 +120,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleTouchEvent(MotionEvent event) {
+        if (keystrokesOverlay != null) keystrokesOverlay.handleTouchEvent(event);
+        if (!isGameplayInputEnabled()) return false;
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleTouchEvent(event);
         }
@@ -90,6 +129,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleMouseEvent(MotionEvent event) {
+        if (keystrokesOverlay != null) keystrokesOverlay.handleMouseEvent(event);
+        if (!isGameplayInputEnabled()) return false;
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleMouseEvent(event);
         }
@@ -105,7 +146,12 @@ public class InbuiltOverlayManager {
     }
 
     public static InbuiltOverlayManager getInstance() {
-        return instance;
+        InbuiltOverlayManager current = instance;
+        if (current != null && (current.activity.isFinishing() || current.activity.isDestroyed())) {
+            instance = null;
+            return null;
+        }
+        return current;
     }
 
     private int[] getStartPosition(String modId, int defaultX, int defaultY) {
@@ -118,22 +164,14 @@ public class InbuiltOverlayManager {
     }
 
     public void showEnabledOverlays() {
-        if (modMenuOpen) {
-            hideAllOverlays();
-            return;
-        }
-        for (Object overlay : new ArrayList<>(overlays)) {
-            if (overlay instanceof BaseOverlayButton) {
-                ((BaseOverlayButton) overlay).hide();
-            } else {
-                try {
-                    overlay.getClass().getMethod("hide").invoke(overlay);
-                } catch (Exception ignored) {}
-            }
-        }
-        overlays.clear();
+        boolean displayVisible = updateNativeRenderSuspension();
+        hideAllOverlays();
+        if (modMenuOpen || customizeOpen || !displayVisible) return;
+
         int nextY = 150;
 
+        // The mod-menu control stays available on pause, but is hidden by
+        // ModMenuOverlay in the normal HUD.
         if (modManager.isModAdded(ModIds.MOD_MENU)) {
             if (modMenuOverlay == null) modMenuOverlay = new ModMenuOverlay(activity);
             int[] menuPos = getStartPosition(ModIds.MOD_MENU, START_X, 10);
@@ -252,6 +290,11 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             overlays.add(fpsDisplayOverlay);
             nextY += SPACING;
         }
+        if (modManager.isModAdded(ModIds.DEBUG_MENU)) {
+            if (debugMenuOverlay == null) debugMenuOverlay = new DebugMenuOverlay(activity);
+            debugMenuOverlay.show(0, 0);
+            overlays.add(debugMenuOverlay);
+        }
         if (modManager.isModAdded(ModIds.CPS_DISPLAY)) {
             int[] pos = getStartPosition(ModIds.CPS_DISPLAY, START_X, nextY);
             if (cpsDisplayOverlay == null) cpsDisplayOverlay = new CpsDisplayOverlay(activity);
@@ -259,21 +302,11 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             overlays.add(cpsDisplayOverlay);
             nextY += SPACING;
         }
-        if (com.origin.launcher.dialogs.WorldEdit.active()) {
-            int[] fillPos = getStartPosition("worldedit_fill", START_X, nextY);
-            if (worldEditFillOverlay == null) {
-                worldEditFillOverlay = new WorldEditActionOverlay(activity, "worldedit_fill", "Fill", 1);
-            }
-            worldEditFillOverlay.showImmediate(fillPos[0], fillPos[1]);
-            overlays.add(worldEditFillOverlay);
-            nextY += SPACING;
-
-            int[] deletePos = getStartPosition("worldedit_delete", START_X, nextY);
-            if (worldEditDeleteOverlay == null) {
-                worldEditDeleteOverlay = new WorldEditActionOverlay(activity, "worldedit_delete", "Delete", 2);
-            }
-            worldEditDeleteOverlay.showImmediate(deletePos[0], deletePos[1]);
-            overlays.add(worldEditDeleteOverlay);
+        if (modManager.isModAdded(ModIds.KEYSTROKES)) {
+            int[] pos = getStartPosition(ModIds.KEYSTROKES, START_X, nextY);
+            if (keystrokesOverlay == null) keystrokesOverlay = new KeystrokesOverlay(activity);
+            keystrokesOverlay.showImmediate(pos[0], pos[1]);
+            overlays.add(keystrokesOverlay);
             nextY += SPACING;
         }
     }
@@ -291,31 +324,98 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         overlays.clear();
     }
 
+    /** Coalesces native callbacks and ticks onto one current-state UI pass. */
+    public void requestScreenStateChanged() {
+        if (screenRefreshPending) return;
+        screenRefreshPending = true;
+        screenHandler.post(() -> {
+            screenRefreshPending = false;
+            onScreenStateChanged();
+        });
+    }
+
+    /** Re-reads the native screen state after a controller transition. */
+    public void onScreenStateChanged() {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        final boolean currentHudOpen = XeloCore.isHudScreenSafe();
+        final boolean currentPauseOpen = XeloCore.isPauseVisibleSafe();
+        final boolean displayVisible = XeloCore.shouldShowDisplayModules(
+                currentHudOpen, currentPauseOpen);
+        final boolean wasInitialized = screenStateInitialized;
+        final boolean wasDisplayVisible = screenDisplayVisible;
+        final boolean stateChanged = !wasInitialized
+                || currentHudOpen != screenHudOpen
+                || currentPauseOpen != screenPauseOpen;
+
+        screenHudOpen = currentHudOpen;
+        screenPauseOpen = currentPauseOpen;
+        screenStateInitialized = true;
+        screenDisplayVisible = displayVisible;
+        if (stateChanged || displayVisible != wasDisplayVisible) {
+            Log.i(TAG, "Screen state hud=" + currentHudOpen + " pause=" + currentPauseOpen
+                    + " display=" + displayVisible + " overlays=" + overlays.size());
+        }
+        modManager.setNativeRenderSuspended(
+                !displayVisible || modMenuOpen || customizeOpen);
+
+        if (!displayVisible || modMenuOpen || customizeOpen) {
+            // Also hide when the state did not change: a previous queued show
+            // must not survive a transition to a non-HUD screen.
+            hideAllOverlays();
+            return;
+        }
+        // Pause and HUD share the same display state. Keep existing views alive
+        // across that transition instead of hiding and recreating them.
+        if (!wasInitialized || !wasDisplayVisible || stateChanged && overlays.isEmpty()) {
+            showEnabledOverlays();
+        }
+    }
+
     public void tick() {
-        for (Object overlay : overlays) {
+        boolean currentHudOpen = XeloCore.isHudScreenSafe();
+        boolean currentPauseOpen = XeloCore.isPauseVisibleSafe();
+        if (!screenStateInitialized
+                || currentHudOpen != screenHudOpen
+                || currentPauseOpen != screenPauseOpen) {
+            // Native ticks can run on the game thread; WindowManager changes
+            // must remain on Android's main thread.
+            requestScreenStateChanged();
+            return;
+        }
+        for (Object overlay : new ArrayList<>(overlays)) {
             if (overlay instanceof BaseOverlayButton) {
                 ((BaseOverlayButton) overlay).tick();
             }
         }
     }
 
+    private boolean isNativeEffectMod(String modId) {
+        // setModEnabled() applies these patches directly. Do not apply the whole
+        // patch set again after a name tag or visual-effect toggle.
+        return ModIds.THIRD_PERSON_NAMETAG.equals(modId) || ModIds.MOTION_BLUR.equals(modId)
+                || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId)
+                || ModIds.DISABLE_VSYNC.equals(modId) || ModIds.FORCE_GLOBAL_RP.equals(modId)
+                || ModIds.INGAME_PACK_SWITCHER.equals(modId) || ModIds.ARMOR_HUD.equals(modId)
+                || ModIds.DEBUG_MENU.equals(modId) || ModIds.HANDEDNESS.equals(modId)
+                || ModIds.isUnViableTweaks(modId);
+    }
+
     public void toggleMod(String modId) {
-        boolean targetEnabled = !modManager.isModAdded(modId);
-        if (targetEnabled) {
-            modManager.addMod(modId);
-        } else {
-            modManager.removeMod(modId);
-            if (ModIds.THIRD_PERSON_NAMETAG.equals(modId)) {
-                NameTagMod.unpatch();
-            }
+        final boolean targetEnabled = !modManager.isModAdded(modId);
+        if (!modManager.setModEnabled(modId, targetEnabled)) {
+            android.widget.Toast.makeText(activity, modId
+                    + " could not be applied. See the autosaved logcat for details.",
+                    android.widget.Toast.LENGTH_LONG).show();
+            showEnabledOverlays();
+            return;
         }
-        modManager.applyAllPatches();
+        if (!isNativeEffectMod(modId)) modManager.applyAllPatches(activity);
         if (targetEnabled && ModIds.FREELOOK.equals(modId) && !FreeLookMod.setEnabled(true)) {
             android.widget.Toast.makeText(activity, "FreeLook needs Minecraft 1.26.71 (64-bit).",
                     android.widget.Toast.LENGTH_LONG).show();
         }
         if (targetEnabled && ModIds.SKIN_LAYERS.equals(modId) && !modManager.applySkinLayers()) {
-            android.widget.Toast.makeText(activity, "3D Skin Layers needs Minecraft 1.26.66.1 (64-bit).",
+            android.widget.Toast.makeText(activity, "3D Skin Layers needs Minecraft 1.26.66.1, 1.26.70.3 or 1.26.71.1 (64-bit).",
                     android.widget.Toast.LENGTH_LONG).show();
         }
         showEnabledOverlays();
@@ -325,59 +425,76 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         showEnabledOverlays();
     }
 
+    private boolean updateNativeRenderSuspension() {
+        // Native display modules follow the same HUD-or-pause rule as the Java
+        // overlays. In particular, pause must not freeze the FPS sampler, while
+        // start/play and other non-HUD screens suspend native rendering.
+        screenHudOpen = XeloCore.isHudScreenSafe();
+        screenPauseOpen = XeloCore.isPauseVisibleSafe();
+        screenStateInitialized = true;
+        boolean displayVisible = XeloCore.shouldShowDisplayModules(
+                screenHudOpen, screenPauseOpen);
+        screenDisplayVisible = displayVisible;
+        modManager.setNativeRenderSuspended(!displayVisible || modMenuOpen || customizeOpen);
+        return displayVisible;
+    }
+
     public void hideForModMenu() {
+        boolean wasOpen = modMenuOpen;
         modMenuOpen = true;
+        updateNativeRenderSuspension();
+        if (!wasOpen) {
+            ModMenuBlurMod.setAmount(modManager.getModMenuBlurAmount());
+            ModMenuBlurMod.setMenuOpen(true);
+        }
         hideAllOverlays();
     }
 
     public void showAfterModMenu() {
         modMenuOpen = false;
-        showEnabledOverlays();
+        updateNativeRenderSuspension();
+        ModMenuBlurMod.setMenuOpen(false);
+        if (customizeOpen) hideAllOverlays();
+        else showEnabledOverlays();
     }
 
     public void hideForCustomize() {
+        customizeOpen = true;
+        updateNativeRenderSuspension();
         hideAllOverlays();
     }
 
     public void showAfterCustomize() {
-        showEnabledOverlays();
+        customizeOpen = false;
+        updateNativeRenderSuspension();
+        if (modMenuOpen) hideAllOverlays();
+        else showEnabledOverlays();
+    }
+
+    public boolean isGameplayInputEnabled() {
+        return !modMenuOpen && !customizeOpen;
+    }
+
+    public void clearInputState() {
+        f3Down = false;
+        if (keystrokesOverlay != null) keystrokesOverlay.clearInputState();
+        if (zoomOverlay != null) zoomOverlay.clearInputState();
     }
 
     public void updatePosition(String modId, float x, float y) {
+        // Position writes are editor commits only. Do not rebuild live overlays or
+        // interrupt a gameplay tap/hold while a position is being changed.
         InbuiltModSizeStore.getInstance().setPositionX(modId, x);
         InbuiltModSizeStore.getInstance().setPositionY(modId, y);
-        refreshPositions();
     }
 
     public void enableAllMods() {
-        String[] allIds = {
-            ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
-            ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
-            ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
-            ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
-            ModIds.HOTBAR_NINE,
-        };
-        for (String id : allIds) {
-            modManager.addMod(id);
-        }
-        modManager.applyAllPatches();
+        modManager.setAllModsEnabled(ModIds.allIds(), true);
         showEnabledOverlays();
     }
 
     public void disableAllMods() {
-        modManager.removeAllPatches();
-        String[] allIds = {
-            ModIds.MOD_MENU, ModIds.QUICK_DROP, ModIds.CAMERA_PERSPECTIVE, ModIds.TOGGLE_HUD,
-            ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.FPS_DISPLAY, ModIds.CPS_DISPLAY,
-            ModIds.THIRD_PERSON_NAMETAG, ModIds.MOTION_BLUR, ModIds.FREELOOK, ModIds.SKIN_LAYERS,
-            ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO, ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR,
-            ModIds.HOTBAR_FIVE, ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
-            ModIds.HOTBAR_NINE,
-        };
-        for (String id : allIds) {
-            modManager.removeMod(id);
-        }
+        modManager.setAllModsEnabled(ModIds.allIds(), false);
         showEnabledOverlays();
     }
 }

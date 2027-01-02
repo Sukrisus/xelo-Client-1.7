@@ -1,12 +1,18 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
+import android.util.Log;
+
 public class ZoomMod {
+    private static final String TAG = "XeloZoom";
 
     public static boolean init() {
-        if (!InbuiltModsNative.loadLibrary()) {
+        if (!InbuiltModsNative.loadLibrary()) return false;
+        try {
+            return nativeInit();
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not initialize Zoom", error);
             return false;
         }
-        return nativeInit();
     }
 
     public static native boolean nativeInit();
@@ -15,6 +21,6 @@ public class ZoomMod {
     public static native void nativeOnScroll(float delta);
     public static native void nativeSetAnimated(boolean animated);
     public static native boolean nativeIsZooming();
-    public static native void nativeSetZoomLevel(long level);
-    public static native long nativeGetZoomLevel();
+    public static native void nativeSetZoomLevel(float level);
+    public static native float nativeGetZoomLevel();
 }

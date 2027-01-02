@@ -2,39 +2,130 @@ package com.origin.launcher.dialogs;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
+import android.view.animation.PathInterpolator;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.Switch;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.core.content.res.ResourcesCompat;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.origin.launcher.Adapter.ModMenuAdapter;
+import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ModMenuBlurMod;
+import com.origin.launcher.manager.ThemeManager;
 import com.origin.launcher.R;
 
+import java.util.ArrayList;
+import java.util.List;
+
+/** The single, adaptive in-game mod menu. */
 public class ModMenuDialog {
-    private static final String[] PAGES = {"Combat", "Motion", "World", "Visual", "Misc"};
+    private static final String TAG = "ModMenuDialog";
+    private static final String[] PAGES = {"Combat", "Motion", "Visual", "Misc", "Settings"};
     private static final int[] ICONS = {R.drawable.ic_menu_combat, R.drawable.ic_menu_motion,
-            R.drawable.ic_menu_world, R.drawable.ic_menu_visual, R.drawable.ic_menu_misc};
+            R.drawable.ic_menu_visual, R.drawable.ic_menu_misc, R.drawable.ic_settings};
+    private static final int SETTINGS_PAGE = 4;
+
+    private static final int DEFAULT_SLIDE_IN_DURATION = 220;
+    private static final int DEFAULT_SLIDE_OUT_DURATION = 180;
+    private static final int MIN_SLIDE_DURATION = 80;
+    private static final int MAX_SLIDE_DURATION = 500;
+    private static final PathInterpolator EASE_OUT =
+            new PathInterpolator(0.16f, 1f, 0.3f, 1f);
+    private static final PathInterpolator EASE_IN =
+            new PathInterpolator(0.55f, 0f, 1f, 0.45f);
+
+    private static final int OPACITY_PANEL = 0;
+    private static final int OPACITY_CARD = 1;
+    private static final int OPACITY_TAB = 2;
+
+    private static final int PANEL_COLOR = 0xff201f25;
+    private static final int CARD_COLOR = 0xff131217;
+    private static final int SELECTED_COLOR = 0xff474354;
+    private static final int TEXT_PRIMARY = 0xffe8e6ef;
+    private static final int TEXT_SECONDARY = 0xff9895a4;
+    private static final int SOUND_SWITCH_OFF = 0xff757575;
+
     private final Activity activity;
     private Dialog dialog;
-    private LinearLayout rail, panel;
+    private InbuiltModsCustomizeDialog customizeDialog;
+    private LinearLayout panel;
+    private FrameLayout categoryContent;
+    private LinearLayout categoryTabs;
+    private LinearLayout modPageContainer;
+    private ScrollView moduleSettingsScroll;
+    private LinearLayout moduleSettingsContainer;
+    private View categoryScroll;
+    private RecyclerView modGrid;
+    private GridLayoutManager gridLayoutManager;
+    private ModMenuAdapter modAdapter;
+    private int gridPage = -1;
     private int page = 1;
-    private int spacing;
+    private int panelOpacity = 100;
+    private int cardOpacity = 100;
+    private int tabOpacity = 100;
+    private int menuBlurAmount = 50;
+    private int slideInDuration = DEFAULT_SLIDE_IN_DURATION;
+    private int slideOutDuration = DEFAULT_SLIDE_OUT_DURATION;
+    private int tabAnimationGeneration;
+    private boolean hasAnimated;
+    private boolean isClosing;
+    private boolean isEditing;
+    private boolean tabTransitionRunning;
+    private boolean settingsTransitionRunning;
+    private String settingsModId;
+    private long lastEditTapTime;
+    private ModMenuSound modMenuSound;
 
     public ModMenuDialog(Activity activity) {
         this.activity = activity;
+    }
+
+    public void playNormalClick() {
+        if (modMenuSound != null) modMenuSound.playNormal();
+    }
+
+    private void playModToggle() {
+        if (modMenuSound != null) modMenuSound.playEnable();
+    }
+
+    private void releaseModMenuSound() {
+        if (modMenuSound != null) {
+            modMenuSound.release();
+            modMenuSound = null;
+        }
+    }
+
+    private void finishModMenuSound() {
+        if (modMenuSound != null) {
+            modMenuSound.releaseAfterPlayback();
+            modMenuSound = null;
+        }
     }
 
     private GradientDrawable shape(int color, int radius) {
@@ -44,349 +135,972 @@ public class ModMenuDialog {
         return drawable;
     }
 
-    public void show() {
-        if (isShowing()) return;
-        InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
-        if (manager != null) manager.hideForModMenu();
-
-        dialog = new Dialog(activity);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setOnDismissListener(d -> {
-            InbuiltOverlayManager m = InbuiltOverlayManager.getInstance();
-            if (m != null) m.showAfterModMenu();
-        });
-        FrameLayout root = new FrameLayout(activity);
-        root.setOnClickListener(v -> hide());
-        dialog.setContentView(root);
-        Window window = dialog.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        window.getDecorView().setSystemUiVisibility(activity.getWindow().getDecorView().getSystemUiVisibility());
-        window.setLayout(-1, -1);
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
-            if (r-l == or-ol && b-t == ob-ot) return;
-            int width = r-l, height = b-t;
-            spacing = Math.max(4, Math.round(height * .026f));
-            root.removeAllViews();
-            int railWidth = Math.max(Math.round(width * .115f), spacing * 9);
-            int panelWidth = Math.round(width * .31f);
-            rail = column(root, railWidth, height - spacing * 2,
-                    Gravity.LEFT | Gravity.TOP, 0xff121117);
-            rail.setPadding(spacing / 2, spacing / 2, spacing / 2, spacing / 2);
-            panel = column(root, panelWidth, height - spacing * 2,
-                    Gravity.RIGHT | Gravity.TOP, 0xff201f25);
-            panel.setPadding(spacing, spacing, spacing, spacing * 3);
-            render(false);
-            animateOpen(railWidth, panelWidth);
-        });
-        dialog.show();
+    private GradientDrawable cardShape(int radius) {
+        return shape(withAlpha(CARD_COLOR, cardOpacity / 100f), radius);
     }
 
-    private void animateOpen(int railWidth, int panelWidth) {
-        DecelerateInterpolator interpolator = new DecelerateInterpolator();
-        rail.setAlpha(0f);
-        rail.setTranslationX(-railWidth * 0.35f);
-        rail.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(interpolator).start();
-
-        panel.setAlpha(0f);
-        panel.setTranslationX(panelWidth * 0.25f);
-        panel.animate().alpha(1f).translationX(0f).setDuration(240).setInterpolator(interpolator).start();
+    private void applyPanelBackground() {
+        if (panel != null) {
+            panel.setBackground(shape(withAlpha(PANEL_COLOR, panelOpacity / 100f), dp(20)));
+        }
     }
 
-    private LinearLayout column(FrameLayout root, int w, int h, int gravity, int color) {
-        LinearLayout column = new LinearLayout(activity);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setGravity(Gravity.CENTER);
-        column.setClickable(true);
-        column.setBackground(shape(color, spacing));
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(w,h,gravity);
-        params.setMargins(spacing,spacing,spacing,spacing);
-        root.addView(column,params);
-        return column;
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 
-    private TextView text(String value, float size) {
+    private int clampAnimationDuration(int duration) {
+        return Math.max(MIN_SLIDE_DURATION, Math.min(MAX_SLIDE_DURATION, duration));
+    }
+
+    private Typeface googleSans(int fontResource) {
+        Typeface typeface = ResourcesCompat.getFont(activity, fontResource);
+        if (typeface == null) {
+            throw new IllegalStateException("Bundled Google Sans font could not be loaded");
+        }
+        return typeface;
+    }
+
+    private TextView text(String value, float sizeSp) {
         TextView label = new TextView(activity);
         label.setText(value);
         label.setGravity(Gravity.CENTER_VERTICAL);
-        label.setTextColor(0xffe8e6ef);
-        label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size);
-        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        label.setTextColor(TEXT_PRIMARY);
+        label.setTextSize(sizeSp);
+        label.setTypeface(googleSans(R.font.google_sans_regular), Typeface.NORMAL);
         return label;
     }
 
-    private void render() {
-        render(false);
+    private TextView boldText(String value, float sizeSp) {
+        TextView label = text(value, sizeSp);
+        label.setTypeface(googleSans(R.font.google_sans_bold), Typeface.NORMAL);
+        return label;
     }
 
-    private void render(boolean animateTabSwitch) {
-        rail.removeAllViews();
-        panel.removeAllViews();
-        for (int i=0; i<PAGES.length; i++) {
-            final int index=i;
-            boolean selected = (i == page);
+    public void show() {
+        if (isShowing() || isEditing) return;
+        releaseModMenuSound();
+        modMenuSound = new ModMenuSound(activity);
+        isClosing = false;
+        lastEditTapTime = 0;
+        hasAnimated = false;
+        tabTransitionRunning = false;
+        settingsTransitionRunning = false;
+        tabAnimationGeneration++;
+        settingsModId = null;
+
+        InbuiltModManager modManager = InbuiltModManager.getInstance(activity);
+        modManager.reloadFromConfig();
+        menuBlurAmount = modManager.getModMenuBlurAmount();
+        modMenuSound.setEnableSoundEnabled(modManager.getModMenuEnableSoundEnabled());
+        modMenuSound.setStartMenuSoundEnabled(modManager.getModMenuStartSoundEnabled());
+        modMenuSound.setNormalClickSoundEnabled(modManager.getModMenuNormalSoundEnabled());
+        modMenuSound.playStartMenu();
+        InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
+        if (manager != null) manager.hideForModMenu();
+        panelOpacity = Math.max(20, Math.min(100, modManager.getModMenuPanelOpacity()));
+        cardOpacity = Math.max(20, Math.min(100, modManager.getModMenuCardOpacity()));
+        tabOpacity = Math.max(20, Math.min(100, modManager.getModMenuTabOpacity()));
+        slideInDuration = clampAnimationDuration(modManager.getModMenuSlideInDuration());
+        slideOutDuration = clampAnimationDuration(modManager.getModMenuSlideOutDuration());
+
+        dialog = new Dialog(activity) {
+            @Override
+            public void onBackPressed() {
+                playNormalClick();
+                if (settingsTransitionRunning) return;
+                if (settingsModId != null) {
+                    showModMenuPage();
+                } else {
+                    ModMenuDialog.this.hide();
+                }
+            }
+        };
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setOnDismissListener(d -> {
+            finishModMenuSound();
+            isClosing = false;
+            tabTransitionRunning = false;
+            settingsTransitionRunning = false;
+            tabAnimationGeneration++;
+            // Opening the editor dismisses this window without leaving gameplay.
+            // Keep overlays hidden until the editor and mod menu are both closed.
+            if (!isEditing) {
+                InbuiltOverlayManager m = InbuiltOverlayManager.getInstance();
+                if (m != null) m.showAfterModMenu();
+            }
+        });
+
+        FrameLayout root = new FrameLayout(activity);
+        root.setOnClickListener(v -> {
+            playNormalClick();
+            hide();
+        });
+        dialog.setContentView(root);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.getDecorView().setSystemUiVisibility(
+                    activity.getWindow().getDecorView().getSystemUiVisibility());
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+
+        panel = (LinearLayout) LayoutInflater.from(activity)
+                .inflate(R.layout.dialog_mod_menu, root, false);
+        applyPanelBackground();
+        // The panel consumes clicks; only the transparent area outside it dismisses.
+        panel.setOnClickListener(v -> playNormalClick());
+        root.addView(panel, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        bindViews();
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l == or - ol && b - t == ob - ot) return;
+            updatePanelSize(r - l, b - t);
+            updateGridColumns();
+            maybeAnimateOpen();
+        });
+        updatePanelSize(activity.getResources().getDisplayMetrics().widthPixels,
+                activity.getResources().getDisplayMetrics().heightPixels);
+        dialog.show();
+        panel.post(this::maybeAnimateOpen);
+    }
+
+    private void bindViews() {
+        categoryContent = panel.findViewById(R.id.category_content);
+        categoryTabs = panel.findViewById(R.id.category_tabs);
+        categoryScroll = panel.findViewById(R.id.category_scroll);
+        modPageContainer = panel.findViewById(R.id.mod_page_container);
+        modGrid = panel.findViewById(R.id.mod_grid);
+        moduleSettingsScroll = panel.findViewById(R.id.module_settings_scroll);
+        moduleSettingsContainer = panel.findViewById(R.id.module_settings_container);
+        ImageButton editButton = panel.findViewById(R.id.btn_edit);
+        editButton.setOnClickListener(v -> {
+            playNormalClick();
+            long now = SystemClock.uptimeMillis();
+            if (now - lastEditTapTime <= ViewConfiguration.getDoubleTapTimeout()) {
+                lastEditTapTime = 0;
+                openCustomizeEditor();
+            } else {
+                lastEditTapTime = now;
+                Toast.makeText(activity, "Double tap to edit module positions",
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+        ImageButton closeButton = panel.findViewById(R.id.btn_close);
+        closeButton.setOnClickListener(v -> {
+            playNormalClick();
+            hide();
+        });
+
+        gridLayoutManager = new GridLayoutManager(activity, 4);
+        modGrid.setLayoutManager(gridLayoutManager);
+        // Card heights and the viewport are fixed; changing the adapter should
+        // not trigger a second layout pass underneath the open animation.
+        modGrid.setHasFixedSize(true);
+        modGrid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        gridPage = -1;
+        modAdapter = null;
+
+        buildCategoryTabs();
+        render();
+    }
+
+    private void openCustomizeEditor() {
+        if (!isShowing() || isClosing || customizeDialog != null || settingsTransitionRunning) return;
+
+        isEditing = true;
+        tabTransitionRunning = false;
+        settingsTransitionRunning = false;
+        tabAnimationGeneration++;
+        if (categoryContent != null) categoryContent.animate().cancel();
+        if (panel != null) panel.animate().cancel();
+
+        // Dismiss only the menu window. Its dismiss listener keeps modMenuOpen true,
+        // so gameplay overlays stay hidden throughout the in-game editing session.
+        if (dialog != null) dialog.dismiss();
+
+        try {
+            customizeDialog = new InbuiltModsCustomizeDialog(activity, false);
+            customizeDialog.setOnDismissListener(d -> {
+                customizeDialog = null;
+                if (!isEditing || isClosing || activity.isFinishing() || activity.isDestroyed()) return;
+                isEditing = false;
+                // Done and Back both return to the same mod menu; Done has already saved.
+                show();
+            });
+            customizeDialog.show();
+        } catch (RuntimeException error) {
+            Log.e(TAG, "Could not open customization editor", error);
+            if (customizeDialog != null) {
+                customizeDialog.setOnDismissListener(null);
+                customizeDialog.dismiss();
+                customizeDialog = null;
+            }
+            isEditing = false;
+            if (!activity.isFinishing() && !activity.isDestroyed()) show();
+            Toast.makeText(activity, "Could not open the customization editor",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void updatePanelSize(int width, int height) {
+        if (panel == null || width <= 0 || height <= 0) return;
+        int horizontalMargin = Math.max(dp(8), Math.round(width * 0.04f));
+        int verticalMargin = Math.max(dp(8), Math.round(height * 0.05f));
+        int availableWidth = Math.max(1, width - horizontalMargin * 2);
+        int availableHeight = Math.max(1, height - verticalMargin * 2);
+
+        // Keep the height unchanged, but avoid a near-full-width desktop-style panel.
+        int preferredWidth = Math.min(Math.round(width * 0.84f), Math.max(1, dp(720)));
+        int minimumWidth = Math.min(availableWidth, Math.max(1, dp(300)));
+        int panelWidth = Math.max(minimumWidth, Math.min(availableWidth, preferredWidth));
+
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) panel.getLayoutParams();
+        params.width = panelWidth;
+        params.height = availableHeight;
+        params.gravity = Gravity.CENTER;
+        panel.setLayoutParams(params);
+    }
+
+    private void updateGridColumns() {
+        // Click-GUI style grids keep four modules per row instead of letting
+        // the available width collapse to a much larger three-column layout.
+        if (gridLayoutManager != null && gridLayoutManager.getSpanCount() != 4) {
+            gridLayoutManager.setSpanCount(4);
+        }
+    }
+
+    private void maybeAnimateOpen() {
+        if (hasAnimated || isClosing || panel == null || !isShowing()) return;
+        hasAnimated = true;
+        float distance = panel.getHeight() > 0 ? panel.getHeight() * 0.35f : dp(80);
+        panel.setAlpha(0f);
+        panel.setTranslationY(distance);
+        panel.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(0)
+                .setDuration(slideInDuration)
+                .setInterpolator(EASE_OUT)
+                .start();
+
+        if (categoryContent != null && !tabTransitionRunning) {
+            categoryContent.animate().cancel();
+            categoryContent.setTranslationX(0f);
+            categoryContent.setAlpha(0f);
+            categoryContent.setTranslationY(dp(16));
+            categoryContent.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(40)
+                    .setDuration(slideInDuration)
+                    .setInterpolator(EASE_OUT)
+                    .start();
+        }
+    }
+
+    private void buildCategoryTabs() {
+        categoryTabs.removeAllViews();
+        for (int i = 0; i < PAGES.length; i++) {
+            final int index = i;
+            boolean selected = i == page;
             LinearLayout tab = new LinearLayout(activity);
-            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setOrientation(LinearLayout.HORIZONTAL);
             tab.setGravity(Gravity.CENTER);
             tab.setContentDescription(PAGES[i]);
-            tab.setSelected(selected);
-            int tabPad = Math.max(2, spacing / 3);
-            tab.setPadding(tabPad, tabPad, tabPad, tabPad);
-            if (selected) {
-                tab.setBackground(shape(0xff474354, spacing));
-            }
+            tab.setClickable(true);
+            tab.setFocusable(true);
+            tab.setMinimumHeight(dp(48));
+            int horizontalPadding = dp(8);
+            tab.setPadding(horizontalPadding, dp(8), horizontalPadding, dp(8));
             tab.setOnClickListener(v -> {
+                playNormalClick();
+                if (settingsTransitionRunning || tabTransitionRunning) return;
                 if (page != index) {
+                    int direction = index > page ? 1 : -1;
                     page = index;
-                    render(true);
+                    updateTabSelection();
+                    animateTabChange(direction);
                 }
             });
-            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, 0, 1);
-            if (i < PAGES.length - 1) tabParams.bottomMargin = Math.max(2, spacing / 3);
-            rail.addView(tab, tabParams);
 
             ImageView icon = new ImageView(activity);
             icon.setImageResource(ICONS[i]);
             icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            int inset = Math.max(2, Math.round(spacing * 0.35f));
-            icon.setPadding(inset, inset, inset, inset);
             icon.setAlpha(selected ? 1f : 0.65f);
-            tab.addView(icon, new LinearLayout.LayoutParams(Math.round(spacing * 5.2f), Math.round(spacing * 3.0f)));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+            iconParams.setMargins(0, 0, dp(6), 0);
+            tab.addView(icon, iconParams);
 
-            TextView label = text(PAGES[i], selected ? spacing * 1.15f : spacing * 0.95f);
+            TextView label = text(PAGES[i], selected ? 14 : 13);
             label.setGravity(Gravity.CENTER);
-            label.setTextColor(selected ? 0xffe8e6ef : 0xff9895a4);
-            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-2, -2);
-            labelParams.topMargin = Math.max(1, spacing / 4);
-            tab.addView(label, labelParams);
+            label.setTextColor(selected ? TEXT_PRIMARY : TEXT_SECONDARY);
+            tab.addView(label, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            if (animateTabSwitch && selected) {
-                tab.setScaleX(0.90f);
-                tab.setScaleY(0.90f);
-                tab.setAlpha(0.7f);
+            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i < PAGES.length - 1) tabParams.rightMargin = dp(4);
+            categoryTabs.addView(tab, tabParams);
+
+            tab.setSelected(selected);
+        }
+        applyTabBackgrounds();
+    }
+
+    private void updateTabSelection() {
+        if (categoryTabs == null) return;
+        for (int i = 0; i < categoryTabs.getChildCount(); i++) {
+            LinearLayout tab = (LinearLayout) categoryTabs.getChildAt(i);
+            boolean selected = i == page;
+            tab.setSelected(selected);
+            tab.animate().cancel();
+            if (tab.getChildCount() > 1) {
+                ImageView icon = (ImageView) tab.getChildAt(0);
+                TextView label = (TextView) tab.getChildAt(1);
+                icon.setAlpha(selected ? 1f : 0.65f);
+                label.setTextColor(selected ? TEXT_PRIMARY : TEXT_SECONDARY);
+                label.setTextSize(selected ? 14 : 13);
+            }
+            if (selected) {
+                tab.setScaleX(0.94f);
+                tab.setScaleY(0.94f);
+                tab.setAlpha(0.75f);
                 tab.animate()
                         .scaleX(1f)
                         .scaleY(1f)
                         .alpha(1f)
-                        .setDuration(200)
-                        .setInterpolator(new OvershootInterpolator(1.2f))
+                        .setDuration(180)
+                        .setInterpolator(EASE_OUT)
                         .start();
+            } else {
+                tab.setScaleX(1f);
+                tab.setScaleY(1f);
+                tab.setAlpha(1f);
             }
         }
-        if (animateTabSwitch) {
-            panel.setAlpha(0f);
-            panel.setTranslationY(spacing * 0.8f);
-            panel.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .setDuration(180)
-                    .setInterpolator(new DecelerateInterpolator())
-                    .start();
+        applyTabBackgrounds();
+    }
+
+    private void applyTabBackgrounds() {
+        if (categoryTabs == null) return;
+        for (int i = 0; i < categoryTabs.getChildCount(); i++) {
+            View tab = categoryTabs.getChildAt(i);
+            int color = i == page ? SELECTED_COLOR : CARD_COLOR;
+            tab.setBackground(shape(withAlpha(color, tabOpacity / 100f), dp(12)));
         }
-        if (page == 2 && activity instanceof com.mojang.minecraftpe.MainActivity game &&
-                game.usesModernGameRuntime()) {
-            renderWorldEdit();
+    }
+
+    private void animateTabChange(final int direction) {
+        if (categoryContent == null) {
+            tabTransitionRunning = false;
+            render();
             return;
         }
-        String[] modIds = getModIdsForPage(page);
-        com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager modManager =
-                com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(activity);
-        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
-        LinearLayout list = new LinearLayout(activity);
-        list.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
-        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        for (int i = 0; i < modIds.length; i++) {
-            final String modId = modIds[i];
-            String name = getModLabel(modId);
-            LinearLayout row = new LinearLayout(activity);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(spacing, spacing, spacing, spacing);
-            row.setBackground(shape(0xff131217, spacing));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.bottomMargin = i == modIds.length - 1 ? 0 : spacing;
-            list.addView(row, params);
-            row.addView(text(name, spacing * 1.45f), new LinearLayout.LayoutParams(0, -2, 1));
-            Switch toggle = new TestSwitch();
-            toggle.setContentDescription(name);
-            toggle.setChecked(modManager.isModAdded(modId));
-            toggle.setOnCheckedChangeListener((button, checked) -> {
-                InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
-                if (manager != null && modManager.isModAdded(modId) != checked) {
-                    manager.toggleMod(modId);
-                } else if (checked) {
-                    modManager.addMod(modId);
-                    modManager.applyAllPatches();
-                } else {
-                    modManager.removeMod(modId);
-                    modManager.applyAllPatches();
-                }
-            });
-            row.addView(toggle, new LinearLayout.LayoutParams(spacing * 6, spacing * 4));
-            row.setOnClickListener(v -> toggle.toggle());
+        final int generation = ++tabAnimationGeneration;
+        tabTransitionRunning = true;
+        categoryContent.animate().cancel();
+        categoryContent.setTranslationY(0f);
+        categoryContent.setTranslationX(0f);
+        categoryContent.setAlpha(1f);
+        final float width = categoryContent.getWidth() > 0
+                ? categoryContent.getWidth() : dp(320);
+        categoryContent.animate()
+                .translationX(-direction * width)
+                .alpha(0f)
+                .setStartDelay(0)
+                .setDuration(slideOutDuration)
+                .setInterpolator(EASE_IN)
+                .withEndAction(() -> {
+                    if (generation != tabAnimationGeneration || !isShowing()) return;
+                    render();
+                    categoryContent.setTranslationY(0f);
+                    categoryContent.setTranslationX(direction * width);
+                    categoryContent.setAlpha(0f);
+                    categoryContent.animate()
+                            .translationX(0f)
+                            .alpha(1f)
+                            .setStartDelay(0)
+                            .setDuration(slideInDuration)
+                            .setInterpolator(EASE_OUT)
+                            .withEndAction(() -> {
+                                if (generation == tabAnimationGeneration) {
+                                    categoryContent.setTranslationX(0f);
+                                    categoryContent.setAlpha(1f);
+                                    tabTransitionRunning = false;
+                                }
+                            })
+                            .start();
+                })
+                .start();
+    }
+
+    private boolean hasModuleSettings(String modId) {
+        return ModIds.hasModuleSettings(modId);
+    }
+
+    private void openModuleSettings(String modId) {
+        playNormalClick();
+        if (!hasModuleSettings(modId) || moduleSettingsContainer == null
+                || settingsTransitionRunning || tabTransitionRunning) return;
+        animateSettingsTransition(true, modId);
+    }
+
+    private void showModMenuPage() {
+        if (settingsModId == null || moduleSettingsContainer == null
+                || settingsTransitionRunning) return;
+        animateSettingsTransition(false, null);
+    }
+
+    private void showModuleSettingsPage(String modId) {
+        settingsModId = modId;
+        categoryScroll.setVisibility(View.GONE);
+        modGrid.setVisibility(View.GONE);
+        modPageContainer.setVisibility(View.VISIBLE);
+        moduleSettingsScroll.setVisibility(View.VISIBLE);
+        moduleSettingsContainer.setVisibility(View.VISIBLE);
+        buildModuleSettings(modId);
+    }
+
+    private void showModMenuPageImmediate() {
+        settingsModId = null;
+        moduleSettingsScroll.setVisibility(View.GONE);
+        moduleSettingsContainer.removeAllViews();
+        categoryScroll.setVisibility(View.VISIBLE);
+        modGrid.setVisibility(View.VISIBLE);
+        renderModGrid(false);
+    }
+
+    /** Cross-fades and slides the whole content viewport so layout changes never jump. */
+    private void animateSettingsTransition(final boolean opening, final String modId) {
+        if (categoryContent == null) {
+            if (opening) showModuleSettingsPage(modId);
+            else showModMenuPageImmediate();
+            return;
+        }
+
+        final int generation = ++tabAnimationGeneration;
+        settingsTransitionRunning = true;
+        tabTransitionRunning = true;
+        categoryContent.animate().cancel();
+        categoryContent.setTranslationY(0f);
+        categoryContent.setTranslationX(0f);
+        categoryContent.setAlpha(1f);
+        final int direction = opening ? 1 : -1;
+        final float distance = dp(24);
+
+        categoryContent.animate()
+                .translationX(-direction * distance)
+                .alpha(0f)
+                .setStartDelay(0)
+                .setDuration(slideOutDuration)
+                .setInterpolator(EASE_IN)
+                .withEndAction(() -> {
+                    if (generation != tabAnimationGeneration || !isShowing()) return;
+                    if (opening) showModuleSettingsPage(modId);
+                    else showModMenuPageImmediate();
+
+                    categoryContent.setTranslationY(0f);
+                    categoryContent.setTranslationX(direction * distance);
+                    categoryContent.setAlpha(0f);
+                    categoryContent.animate()
+                            .translationX(0f)
+                            .alpha(1f)
+                            .setStartDelay(0)
+                            .setDuration(slideInDuration)
+                            .setInterpolator(EASE_OUT)
+                            .withEndAction(() -> {
+                                if (generation == tabAnimationGeneration) {
+                                    settingsTransitionRunning = false;
+                                    tabTransitionRunning = false;
+                                }
+                            })
+                            .start();
+                })
+                .start();
+    }
+
+    private void render() {
+        if (settingsModId != null) {
+            categoryScroll.setVisibility(View.GONE);
+            modPageContainer.setVisibility(View.VISIBLE);
+            modGrid.setVisibility(View.GONE);
+            moduleSettingsScroll.setVisibility(View.VISIBLE);
+            moduleSettingsContainer.setVisibility(View.VISIBLE);
+            buildModuleSettings(settingsModId);
+            return;
+        }
+        if (page == SETTINGS_PAGE) {
+            renderMenuSettings();
+        } else {
+            renderModGrid();
+        }
+    }
+
+    private void renderModGrid() {
+        renderModGrid(true);
+    }
+
+    private void renderModGrid(boolean animateCards) {
+        modPageContainer.setVisibility(View.VISIBLE);
+        categoryScroll.setVisibility(View.VISIBLE);
+        modGrid.setVisibility(View.VISIBLE);
+        moduleSettingsScroll.setVisibility(View.GONE);
+        moduleSettingsContainer.removeAllViews();
+
+        boolean sameGrid = gridPage == page && modAdapter != null
+                && modGrid.getAdapter() == modAdapter;
+        if (!sameGrid) {
+            List<ModMenuAdapter.ModEntry> entries = new ArrayList<>();
+            for (String modId : getModIdsForPage(page)) {
+                entries.add(new ModMenuAdapter.ModEntry(modId, getModLabel(modId)));
+            }
+
+            modAdapter = new ModMenuAdapter(entries,
+                    InbuiltModManager.getInstance(activity), this::onModToggleChanged,
+                    this::openModuleSettings);
+            modAdapter.setCardOpacity(cardOpacity);
+            modGrid.setAdapter(modAdapter);
+            gridPage = page;
+            // Only a genuine page change resets the scroll position. Returning
+            // from a settings screen must preserve the user's place in the grid.
+            modGrid.scrollToPosition(0);
+        } else {
+            modAdapter.setCardOpacity(cardOpacity);
+        }
+        modAdapter.setEntranceAnimationsEnabled(animateCards);
+        updateGridColumns();
+    }
+
+    private void renderMenuSettings() {
+        settingsModId = null;
+        modPageContainer.setVisibility(View.VISIBLE);
+        categoryScroll.setVisibility(View.VISIBLE);
+        modGrid.setVisibility(View.GONE);
+        moduleSettingsScroll.setVisibility(View.VISIBLE);
+        moduleSettingsContainer.setVisibility(View.VISIBLE);
+        buildMenuSettings();
+    }
+
+    private void onModToggleChanged(String modId, boolean checked) {
+        playModToggle();
+        InbuiltModManager modManager = InbuiltModManager.getInstance(activity);
+        InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
+        if (manager != null && modManager.isModAdded(modId) != checked) {
+            // Use the manager path so native-mod compatibility and overlay updates stay intact.
+            manager.toggleMod(modId);
+        } else if (checked) {
+            modManager.addMod(modId);
+            modManager.applyAllPatches(activity);
+        } else {
+            modManager.removeMod(modId);
+            modManager.applyAllPatches(activity);
         }
     }
 
     private String[] getModIdsForPage(int tabPage) {
         switch (tabPage) {
             case 0: // Combat
-                return new String[]{
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.QUICK_DROP,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.CPS_DISPLAY,
-                };
+                return new String[]{ModIds.QUICK_DROP, ModIds.CPS_DISPLAY, ModIds.KEYSTROKES};
             case 1: // Motion
-                return new String[]{
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.AUTO_SPRINT,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.ZOOM,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.CAMERA_PERSPECTIVE,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.FREELOOK,
-                };
-            case 2: // World (fallback when not on modern runtime)
-                return new String[]{
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.QUICK_DROP,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.CAMERA_PERSPECTIVE,
-                };
-            case 3: // Visual
-                return new String[]{
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.FPS_DISPLAY,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.TOGGLE_HUD,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.THIRD_PERSON_NAMETAG,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.MOTION_BLUR,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.SKIN_LAYERS,
-                };
-            case 4: // Misc
+                return new String[]{ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.MOTION_BLUR,
+                        ModIds.CAMERA_PERSPECTIVE, ModIds.FREELOOK};
+            case 2: // Visual
+                return new String[]{ModIds.FPS_DISPLAY, ModIds.DEBUG_MENU, ModIds.TOGGLE_HUD, ModIds.ARMOR_HUD,
+                        ModIds.THIRD_PERSON_NAMETAG, ModIds.NO_FOG,
+                        ModIds.FULLBRIGHT, ModIds.NO_PARTICLES, ModIds.NO_FLIPBOOK,
+                        ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
+                        ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
+                        ModIds.HIT_COLOR, ModIds.FOG_COLOR, ModIds.SHADOW_COLOR_OVERRIDE,
+                        ModIds.SKIN_LAYERS, ModIds.HANDEDNESS};
+            case SETTINGS_PAGE:
+                return new String[0];
+            case 3: // Misc
             default:
-                return new String[]{
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_ONE,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_TWO,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_THREE,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_FOUR,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_FIVE,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_SIX,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_SEVEN,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_EIGHT,
-                    com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_NINE,
-                };
+                return new String[]{ModIds.FORCE_GLOBAL_RP, ModIds.DISABLE_VSYNC,
+                        ModIds.INGAME_PACK_SWITCHER, ModIds.HOTBAR_ONE, ModIds.HOTBAR_TWO,
+                        ModIds.HOTBAR_THREE, ModIds.HOTBAR_FOUR, ModIds.HOTBAR_FIVE,
+                        ModIds.HOTBAR_SIX, ModIds.HOTBAR_SEVEN, ModIds.HOTBAR_EIGHT,
+                        ModIds.HOTBAR_NINE};
         }
     }
 
     private String getModLabel(String modId) {
         switch (modId) {
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.QUICK_DROP:
+            case ModIds.QUICK_DROP:
                 return activity.getString(R.string.inbuilt_mod_quick_drop);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.CPS_DISPLAY:
+            case ModIds.CPS_DISPLAY:
                 return activity.getString(R.string.inbuilt_mod_cps_display);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.AUTO_SPRINT:
+            case ModIds.ARMOR_HUD:
+                return activity.getString(R.string.inbuilt_mod_armor_hud);
+            case ModIds.AUTO_SPRINT:
                 return activity.getString(R.string.inbuilt_mod_autosprint);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.ZOOM:
+            case ModIds.ZOOM:
                 return activity.getString(R.string.inbuilt_mod_zoom);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.CAMERA_PERSPECTIVE:
+            case ModIds.CAMERA_PERSPECTIVE:
                 return activity.getString(R.string.inbuilt_mod_camera);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.FPS_DISPLAY:
+            case ModIds.FPS_DISPLAY:
                 return activity.getString(R.string.inbuilt_mod_fps_display);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.TOGGLE_HUD:
+            case ModIds.DEBUG_MENU:
+                return activity.getString(R.string.inbuilt_mod_debug_menu);
+            case ModIds.TOGGLE_HUD:
                 return activity.getString(R.string.inbuilt_mod_hud);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.THIRD_PERSON_NAMETAG:
+            case ModIds.THIRD_PERSON_NAMETAG:
                 return activity.getString(R.string.inbuilt_mod_nametag);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.MOTION_BLUR:
+            case ModIds.MOTION_BLUR:
                 return activity.getString(R.string.inbuilt_mod_motion_blur);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.SKIN_LAYERS:
+            case ModIds.NO_FOG:
+                return activity.getString(R.string.inbuilt_mod_no_fog);
+            case ModIds.FULLBRIGHT:
+                return activity.getString(R.string.inbuilt_mod_fullbright);
+            case ModIds.DISABLE_VSYNC:
+                return activity.getString(R.string.inbuilt_mod_disable_vsync);
+            case ModIds.FORCE_GLOBAL_RP:
+                return activity.getString(R.string.inbuilt_mod_force_global_rp);
+            case ModIds.INGAME_PACK_SWITCHER:
+                return activity.getString(R.string.inbuilt_mod_ingame_pack_switcher);
+            case ModIds.NO_PARTICLES:
+                return activity.getString(R.string.inbuilt_mod_no_particles);
+            case ModIds.NO_FLIPBOOK:
+                return activity.getString(R.string.inbuilt_mod_no_flipbook);
+            case ModIds.NO_SHADOWS:
+                return activity.getString(R.string.inbuilt_mod_no_shadows);
+            case ModIds.BLOCK_OUTLINE:
+                return activity.getString(R.string.inbuilt_mod_block_outline);
+            case ModIds.NO_WEATHER:
+                return activity.getString(R.string.inbuilt_mod_no_weather);
+            case ModIds.NO_STARS:
+                return activity.getString(R.string.inbuilt_mod_no_stars);
+            case ModIds.NO_SUN_MOON:
+                return activity.getString(R.string.inbuilt_mod_no_sun_moon);
+            case ModIds.NAMETAG_COLOR:
+                return activity.getString(R.string.inbuilt_mod_nametag_color);
+            case ModIds.HIT_COLOR:
+                return activity.getString(R.string.inbuilt_mod_hit_color);
+            case ModIds.FOG_COLOR:
+                return activity.getString(R.string.inbuilt_mod_fog_color);
+            case ModIds.SHADOW_COLOR_OVERRIDE:
+                return activity.getString(R.string.inbuilt_mod_shadow_color_override);
+            case ModIds.KEYSTROKES:
+                return activity.getString(R.string.inbuilt_mod_keystrokes);
+            case ModIds.SKIN_LAYERS:
                 return activity.getString(R.string.inbuilt_mod_skin_layers);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.FREELOOK:
+            case ModIds.FREELOOK:
                 return activity.getString(R.string.inbuilt_mod_freelook);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_ONE:
+            case ModIds.HANDEDNESS:
+                return activity.getString(R.string.inbuilt_mod_handedness);
+            case ModIds.HOTBAR_ONE:
                 return activity.getString(R.string.inbuilt_mod_hotbarone);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_TWO:
+            case ModIds.HOTBAR_TWO:
                 return activity.getString(R.string.inbuilt_mod_hotbartwo);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_THREE:
+            case ModIds.HOTBAR_THREE:
                 return activity.getString(R.string.inbuilt_mod_hotbarthree);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_FOUR:
+            case ModIds.HOTBAR_FOUR:
                 return activity.getString(R.string.inbuilt_mod_hotbarfour);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_FIVE:
+            case ModIds.HOTBAR_FIVE:
                 return activity.getString(R.string.inbuilt_mod_hotbarfive);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_SIX:
+            case ModIds.HOTBAR_SIX:
                 return activity.getString(R.string.inbuilt_mod_hotbarsix);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_SEVEN:
+            case ModIds.HOTBAR_SEVEN:
                 return activity.getString(R.string.inbuilt_mod_hotbarseven);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_EIGHT:
+            case ModIds.HOTBAR_EIGHT:
                 return activity.getString(R.string.inbuilt_mod_hotbareight);
-            case com.origin.launcher.Launcher.inbuilt.model.ModIds.HOTBAR_NINE:
+            case ModIds.HOTBAR_NINE:
                 return activity.getString(R.string.inbuilt_mod_hotbarnine);
             default:
                 return modId;
         }
     }
 
-    private void renderWorldEdit() {
-        LinearLayout header = new LinearLayout(activity);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(spacing,0,spacing,0);
-        header.setBackground(shape(0xff131217,spacing));
-        panel.addView(header,new LinearLayout.LayoutParams(-1,0,1));
-        header.addView(text("WorldEdit",spacing*1.65f),new LinearLayout.LayoutParams(0,-2,1));
-        Switch toggle = new TestSwitch();
-        toggle.setContentDescription("WorldEdit");
-        toggle.setChecked(WorldEdit.active());
-        header.addView(toggle,new LinearLayout.LayoutParams(spacing*6,spacing*4));
-        toggle.setOnCheckedChangeListener((button,checked) -> {
-            if (checked) {
-                boolean ready;
-                try { ready = WorldEdit.start(activity); }
-                catch (LinkageError error) { ready = false; }
-                if (!ready) android.widget.Toast.makeText(activity,"Unable to hook this Minecraft build.",0).show();
-            } else WorldEdit.stop();
-            InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
-            if (manager != null) manager.showEnabledOverlays();
-            render();
+    private void buildModuleSettings(String modId) {
+        new ModuleSettingsController(activity, moduleSettingsContainer, modId,
+                this::showModMenuPage, this::playNormalClick).bind();
+    }
+
+    private void buildMenuSettings() {
+        moduleSettingsContainer.removeAllViews();
+        TextView title = boldText("Menu settings", 18);
+        title.setPadding(dp(4), dp(2), dp(4), dp(10));
+        moduleSettingsContainer.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        InbuiltModManager manager = InbuiltModManager.getInstance(activity);
+        addSectionTitle("Sounds");
+        addSoundToggle("Mod toggle sound", manager.getModMenuEnableSoundEnabled(), enabled -> {
+            manager.setModMenuEnableSoundEnabled(enabled);
+            if (modMenuSound != null) modMenuSound.setEnableSoundEnabled(enabled);
         });
-        header.setOnClickListener(v -> toggle.toggle());
-        TextView status = text("",spacing);
-        panel.addView(status,new LinearLayout.LayoutParams(-1,0,1));
-        status.post(new Runnable() {
-            @Override public void run() {
-                if (!status.isAttachedToWindow()) return;
-                status.setText(WorldEdit.active() ? WorldEdit.status() : "Select two points with a wooden axe.");
-                status.postDelayed(this,500);
+        addSoundToggle("Menu open sound", manager.getModMenuStartSoundEnabled(), enabled -> {
+            manager.setModMenuStartSoundEnabled(enabled);
+            if (modMenuSound != null) modMenuSound.setStartMenuSoundEnabled(enabled);
+        });
+        addSoundToggle("Click sound", manager.getModMenuNormalSoundEnabled(), enabled -> {
+            manager.setModMenuNormalSoundEnabled(enabled);
+            if (modMenuSound != null) modMenuSound.setNormalClickSoundEnabled(enabled);
+        });
+
+        addSectionTitle("Background");
+        addSettingSlider("Background blur", menuBlurAmount, 0, 100, "%",
+                new SettingSliderListener() {
+                    @Override
+                    public void onChanged(int value) {
+                        menuBlurAmount = value;
+                        ModMenuBlurMod.setAmount(value);
+                    }
+
+                    @Override
+                    public void onSaved(int value) {
+                        menuBlurAmount = value;
+                        InbuiltModManager.getInstance(activity).setModMenuBlurAmount(value);
+                    }
+                });
+
+        addSectionTitle("Opacity");
+        addOpacitySlider("Menu background", panelOpacity, OPACITY_PANEL);
+        addOpacitySlider("Mod cards", cardOpacity, OPACITY_CARD);
+        addOpacitySlider("Tab cards", tabOpacity, OPACITY_TAB);
+
+        addSectionTitle("Animation");
+        addAnimationSpeedSlider("Slide in speed", slideInDuration, true);
+        addAnimationSpeedSlider("Slide out speed", slideOutDuration, false);
+    }
+
+    private void addSectionTitle(String value) {
+        TextView title = text(value, 13);
+        title.setTextColor(TEXT_SECONDARY);
+        title.setPadding(dp(4), dp(8), dp(4), dp(4));
+        moduleSettingsContainer.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private interface SoundToggleListener {
+        void onChanged(boolean enabled);
+    }
+
+    private void updateSoundSwitch(MaterialSwitch toggle, boolean checked) {
+        int color = checked ? ThemeManager.getInstance().getColor("primary") : SOUND_SWITCH_OFF;
+        toggle.setThumbTintList(ColorStateList.valueOf(color));
+        toggle.setTrackTintList(ColorStateList.valueOf(withAlpha(color, 0.5f)));
+    }
+
+    private void addSoundToggle(String label, boolean initialValue,
+                                SoundToggleListener listener) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(4), dp(10), dp(4));
+        row.setBackground(cardShape(dp(10)));
+
+        TextView labelView = text(label, 13);
+        labelView.setTextColor(TEXT_SECONDARY);
+        row.addView(labelView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        MaterialSwitch toggle = new MaterialSwitch(activity);
+        // SwitchCompat measures textOn/textOff when showText is enabled. These
+        // switches use contentDescription instead of visible on/off labels.
+        toggle.setShowText(false);
+        toggle.setTextOn("");
+        toggle.setTextOff("");
+        toggle.setChecked(initialValue);
+        toggle.setContentDescription(label);
+        updateSoundSwitch(toggle, initialValue);
+        toggle.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            updateSoundSwitch(toggle, isChecked);
+            listener.onChanged(isChecked);
+            // Apply the new Click sound setting before deciding whether this
+            // toggle itself should make a sound.
+            playNormalClick();
+        });
+        row.addView(toggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowParams.setMargins(0, 0, 0, dp(6));
+        moduleSettingsContainer.addView(row, rowParams);
+    }
+
+    private interface SettingSliderListener {
+        void onChanged(int value);
+        void onSaved(int value);
+    }
+
+    private void addOpacitySlider(String label, int initialValue, int target) {
+        addSettingSlider(label, initialValue, 20, 100, "%", new SettingSliderListener() {
+            @Override
+            public void onChanged(int value) {
+                switch (target) {
+                    case OPACITY_PANEL:
+                        panelOpacity = value;
+                        applyPanelBackground();
+                        break;
+                    case OPACITY_CARD:
+                        cardOpacity = value;
+                        if (modAdapter != null) modAdapter.setCardOpacity(value);
+                        break;
+                    case OPACITY_TAB:
+                        tabOpacity = value;
+                        applyTabBackgrounds();
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            @Override
+            public void onSaved(int value) {
+                InbuiltModManager manager = InbuiltModManager.getInstance(activity);
+                switch (target) {
+                    case OPACITY_PANEL:
+                        manager.setModMenuPanelOpacity(value);
+                        break;
+                    case OPACITY_CARD:
+                        manager.setModMenuCardOpacity(value);
+                        break;
+                    case OPACITY_TAB:
+                        manager.setModMenuTabOpacity(value);
+                        break;
+                    default:
+                        break;
+                }
             }
         });
-        String[] actions = {"Fill with held block", "Delete selection", "Undo"};
-        for(int i=0; i<actions.length; i++) {
-            final int action=i+1;
-            TextView control=text(actions[i],spacing*1.25f);
-            control.setPadding(spacing,0,spacing,0);
-            control.setBackground(shape(0xff131217,spacing));
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,0,1);
-            params.topMargin=spacing;
-            panel.addView(control,params);
-            control.setEnabled(WorldEdit.active());
-            control.setAlpha(WorldEdit.active()?1f:.55f);
-            control.setOnClickListener(v -> WorldEdit.action(action));
-        }
     }
 
-    private final class TestSwitch extends Switch {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private void addAnimationSpeedSlider(String label, int initialValue, boolean slideIn) {
+        addSettingSlider(label, initialValue, MIN_SLIDE_DURATION, MAX_SLIDE_DURATION,
+                " ms", new SettingSliderListener() {
+                    @Override
+                    public void onChanged(int value) {
+                        if (slideIn) slideInDuration = value;
+                        else slideOutDuration = value;
+                    }
 
-        TestSwitch() {
-            super(activity);
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            float height = getHeight() * .82f;
-            float radius = height / 2;
-            float top = (getHeight() - height) / 2;
-            float inset = Math.max(1f, spacing * .12f);
-            paint.setColor(isChecked() ? 0xffbcb4d9 : 0xff9895a4);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(inset * 2);
-            canvas.drawRoundRect(inset, top + inset, getWidth() - inset,
-                    top + height - inset, radius, radius, paint);
-            paint.setStyle(Paint.Style.FILL);
-            float center = isChecked() ? getWidth() - radius : radius;
-            canvas.drawCircle(center, getHeight() / 2f, radius * .50f, paint);
-        }
+                    @Override
+                    public void onSaved(int value) {
+                        InbuiltModManager manager = InbuiltModManager.getInstance(activity);
+                        if (slideIn) manager.setModMenuSlideInDuration(value);
+                        else manager.setModMenuSlideOutDuration(value);
+                    }
+                });
     }
 
-    public boolean isShowing() { return dialog != null && dialog.isShowing(); }
-    public void hide() { if (isShowing()) dialog.dismiss(); }
+    private void addSettingSlider(String label, int initialValue, int minValue, int maxValue,
+                                  String suffix, SettingSliderListener listener) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(4), dp(10), dp(4));
+        row.setBackground(cardShape(dp(10)));
+
+        TextView labelView = text(label, 12);
+        labelView.setTextColor(TEXT_SECONDARY);
+        labelView.setMaxLines(2);
+        row.addView(labelView, new LinearLayout.LayoutParams(
+                dp(120), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        SeekBar seekBar = new SeekBar(activity);
+        seekBar.setMin(minValue);
+        seekBar.setMax(maxValue);
+        seekBar.setProgress(initialValue);
+        seekBar.setMinHeight(dp(48));
+        seekBar.setThumbTintList(ColorStateList.valueOf(TEXT_PRIMARY));
+        seekBar.setProgressTintList(ColorStateList.valueOf(TEXT_SECONDARY));
+        seekBar.setContentDescription(label);
+        row.addView(seekBar, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView valueView = text(initialValue + suffix, 12);
+        valueView.setGravity(Gravity.CENTER);
+        row.addView(valueView, new LinearLayout.LayoutParams(
+                dp(58), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                valueView.setText(progress + suffix);
+                if (fromUser) listener.onChanged(progress);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                playNormalClick();
+                bar.animate().cancel();
+                bar.animate().alpha(0.65f).setDuration(80)
+                        .setInterpolator(EASE_OUT).start();
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                listener.onSaved(bar.getProgress());
+                bar.animate().cancel();
+                bar.animate().alpha(1f).setDuration(120)
+                        .setInterpolator(EASE_OUT).start();
+            }
+        });
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowParams.setMargins(0, 0, 0, dp(6));
+        moduleSettingsContainer.addView(row, rowParams);
+        row.setAlpha(0f);
+        row.setTranslationX(dp(12));
+        row.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .setStartDelay(Math.min(moduleSettingsContainer.getChildCount(), 5) * 35L)
+                .setDuration(slideInDuration)
+                .setInterpolator(EASE_OUT)
+                .start();
+    }
+
+    private int withAlpha(int color, float factor) {
+        int alpha = Math.round(Color.alpha(color) * factor);
+        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+    }
+
+    public boolean isShowing() {
+        return dialog != null && dialog.isShowing();
+    }
+
+    public void hide() {
+        if (customizeDialog != null) {
+            // External menu dismissal also closes the editor instead of leaving it orphaned.
+            isClosing = true;
+            isEditing = false;
+            customizeDialog.dismiss();
+            InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
+            if (manager != null) manager.showAfterModMenu();
+            return;
+        }
+        if (!isShowing() || isClosing) return;
+        if (panel == null) {
+            dialog.dismiss();
+            return;
+        }
+
+        isClosing = true;
+        tabTransitionRunning = false;
+        settingsTransitionRunning = false;
+        tabAnimationGeneration++;
+        if (categoryContent != null) categoryContent.animate().cancel();
+        panel.animate().cancel();
+        final Dialog closingDialog = dialog;
+        float distance = panel.getHeight() > 0 ? panel.getHeight() * 0.35f : dp(80);
+        panel.animate()
+                .alpha(0f)
+                .translationY(distance)
+                .setStartDelay(0)
+                .setDuration(slideOutDuration)
+                .setInterpolator(EASE_IN)
+                .withEndAction(() -> {
+                    if (closingDialog.isShowing()) closingDialog.dismiss();
+                })
+                .start();
+    }
 }

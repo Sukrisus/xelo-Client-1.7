@@ -32,6 +32,8 @@ class GamePackageManager private constructor(private val context: Context, priva
         "libc++_shared.so",
         "libMediaDecoders_Android.so",
         "libHttpClient.Android.so",
+        // Always use the selected Minecraft build's FMOD, never Xelo's copy.
+        "libfmod.so",
         "libminecraftpe.so",
     )
 
@@ -46,7 +48,6 @@ class GamePackageManager private constructor(private val context: Context, priva
         "libpairipcore.so",
         "libPlayFabMultiplayer.so",
         "libmaesdk.so",
-        "libfmod.so",
     )
 
     init {
@@ -305,6 +306,9 @@ class GamePackageManager private constructor(private val context: Context, priva
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load system library $name: ${e.message}")
                 false
+            } catch (e: LinkageError) {
+                Log.e(TAG, "Failed to load system library $name: ${e.message}")
+                false
             }
         } else {
             try {
@@ -317,6 +321,9 @@ class GamePackageManager private constructor(private val context: Context, priva
                     false
                 }
             } catch (e: Exception) {
+                Log.e(TAG, "Failed to load $name: ${e.message}")
+                false
+            } catch (e: LinkageError) {
                 Log.e(TAG, "Failed to load $name: ${e.message}")
                 false
             }

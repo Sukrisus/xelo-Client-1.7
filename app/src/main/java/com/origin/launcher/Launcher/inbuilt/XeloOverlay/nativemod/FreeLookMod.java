@@ -1,18 +1,22 @@
 package com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod;
 
-public class FreeLookMod {
+import android.util.Log;
 
+public class FreeLookMod {
+    private static final String TAG = "XeloFreeLook";
     private static boolean loaded = false;
 
     public static synchronized boolean setEnabled(boolean enabled) {
         if (!loaded && !enabled) return true;
+        if (!NativeModRuntime.isGameProcessReady()) return false;
         try {
             if (!loaded) {
-                System.loadLibrary("xelo_worldedit");
+                if (!NativeModRuntime.loadLibrary("xelo_worldedit")) return false;
                 loaded = true;
             }
             return nativeSetEnabled(enabled);
-        } catch (UnsatisfiedLinkError e) {
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not change FreeLook", error);
             return false;
         }
     }

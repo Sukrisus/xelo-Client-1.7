@@ -41,6 +41,21 @@
                 android:textColor="@color/onBackground"
                 android:fontFamily="sans-serif-light" />
 
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/config_menu_button"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:src="@drawable/ic_arrow_down"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="8dp"
+                android:tint="@color/onBackground"
+                android:contentDescription="@string/module_config_options" />
+
         </LinearLayout>
 
         <TextView

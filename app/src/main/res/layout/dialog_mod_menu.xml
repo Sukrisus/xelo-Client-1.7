@@ -1,189 +1,125 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:background="@drawable/bg_mod_menu_dialog"
+    android:clickable="true"
+    android:focusable="true"
     android:orientation="vertical"
     android:padding="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
+        android:layout_height="48dp"
+        android:layout_marginBottom="10dp"
         android:gravity="center_vertical"
-        android:layout_marginBottom="12dp">
-
-        <ImageView
-            android:id="@+id/btn_back"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:src="@drawable/ic_arrow_back"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="6dp"
-            android:contentDescription="Back" />
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <ImageView
-                android:layout_width="60dp"
-                android:layout_height="60dp"
-                android:src="@drawable/xelo_icn"
-                android:layout_marginEnd="8dp" />
-
-            <TextView
-                android:id="@+id/mod_menu_title"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Xelo Client"
-                android:textColor="@color/primary"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/btn_wrench"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:src="@drawable/draw"
-            android:layout_marginStart="6dp"
-            android:layout_marginEnd="15dp"
-            android:contentDescription="Customize" />
-
-    </LinearLayout>
-
-    <View
-        android:id="@+id/mod_menu_divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#40FFFFFF"
-        android:layout_marginBottom="8dp" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
         android:orientation="horizontal">
 
-        <!-- Tab sidebar -->
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:layout_marginEnd="8dp"
-            android:orientation="vertical">
+            android:contentDescription="@string/xelo"
+            android:scaleType="fitCenter"
+            android:src="@drawable/xelo_logo" />
 
-            <LinearLayout
-                android:id="@+id/tab_utility"
-                android:layout_width="50dp"
-                android:layout_height="50dp"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:padding="4dp"
-                android:background="@drawable/tab_background_selector">
-
-                <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:src="@drawable/ic_utility"
-                    android:layout_marginBottom="3dp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Utility"
-                    android:textColor="@color/primary"
-                    android:textSize="9sp"
-                    android:textStyle="bold"
-                    android:gravity="center" />
-
-            </LinearLayout>
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <LinearLayout
-                android:id="@+id/tab_qol"
-                android:layout_width="50dp"
-                android:layout_height="50dp"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:padding="4dp"
-                android:background="@drawable/tab_background_selector">
-
-                <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:src="@drawable/ic_qol"
-                    android:layout_marginBottom="3dp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="QoL"
-                    android:textColor="@color/onSurface"
-                    android:textSize="9sp"
-                    android:textStyle="bold"
-                    android:gravity="center" />
-
-            </LinearLayout>
-
-            <View
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
-            <LinearLayout
-                android:id="@+id/tab_stats"
-                android:layout_width="50dp"
-                android:layout_height="50dp"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:padding="4dp"
-                android:background="@drawable/tab_background_selector">
-
-                <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:src="@drawable/ic_stats"
-                    android:layout_marginBottom="3dp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Stats"
-                    android:textColor="@color/onSurface"
-                    android:textSize="9sp"
-                    android:textStyle="bold"
-                    android:gravity="center" />
-
-            </LinearLayout>
-
-        </LinearLayout>
-
-        <!-- Mod list -->
-        <LinearLayout
+        <TextView
+            android:id="@+id/mod_menu_title"
             android:layout_width="0dp"
-            android:layout_height="match_parent"
+            android:layout_height="48dp"
             android:layout_weight="1"
-            android:layout_marginEnd="10dp"
-            android:background="@drawable/recycler_stroke"
-            android:orientation="vertical"
-            android:padding="12dp">
+            android:fontFamily="@font/google_sans_bold"
+            android:gravity="center_vertical"
+            android:text="@string/xelo"
+            android:textColor="#E8E6EF"
+            android:textSize="20sp" />
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/mod_recycler_view"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:nestedScrollingEnabled="true" />
+        <ImageButton
+            android:id="@+id/btn_edit"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="4dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Double tap to edit module positions"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_edit" />
 
-        </LinearLayout>
-
+        <ImageButton
+            android:id="@+id/btn_close"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Close mod menu"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_close" />
     </LinearLayout>
 
+    <HorizontalScrollView
+        android:id="@+id/category_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="10dp"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/category_tabs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="2dp" />
+    </HorizontalScrollView>
+
+    <FrameLayout
+        android:id="@+id/category_viewport"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipChildren="true">
+
+        <FrameLayout
+            android:id="@+id/category_content"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <LinearLayout
+                android:id="@+id/mod_page_container"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/mod_grid"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never"
+                    android:padding="0dp"
+                    android:scrollbars="vertical" />
+
+                <ScrollView
+                    android:id="@+id/module_settings_scroll"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:fadeScrollbars="false"
+                    android:fillViewport="true"
+                    android:overScrollMode="always"
+                    android:scrollbarAlwaysDrawVerticalTrack="true"
+                    android:scrollbars="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/module_settings_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="8dp" />
+                </ScrollView>
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
 </LinearLayout>

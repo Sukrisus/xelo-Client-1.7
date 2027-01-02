@@ -95,6 +95,7 @@ template<int N> bool mineHook(void* mode,const BlockPos* pos,unsigned char face,
     if (localMode(mode) && pos && heldName(static_cast<void**>(mode)[1])=="minecraft:wooden_axe") {
         SetWePos(1,*pos); if(done)*done=false; report("첫 번째 지점 선택"); return false;
     }
+    if (!originalMine<N>) return false;
     return originalMine<N>(mode,pos,face,done);
 }
 template<int N> bool placeHook(void* mode,const BlockPos* pos,unsigned char face,unsigned hand) {
@@ -104,6 +105,7 @@ template<int N> bool placeHook(void* mode,const BlockPos* pos,unsigned char face
         if (name=="minecraft:wooden_axe") { SetWePos(2,*pos); report("두 번째 지점 선택"); return false; }
         if (name=="minecraft:compass") { compass(player,*pos); return false; }
     }
+    if (!originalPlace<N>) return false;
     return originalPlace<N>(mode,pos,face,hand);
 }
 template<class T> bool hook(uintptr_t rva,T detour,T& original) {

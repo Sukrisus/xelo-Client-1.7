@@ -1,6 +1,7 @@
 package com.origin.launcher.fragments;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -18,6 +19,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.Animation;
 import android.view.animation.AnimationUtils;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -36,30 +38,42 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.origin.launcher.R;
 import com.origin.launcher.activity.InbuiltModsActivity;
+import com.origin.launcher.activity.InbuiltModSettingsActivity;
+import com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager;
+import com.origin.launcher.Launcher.inbuilt.manager.ModConfigStore;
+import com.origin.launcher.Launcher.inbuilt.model.ModIds;
+import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 import com.origin.launcher.manager.ThemeManager;
 import com.origin.launcher.utils.ThemeUtils;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ModulesFragment extends BaseThemedFragment {
 
-    private File configFile;
     private ScrollView modulesScrollView;
     private LinearLayout modulesContainer;
     private List<ModuleItem> moduleItems;
     private ActivityResultLauncher<Intent> imagePickerLauncher;
+    private ActivityResultLauncher<Intent> exportConfigLauncher;
+    private ActivityResultLauncher<Intent> importConfigLauncher;
     private AlertDialog storageWarningDialog;
+    private AlertDialog configDialog;
+    private ImageButton configMenuButton;
+    private boolean restoringModuleSwitch;
     
     private MaterialButton uploadCrosshairButton;
     private MaterialButton viewCrosshairButton;
@@ -371,6 +385,10 @@ public class ModulesFragment extends BaseThemedFragment {
                 module.isEnabled() ? adjustAlpha(primaryColor, 0.5f) : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)
         ));
         moduleSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (restoringModuleSwitch) {
+                module.setEnabled(isChecked);
+                return;
+            }
             if (!hasStoragePermission()) {
                 showToggleWarningDialog(module, isChecked, moduleSwitch);
                 return;
@@ -382,7 +400,7 @@ public class ModulesFragment extends BaseThemedFragment {
             moduleSwitch.setTrackTintList(android.content.res.ColorStateList.valueOf(
                     isChecked ? adjustAlpha(primaryColor, 0.5f) : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)
             ));
-            onModuleToggle(module, isChecked);
+            onModuleToggle(module, isChecked, moduleSwitch, primaryColor);
         });
     }
 
@@ -392,6 +410,11 @@ public class ModulesFragment extends BaseThemedFragment {
             storageWarningDialog.dismiss();
             storageWarningDialog = null;
         }
+        if (configDialog != null) {
+            configDialog.dismiss();
+            configDialog = null;
+        }
+        configMenuButton = null;
         super.onDestroyView();
     }
 
@@ -411,14 +434,32 @@ public class ModulesFragment extends BaseThemedFragment {
                 }
             }
         );
+
+        exportConfigLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == Activity.RESULT_OK
+                            && result.getData() != null && result.getData().getData() != null) {
+                        exportConfigTo(result.getData().getData());
+                    }
+                });
+        importConfigLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == Activity.RESULT_OK
+                            && result.getData() != null && result.getData().getData() != null) {
+                        importConfigFrom(result.getData().getData());
+                    }
+                });
     }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_modules, container, false);
 
-        // Initialize back button
+        // Initialize back button and config actions
         initializeBackButton(view);
+        initializeConfigMenuButton(view);
 
         // Initialize modules
         initializeModules(view);
@@ -450,10 +491,15 @@ public class ModulesFragment extends BaseThemedFragment {
         }
     }
 
-    private void initializeModules(View view) {
-        // Initialize config file path
-        configFile = new File("/storage/emulated/0/games/xelo_client/xelo_mods/config.json");
+    private void initializeConfigMenuButton(View view) {
+        configMenuButton = view.findViewById(R.id.config_menu_button);
+        if (configMenuButton != null) {
+            configMenuButton.setColorFilter(ThemeManager.getInstance().getColor("onBackground"));
+            configMenuButton.setOnClickListener(v -> showConfigDialog());
+        }
+    }
 
+    private void initializeModules(View view) {
         // Get ScrollView and container
         modulesScrollView = view.findViewById(R.id.modulesScrollView);
         modulesContainer = view.findViewById(R.id.modulesContainer);
@@ -472,17 +518,77 @@ public class ModulesFragment extends BaseThemedFragment {
             ));
 
             moduleItems.add(new ModuleItem("No hurt cam", "allows you to toggle the in-game hurt cam", "Nohurtcam"));
-            //moduleItems.add(new ModuleItem("No Fog", "(Doesnt work with fullbright) allows you to toggle the in-game fog", "Nofog"));
-            moduleItems.add(new ModuleItem("Better Brightness", "allows you to see in the dark", "better_brightness"));
-            moduleItems.add(new ModuleItem("Particles Disabler", "allows you to toggle the in-game particles", "particles_disabler"));
+            moduleItems.add(new ModuleItem("No Fog", "removes fog to improve visibility", ModIds.NO_FOG));
+            moduleItems.add(new ModuleItem("Fullbright", "makes dark areas fully visible", ModIds.FULLBRIGHT));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_disable_vsync),
+                    getString(R.string.inbuilt_mod_disable_vsync_desc),
+                    ModIds.DISABLE_VSYNC
+            ));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_force_global_rp),
+                    getString(R.string.inbuilt_mod_force_global_rp_desc),
+                    ModIds.FORCE_GLOBAL_RP
+            ));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_ingame_pack_switcher),
+                    getString(R.string.inbuilt_mod_ingame_pack_switcher_desc),
+                    ModIds.INGAME_PACK_SWITCHER
+            ));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_force_close_ore_ui),
+                    getString(R.string.inbuilt_mod_force_close_ore_ui_desc),
+                    ModIds.FORCE_CLOSE_ORE_UI
+            ));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_armor_hud),
+                    getString(R.string.inbuilt_mod_armor_hud_desc),
+                    ModIds.ARMOR_HUD
+            ));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_nametag),
+                    getString(R.string.inbuilt_mod_nametag_desc),
+                    ModIds.THIRD_PERSON_NAMETAG
+            ));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_particles),
+                    getString(R.string.inbuilt_mod_no_particles_desc), ModIds.NO_PARTICLES));
             moduleItems.add(new ModuleItem("Java Fancy Clouds", "Changes the clouds to Java Fancy Clouds", "java_clouds"));
             //moduleItems.add(new ModuleItem("Java Cubemap", "improves the in-game cubemap bringing it abit lower", "java_cubemap"));
             moduleItems.add(new ModuleItem("Classic Vanilla skins", "Disables the newly added skins by mojang", "classic_skins"));
-            moduleItems.add(new ModuleItem("No flipbook animation", "optimizes your fps by disabling block animation", "no_flipbook_animations"));
-            moduleItems.add(new ModuleItem("No Shadows", "optimizes your fps by disabling shadows", "no_shadows"));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_flipbook),
+                    getString(R.string.inbuilt_mod_no_flipbook_desc), ModIds.NO_FLIPBOOK));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_shadows),
+                    getString(R.string.inbuilt_mod_no_shadows_desc), ModIds.NO_SHADOWS));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_block_outline),
+                    getString(R.string.inbuilt_mod_block_outline_desc), ModIds.BLOCK_OUTLINE));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_weather),
+                    getString(R.string.inbuilt_mod_no_weather_desc), ModIds.NO_WEATHER));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_stars),
+                    getString(R.string.inbuilt_mod_no_stars_desc), ModIds.NO_STARS));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_no_sun_moon),
+                    getString(R.string.inbuilt_mod_no_sun_moon_desc), ModIds.NO_SUN_MOON));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_nametag_color),
+                    getString(R.string.inbuilt_mod_nametag_color_desc), ModIds.NAMETAG_COLOR));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_hit_color),
+                    getString(R.string.inbuilt_mod_hit_color_desc), ModIds.HIT_COLOR));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_fog_color),
+                    getString(R.string.inbuilt_mod_fog_color_desc), ModIds.FOG_COLOR));
+            moduleItems.add(new ModuleItem(
+                    getString(R.string.inbuilt_mod_shadow_color_override),
+                    getString(R.string.inbuilt_mod_shadow_color_override_desc),
+                    ModIds.SHADOW_COLOR_OVERRIDE));
             moduleItems.add(new ModuleItem("Xelo Title", "Changes the Start screen title image", "xelo_title"));
             moduleItems.add(new ModuleItem("2x tpp view", "doubles your third person view radius, letting you see more than you're supposed to", "double_tppview"));
-            moduleItems.add(new ModuleItem("White Block Outline", "changes the block selection outline to white", "white_block_outline"));
             moduleItems.add(new ModuleItem("No pumpkin overlay", "disables the dark blurry overlay when wearing pumpkin", "no_pumpkin_overlay"));
             moduleItems.add(new ModuleItem("No spyglass overlay", "disables the spyglass overlay when using spyglass", "no_spyglass_overlay"));
             moduleItems.add(new ModuleItem("No Eating animation", "disables the eating animation of food items", "no_eating_animation"));
@@ -568,6 +674,204 @@ public class ModulesFragment extends BaseThemedFragment {
                 spacer.setLayoutParams(params);
                 modulesContainer.addView(spacer);
             }
+        }
+    }
+
+    private void showConfigDialog() {
+        if (getContext() == null || (configDialog != null && configDialog.isShowing())) return;
+
+        LinearLayout dialogLayout = new LinearLayout(requireContext());
+        dialogLayout.setOrientation(LinearLayout.VERTICAL);
+        int padding = (int) (24 * getResources().getDisplayMetrics().density);
+        dialogLayout.setPadding(padding, padding, padding, padding);
+
+        TextView titleText = new TextView(requireContext());
+        titleText.setText("Module config");
+        titleText.setTextSize(18);
+        titleText.setTypeface(null, Typeface.BOLD);
+        titleText.setTextColor(ThemeManager.getInstance().getColor("onSurface"));
+        dialogLayout.addView(titleText);
+
+        TextView messageText = new TextView(requireContext());
+        messageText.setText("Export or import your Xelo module configuration.");
+        messageText.setTextSize(14);
+        messageText.setTextColor(ThemeManager.getInstance().getColor("onSurfaceVariant"));
+        LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        messageParams.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+        messageText.setLayoutParams(messageParams);
+        dialogLayout.addView(messageText);
+
+        MaterialButton exportButton = createConfigDialogButton("Export config");
+        MaterialButton importButton = createConfigDialogButton("Import config");
+        dialogLayout.addView(exportButton);
+        dialogLayout.addView(importButton);
+
+        GradientDrawable dialogBg = new GradientDrawable();
+        dialogBg.setShape(GradientDrawable.RECTANGLE);
+        dialogBg.setColor(ThemeManager.getInstance().getColor("surface"));
+        dialogBg.setCornerRadius(16 * getResources().getDisplayMetrics().density);
+        dialogBg.setStroke(
+                (int) (1 * getResources().getDisplayMetrics().density),
+                ThemeManager.getInstance().getColor("outline"));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext());
+        builder.setView(dialogLayout);
+        builder.setCancelable(true);
+        configDialog = builder.create();
+        if (configDialog.getWindow() != null) {
+            configDialog.getWindow().setBackgroundDrawable(dialogBg);
+        }
+        configDialog.setOnDismissListener(dialog -> {
+            if (configDialog == dialog) configDialog = null;
+        });
+
+        exportButton.setOnClickListener(v ->
+                dismissConfigDialog(dialogLayout, this::openConfigExport));
+        importButton.setOnClickListener(v ->
+                dismissConfigDialog(dialogLayout, this::openConfigImport));
+
+        configDialog.show();
+        Animation popUp = AnimationUtils.loadAnimation(requireContext(), R.anim.pop_up);
+        dialogLayout.startAnimation(popUp);
+    }
+
+    private MaterialButton createConfigDialogButton(String text) {
+        MaterialButton button = new MaterialButton(requireContext());
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setStateListAnimator(null);
+        ThemeUtils.applyThemeToButton(button, requireContext());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+        button.setLayoutParams(params);
+        return button;
+    }
+
+    private void dismissConfigDialog(LinearLayout dialogLayout, Runnable action) {
+        if (getContext() == null) return;
+        Animation popDown = AnimationUtils.loadAnimation(requireContext(), R.anim.pop_down);
+        popDown.setAnimationListener(new Animation.AnimationListener() {
+            @Override public void onAnimationStart(Animation animation) {}
+            @Override public void onAnimationRepeat(Animation animation) {}
+            @Override
+            public void onAnimationEnd(Animation animation) {
+                if (configDialog != null) {
+                    configDialog.dismiss();
+                    configDialog = null;
+                }
+                if (action != null) action.run();
+            }
+        });
+        dialogLayout.startAnimation(popDown);
+    }
+
+    private void openConfigExport() {
+        if (exportConfigLauncher == null || getContext() == null) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "xelo-config.json");
+            exportConfigLauncher.launch(intent);
+        } catch (RuntimeException error) {
+            showConfigMessage("Could not open export picker: " + error.getMessage());
+        }
+    }
+
+    private void openConfigImport() {
+        if (importConfigLauncher == null || getContext() == null) return;
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                    new String[]{"application/json", "text/plain", "application/octet-stream"});
+            importConfigLauncher.launch(intent);
+        } catch (RuntimeException error) {
+            showConfigMessage("Could not open import picker: " + error.getMessage());
+        }
+    }
+
+    private void exportConfigTo(Uri uri) {
+        if (getContext() == null) return;
+        try {
+            JSONObject config = ModConfigStore.read();
+            if (config == null) {
+                showConfigMessage("Export failed: the current config is malformed");
+                return;
+            }
+            byte[] data = config.toString(2).getBytes(StandardCharsets.UTF_8);
+            try (OutputStream output = requireContext().getContentResolver()
+                    .openOutputStream(uri, "wt")) {
+                if (output == null) throw new IOException("Could not open destination");
+                output.write(data);
+            }
+            showConfigMessage("Config exported successfully");
+        } catch (IOException | JSONException | RuntimeException error) {
+            showConfigMessage("Export failed: " + error.getMessage());
+        }
+    }
+
+    private void importConfigFrom(Uri uri) {
+        if (getContext() == null) return;
+        try {
+            String content;
+            try (InputStream input = requireContext().getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException("Could not open selected file");
+                content = readConfigContent(input);
+            }
+            JSONObject imported = new JSONObject(content);
+            if (!isValidImportedConfig(imported)) {
+                showConfigMessage("Import failed: invalid config structure");
+                return;
+            }
+            // ModConfigStore refuses to replace an existing malformed file.
+            if (!ModConfigStore.write(imported)) {
+                showConfigMessage("Import failed: could not safely replace the config");
+                return;
+            }
+            InbuiltModManager.getInstance(requireContext()).syncImportedConfig();
+            loadModuleStates();
+            populateModules();
+            showConfigMessage("Config imported successfully");
+        } catch (IOException | JSONException | RuntimeException error) {
+            showConfigMessage("Import failed: " + error.getMessage());
+        }
+    }
+
+    private String readConfigContent(InputStream input) throws IOException {
+        final int maxBytes = 1024 * 1024;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            if (output.size() + count > maxBytes) {
+                throw new IOException("Config file is too large");
+            }
+            output.write(buffer, 0, count);
+        }
+        return new String(output.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private boolean isValidImportedConfig(JSONObject config) {
+        if (!config.has("settings")) return true;
+        Object settingsValue = config.opt("settings");
+        if (!(settingsValue instanceof JSONObject)) return false;
+        JSONObject settings = (JSONObject) settingsValue;
+        Iterator<String> keys = settings.keys();
+        while (keys.hasNext()) {
+            if (!(settings.opt(keys.next()) instanceof JSONObject)) return false;
+        }
+        return true;
+    }
+
+    private void showConfigMessage(String message) {
+        if (getContext() != null) {
+            Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -819,7 +1123,7 @@ public class ModulesFragment extends BaseThemedFragment {
         // Module name (EXACTLY matching ThemesFragment title)
         TextView nameText = new TextView(requireContext());
         nameText.setText(module.getName());
-        nameText.setTextSize(18);
+        nameText.setTextSize(16);
         nameText.setTypeface(null, Typeface.BOLD);
         nameText.setTextColor(ThemeManager.getInstance().getColor("onSurface"));
         textLayout.addView(nameText);
@@ -875,7 +1179,24 @@ public class ModulesFragment extends BaseThemedFragment {
             // Create switch (EXACTLY matching ThemesFragment pattern)
             int primaryColor = ThemeManager.getInstance().getColor("primary");
 
+            if (ModIds.hasModuleSettings(module.getConfigKey())) {
+                ImageButton settingsButton = new ImageButton(requireContext());
+                settingsButton.setImageResource(R.drawable.ic_settings);
+                settingsButton.setColorFilter(ThemeManager.getInstance().getColor("onSurfaceVariant"));
+                settingsButton.setBackgroundColor(Color.TRANSPARENT);
+                settingsButton.setContentDescription(getString(R.string.settings_for, module.getName()));
+                int settingsSize = (int) (40 * getResources().getDisplayMetrics().density);
+                rightContainer.addView(settingsButton,
+                        new LinearLayout.LayoutParams(settingsSize, settingsSize));
+                settingsButton.setOnClickListener(v ->
+                        InbuiltModSettingsActivity.open(requireContext(), module.getConfigKey()));
+            }
+
             MaterialSwitch moduleSwitch = new MaterialSwitch(requireContext());
+            // Keep SwitchCompat's optional on/off text measurement disabled.
+            moduleSwitch.setShowText(false);
+            moduleSwitch.setTextOn("");
+            moduleSwitch.setTextOff("");
             moduleSwitch.setChecked(module.isEnabled());
 
             // Apply theme colors to the switch
@@ -887,6 +1208,10 @@ public class ModulesFragment extends BaseThemedFragment {
             ));
 
             moduleSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (restoringModuleSwitch) {
+                    module.setEnabled(isChecked);
+                    return;
+                }
                 if (!hasStoragePermission()) {
                     showToggleWarningDialog(module, isChecked, moduleSwitch);
                     return;
@@ -898,7 +1223,7 @@ public class ModulesFragment extends BaseThemedFragment {
                 moduleSwitch.setTrackTintList(android.content.res.ColorStateList.valueOf(
                         isChecked ? adjustAlpha(primaryColor, 0.5f) : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)
                 ));
-                onModuleToggle(module, isChecked);
+                onModuleToggle(module, isChecked, moduleSwitch, primaryColor);
             });
 
             rightContainer.addView(moduleSwitch);
@@ -922,8 +1247,37 @@ public class ModulesFragment extends BaseThemedFragment {
         return android.graphics.Color.argb(alpha, red, green, blue);
     }
 
-    private void onModuleToggle(ModuleItem module, boolean isEnabled) {
-        updateConfigFile(module.getConfigKey(), isEnabled);
+    private boolean isManagedModule(String configKey) {
+        return ModIds.isModulesScreenMod(configKey);
+    }
+
+    private void onModuleToggle(ModuleItem module, boolean isEnabled,
+                                MaterialSwitch moduleSwitch, int primaryColor) {
+        if (isManagedModule(module.getConfigKey())) {
+            InbuiltModManager manager = InbuiltModManager.getInstance(requireContext());
+            final boolean wasEnabled = manager.isModAdded(module.getConfigKey());
+            if (!manager.setModEnabled(module.getConfigKey(), isEnabled)) {
+                // Keep the UI and persisted state honest when the native patch
+                // cannot be applied; the autosave contains the actual failure.
+                module.setEnabled(wasEnabled);
+                restoringModuleSwitch = true;
+                moduleSwitch.setChecked(wasEnabled);
+                restoringModuleSwitch = false;
+                moduleSwitch.setThumbTintList(android.content.res.ColorStateList.valueOf(
+                        wasEnabled ? primaryColor : SWITCH_DISABLED_COLOR));
+                moduleSwitch.setTrackTintList(android.content.res.ColorStateList.valueOf(
+                        wasEnabled ? adjustAlpha(primaryColor, 0.5f)
+                                : adjustAlpha(SWITCH_DISABLED_COLOR, 0.5f)));
+                Toast.makeText(requireContext(), module.getName() +
+                        " could not be applied. See the autosaved logcat for details.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            InbuiltOverlayManager overlays = InbuiltOverlayManager.getInstance();
+            if (overlays != null) overlays.showEnabledOverlays();
+        } else {
+            updateConfigFile(module.getConfigKey(), isEnabled);
+        }
         Toast.makeText(requireContext(),
             module.getName() + " " + (isEnabled ? "enabled" : "disabled"),
             Toast.LENGTH_SHORT).show();
@@ -938,119 +1292,58 @@ public class ModulesFragment extends BaseThemedFragment {
 
 
     private void loadModuleStates() {
-        try {
-            if (!configFile.exists()) {
-                // Create directory if it doesn't exist
-                File parentDir = configFile.getParentFile();
-                if (parentDir != null && !parentDir.exists()) {
-                    parentDir.mkdirs();
-                }
-                // Create default config
-                createDefaultConfig();
-                return;
+        // Fill only missing legacy defaults before the manager exports its
+        // initial state; otherwise a new install loses xelo_title's default.
+        createDefaultConfig();
+        InbuiltModManager manager = InbuiltModManager.getInstance(requireContext());
+        manager.reloadFromConfig();
+        for (ModuleItem module : moduleItems) {
+            if (isManagedModule(module.getConfigKey())) {
+                module.setEnabled(manager.isModAdded(module.getConfigKey()));
             }
+        }
 
-            // Read existing config
-            StringBuilder content = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new FileReader(configFile))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    content.append(line);
-                }
+        JSONObject config = ModConfigStore.read();
+        if (config == null) {
+            Toast.makeText(requireContext(), "Failed to load module config: malformed JSON",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        for (ModuleItem module : moduleItems) {
+            if (isManagedModule(module.getConfigKey())) continue;
+            String key = module.getConfigKey();
+            if (!config.has(key)) continue;
+            try {
+                module.setEnabled(config.getBoolean(key));
+            } catch (JSONException ignored) {
+                // Keep the current state when an individual value is malformed.
             }
-
-            JSONObject config = new JSONObject(content.toString());
-
-            // Update module states
-            for (ModuleItem module : moduleItems) {
-                if (config.has(module.getConfigKey())) {
-                    module.setEnabled(config.getBoolean(module.getConfigKey()));
-                }
-            }
-
-        } catch (IOException | JSONException e) {
-            Toast.makeText(requireContext(), "Failed to load module config: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
         }
     }
 
     private void createDefaultConfig() {
-        try {
-            // Create parent directory if it doesn't exist
-            File parentDir = configFile.getParentFile();
-            if (parentDir != null && !parentDir.exists()) {
-                boolean created = parentDir.mkdirs();
-                if (!created) {
-                    Toast.makeText(requireContext(), "Failed to create config directory", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-            }
-
-            JSONObject defaultConfig = new JSONObject();
-            defaultConfig.put("Nohurtcam", false);
-            //defaultConfig.put("Nofog", false);
-            defaultConfig.put("better_brightness", false);
-            defaultConfig.put("particles_disabler", false);
-            defaultConfig.put("java_clouds", false);
-            //defaultConfig.put("java_cubemap", false);
-            defaultConfig.put("classic_skins", false);
-            defaultConfig.put("white_block_outline", false);
-            defaultConfig.put("no_flipbook_animations", false);
-            defaultConfig.put("no_shadows", false);
-            defaultConfig.put("no_spyglass_overlay", false);
-            defaultConfig.put("no_pumpkin_overlay", false);
-            defaultConfig.put("double_tppview", false);
-            defaultConfig.put("xelo_title", true);
-            defaultConfig.put("custom_cross_hair", false);
-
-            try (FileWriter writer = new FileWriter(configFile)) {
-                writer.write(defaultConfig.toString(2)); // Pretty print with indent
-            }
-
-        } catch (IOException | JSONException e) {
-            Toast.makeText(requireContext(), "Failed to create default config: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+        Map<String, Object> defaults = new LinkedHashMap<>();
+        defaults.put("Nohurtcam", false);
+        defaults.put(ModIds.NO_FOG, false);
+        defaults.put(ModIds.FULLBRIGHT, false);
+        defaults.put(ModIds.ARMOR_HUD, false);
+        defaults.put("java_clouds", false);
+        defaults.put("classic_skins", false);
+        defaults.put("no_spyglass_overlay", false);
+        defaults.put("no_pumpkin_overlay", false);
+        defaults.put("double_tppview", false);
+        defaults.put("xelo_title", true);
+        defaults.put("custom_cross_hair", false);
+        if (!ModConfigStore.putValuesIfMissing(defaults)) {
+            Toast.makeText(requireContext(), "Failed to initialize module config",
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
     private void updateConfigFile(String key, boolean value) {
-        try {
-            JSONObject config;
-
-            if (configFile.exists()) {
-                // Read existing config
-                StringBuilder content = new StringBuilder();
-                try (BufferedReader reader = new BufferedReader(new FileReader(configFile))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        content.append(line);
-                    }
-                }
-                config = new JSONObject(content.toString());
-            } else {
-                // Create new config and ensure directory exists
-                config = new JSONObject();
-                File parentDir = configFile.getParentFile();
-                if (parentDir != null && !parentDir.exists()) {
-                    boolean created = parentDir.mkdirs();
-                    if (!created) {
-                        Toast.makeText(requireContext(), "Failed to create config directory", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                }
-            }
-
-            // Update the specific key
-            config.put(key, value);
-
-            // Write back to file
-            try (FileWriter writer = new FileWriter(configFile)) {
-                writer.write(config.toString(2)); // Pretty print with indent
-            }
-
-        } catch (IOException | JSONException e) {
-            Toast.makeText(requireContext(), "Failed to update config: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
+        if (!ModConfigStore.putValue(key, value)) {
+            Toast.makeText(requireContext(), "Failed to update module config",
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1066,6 +1359,9 @@ public class ModulesFragment extends BaseThemedFragment {
         ImageView backButton = rootView != null ? rootView.findViewById(R.id.back_button) : null;
         if (backButton != null) {
             backButton.setColorFilter(ThemeManager.getInstance().getColor("onBackground"));
+        }
+        if (configMenuButton != null) {
+            configMenuButton.setColorFilter(ThemeManager.getInstance().getColor("onBackground"));
         }
 
         // Apply theme to ScrollView and modules container background

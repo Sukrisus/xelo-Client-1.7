@@ -14,6 +14,7 @@ import java.io.File
 import android.content.Intent
 import com.origin.launcher.activity.CrashActivity
 import com.origin.launcher.manager.LogcatOverlayManager
+import com.origin.launcher.manager.LogcatAutosave
 
 class LauncherApplication : Application() {
 
@@ -22,6 +23,7 @@ class LauncherApplication : Application() {
         context = applicationContext
         FeatureSettings.init(applicationContext)
         LogcatOverlayManager.init(this)
+        LogcatAutosave.start(this)
         preferences = PreferenceManager.getDefaultSharedPreferences(this)
 
         val callback: ICrashCallback = ICrashCallback { logPath, emergency ->
@@ -29,6 +31,7 @@ class LauncherApplication : Application() {
                 val i = Intent(applicationContext, CrashActivity::class.java).apply {
                     putExtra("LOG_PATH", logPath)
                     putExtra("EMERGENCY", emergency)
+                    putExtra("AUTOSAVE_LOG_PATH", LogcatAutosave.getLatestLogPath())
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 }
                 applicationContext.startActivity(i)

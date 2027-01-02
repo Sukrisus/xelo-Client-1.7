@@ -1,288 +1,174 @@
 #include <jni.h>
 #include <android/log.h>
-#include <dlfcn.h>
-#include <cstring>
-#include <cstdint>
-#include <sys/mman.h>
-#include <unistd.h>
-#include <fstream>
-#include <string>
 
-#include "common/transition.h"
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+
+#include "common/game_signatures.h"
 #include "pl/Gloss.h"
 
-#define LOG_TAG "XeloZoom"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+namespace {
 
-static bool g_initialized = false;
-static bool g_zoomKeyDown = false;
-static bool g_animated = true;
-static uint64_t g_zoomLevel = 5345000000ULL;
-static uint64_t g_lastClientZoom = 0;
-static Transition g_transition;
+constexpr char kLogTag[] = "XeloZoom";
+constexpr float kDefaultFov = 70.0f;
+constexpr float kMinimumFov = 10.0f;
+constexpr float kAnimationStep = 0.2f;
 
-static uint64_t (*g_CameraAPI_tryGetFOV_orig)(void*) = nullptr;
+using GetFovFn = float (*)(void*, float, int);
+GetFovFn originalGetFov = nullptr;
+GHook fovHook = nullptr;
 
-static uint64_t unsignedDiff(uint64_t a, uint64_t b) {
-    return (a > b) ? (a - b) : (b - a);
+std::atomic_bool initialized{false};
+std::atomic_bool zoomActive{false};
+std::atomic_bool animated{true};
+std::atomic_bool animationFinished{true};
+std::atomic<float> targetFov{kMinimumFov};
+std::atomic<float> currentFov{kDefaultFov};
+std::atomic<float> baseFov{kDefaultFov};
+std::atomic<float> lastOriginalFov{kDefaultFov};
+
+float clampFov(float value) {
+    return std::max(kMinimumFov, std::min(kDefaultFov, value));
 }
 
-static int clamp(int minVal, int v, int maxVal) {
-    if (v < minVal) return minVal;
-    if (v > maxVal) return maxVal;
-    return v;
+float desiredFov() {
+    const float base = baseFov.load(std::memory_order_relaxed);
+    const float target = targetFov.load(std::memory_order_relaxed);
+    if (!std::isfinite(base) || base <= 0.0f) return clampFov(target);
+    // Scale with the player's normal FOV so other camera settings keep working.
+    return std::max(kMinimumFov, std::min(base, base * target / kDefaultFov));
 }
 
-static uint64_t CameraAPI_tryGetFOV_hook(void* thisPtr) {
-    if (!g_CameraAPI_tryGetFOV_orig) {
-        return 0;
+float fovDetour(void* self, float delta, int variableFov) {
+    if (originalGetFov == nullptr) return 0.0f;
+    const float original = originalGetFov(self, delta, variableFov);
+    if (!std::isfinite(original) || original <= 0.0f ||
+        !initialized.load(std::memory_order_acquire)) {
+        return original;
     }
-    
-    g_lastClientZoom = g_CameraAPI_tryGetFOV_orig(thisPtr);
-    
-    if (!g_animated) {
-        return g_zoomKeyDown ? g_zoomLevel : g_lastClientZoom;
-    }
-    
-    if (g_transition.inProgress() || g_zoomKeyDown) {
-        g_transition.tick();
-        uint64_t current = g_transition.getCurrent();
-        if (current == 0) {
-            return g_lastClientZoom;
+
+    if (!animated.load(std::memory_order_relaxed)) {
+        if (!zoomActive.load(std::memory_order_relaxed)) {
+            lastOriginalFov.store(original, std::memory_order_relaxed);
+            currentFov.store(original, std::memory_order_relaxed);
+            animationFinished.store(true, std::memory_order_relaxed);
+            return original;
         }
-        return current;
+        return desiredFov();
     }
-    
-    return g_lastClientZoom;
+
+    if (zoomActive.load(std::memory_order_relaxed)) {
+        animationFinished.store(false, std::memory_order_relaxed);
+        const float next = currentFov.load(std::memory_order_relaxed) +
+                (desiredFov() - currentFov.load(std::memory_order_relaxed)) * kAnimationStep;
+        currentFov.store(next, std::memory_order_relaxed);
+        return next;
+    }
+
+    if (!animationFinished.load(std::memory_order_relaxed)) {
+        const float current = currentFov.load(std::memory_order_relaxed);
+        float next = current + (original - current) * kAnimationStep;
+        if (std::fabs(next - original) < 0.05f) {
+            next = original;
+            animationFinished.store(true, std::memory_order_relaxed);
+        }
+        currentFov.store(next, std::memory_order_relaxed);
+        return next;
+    }
+
+    lastOriginalFov.store(original, std::memory_order_relaxed);
+    currentFov.store(original, std::memory_order_relaxed);
+    return original;
 }
 
-static bool findAndHookCameraAPI() {
-    void* mcLib = dlopen("libminecraftpe.so", RTLD_NOLOAD);
-    if (!mcLib) {
-        mcLib = dlopen("libminecraftpe.so", RTLD_LAZY);
-    }
-    if (!mcLib) {
-        LOGE("Failed to open libminecraftpe.so");
-        return false;
-    }
-    
-    uintptr_t libBase = 0;
-    
-    std::ifstream maps("/proc/self/maps");
-    std::string line;
-    while (std::getline(maps, line)) {
-        if (line.find("libminecraftpe.so") != std::string::npos && line.find("r-xp") != std::string::npos) {
-            uintptr_t start, end;
-            if (sscanf(line.c_str(), "%lx-%lx", &start, &end) == 2) {
-                if (libBase == 0) libBase = start;
-            }
-        }
-    }
-    
-    if (libBase == 0) {
-        LOGE("Failed to find libminecraftpe.so base address");
-        return false;
-    }
-    
-    LOGI("libminecraftpe.so base: 0x%lx", libBase);
-    
-    const char* typeinfoName = "9CameraAPI";
-    size_t nameLen = strlen(typeinfoName);
-    
-    uintptr_t typeinfoNameAddr = 0;
-    
-    std::ifstream maps2("/proc/self/maps");
-    while (std::getline(maps2, line)) {
-        if (line.find("libminecraftpe.so") == std::string::npos) continue;
-        if (line.find("r--p") == std::string::npos && line.find("r-xp") == std::string::npos) continue;
-        
-        uintptr_t start, end;
-        if (sscanf(line.c_str(), "%lx-%lx", &start, &end) != 2) continue;
-        
-        for (uintptr_t addr = start; addr < end - nameLen; addr++) {
-            if (memcmp((void*)addr, typeinfoName, nameLen) == 0) {
-                typeinfoNameAddr = addr;
-                LOGI("Found typeinfo name at 0x%lx", typeinfoNameAddr);
-                break;
-            }
-        }
-        if (typeinfoNameAddr != 0) break;
-    }
-    
-    if (typeinfoNameAddr == 0) {
-        LOGE("Failed to find CameraAPI typeinfo name");
-        return false;
-    }
-    
-    uintptr_t typeinfoAddr = 0;
-    
-    std::ifstream maps3("/proc/self/maps");
-    while (std::getline(maps3, line)) {
-        if (line.find("libminecraftpe.so") == std::string::npos) continue;
-        if (line.find("r--p") == std::string::npos) continue;
-        
-        uintptr_t start, end;
-        if (sscanf(line.c_str(), "%lx-%lx", &start, &end) != 2) continue;
-        
-        for (uintptr_t addr = start; addr < end - sizeof(void*); addr += sizeof(void*)) {
-            uintptr_t* ptr = (uintptr_t*)addr;
-            if (*ptr == typeinfoNameAddr) {
-                typeinfoAddr = addr - sizeof(void*);
-                LOGI("Found typeinfo at 0x%lx", typeinfoAddr);
-                break;
-            }
-        }
-        if (typeinfoAddr != 0) break;
-    }
-    
-    if (typeinfoAddr == 0) {
-        LOGE("Failed to find CameraAPI typeinfo");
-        return false;
-    }
-    
-    uintptr_t vtableAddr = 0;
-    
-    std::ifstream maps4("/proc/self/maps");
-    while (std::getline(maps4, line)) {
-        if (line.find("libminecraftpe.so") == std::string::npos) continue;
-        if (line.find("r--p") == std::string::npos) continue;
-        
-        uintptr_t start, end;
-        if (sscanf(line.c_str(), "%lx-%lx", &start, &end) != 2) continue;
-        
-        for (uintptr_t addr = start; addr < end - sizeof(void*); addr += sizeof(void*)) {
-            uintptr_t* ptr = (uintptr_t*)addr;
-            if (*ptr == typeinfoAddr) {
-                vtableAddr = addr + sizeof(void*);
-                LOGI("Found vtable at 0x%lx", vtableAddr);
-                break;
-            }
-        }
-        if (vtableAddr != 0) break;
-    }
-    
-    if (vtableAddr == 0) {
-        LOGE("Failed to find CameraAPI vtable");
-        return false;
-    }
-    
-    uint64_t* tryGetFOVSlot = (uint64_t*)(vtableAddr + 7 * sizeof(void*));
-    g_CameraAPI_tryGetFOV_orig = (uint64_t(*)(void*))(*tryGetFOVSlot);
-    
-    LOGI("Original tryGetFOV at 0x%lx", (uintptr_t)g_CameraAPI_tryGetFOV_orig);
-    
-    uintptr_t pageStart = (uintptr_t)tryGetFOVSlot & ~(4095UL);
-    if (mprotect((void*)pageStart, 4096, PROT_READ | PROT_WRITE) != 0) {
-        LOGE("Failed to make vtable writable");
-        return false;
-    }
-    
-    *tryGetFOVSlot = (uint64_t)CameraAPI_tryGetFOV_hook;
-    
-    mprotect((void*)pageStart, 4096, PROT_READ);
-    
-    LOGI("Successfully hooked CameraAPI::tryGetFOV");
-    return true;
-}
+} // namespace
 
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeInit(JNIEnv* env, jclass clazz) {
-    if (g_initialized) {
-        return JNI_TRUE;
-    }
-    
-    LOGI("Initializing zoom mod...");
-    
-    GlossInit(true);
-    
-    if (!findAndHookCameraAPI()) {
-        LOGE("Failed to hook CameraAPI");
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeInit(
+        JNIEnv*, jclass) {
+    if (initialized.load(std::memory_order_acquire)) return JNI_TRUE;
+    const std::uintptr_t address = xelo::resolveGameSignature(xelo::GameSignature::GetFov);
+    if (address == 0) {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag, "Zoom is unavailable for this game build");
         return JNI_FALSE;
     }
-    
-    g_initialized = true;
-    LOGI("Zoom mod initialized successfully");
+
+    // Direct inline hooks do not require GlossHook's linker hooks.
+    GlossInit(false);
+    GHook hook = GlossHook(reinterpret_cast<void*>(address),
+            reinterpret_cast<void*>(&fovDetour),
+            reinterpret_cast<void**>(&originalGetFov));
+    if (hook == nullptr || originalGetFov == nullptr) {
+        if (hook != nullptr) GlossHookDelete(hook);
+        originalGetFov = nullptr;
+        __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Could not install FOV hook");
+        return JNI_FALSE;
+    }
+    fovHook = hook;
+    currentFov.store(kDefaultFov, std::memory_order_relaxed);
+    baseFov.store(kDefaultFov, std::memory_order_relaxed);
+    lastOriginalFov.store(kDefaultFov, std::memory_order_relaxed);
+    animationFinished.store(true, std::memory_order_relaxed);
+    initialized.store(true, std::memory_order_release);
     return JNI_TRUE;
 }
 
 JNIEXPORT void JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeOnKeyDown(JNIEnv* env, jclass clazz) {
-    if (!g_initialized || g_zoomKeyDown) return;
-    
-    g_zoomKeyDown = true;
-    
-    if (g_animated) {
-        uint64_t diff = unsignedDiff(g_lastClientZoom, g_zoomLevel);
-        g_transition.startTransition(g_lastClientZoom, g_zoomLevel, clamp(100, diff / 150000, 250));
-    }
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeOnKeyDown(
+        JNIEnv*, jclass) {
+    if (!initialized.load(std::memory_order_acquire) || zoomActive.load(std::memory_order_relaxed)) return;
+    const float original = lastOriginalFov.load(std::memory_order_relaxed);
+    baseFov.store(original > 0.0f ? original : kDefaultFov, std::memory_order_relaxed);
+    currentFov.store(original > 0.0f ? original : kDefaultFov, std::memory_order_relaxed);
+    animationFinished.store(false, std::memory_order_relaxed);
+    zoomActive.store(true, std::memory_order_release);
 }
 
 JNIEXPORT void JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeOnKeyUp(JNIEnv* env, jclass clazz) {
-    if (!g_initialized || !g_zoomKeyDown) return;
-    
-    g_zoomKeyDown = false;
-    
-    if (g_animated) {
-        uint64_t diff = unsignedDiff(g_lastClientZoom, g_zoomLevel);
-        g_transition.startTransition(g_zoomLevel, g_lastClientZoom, clamp(100, diff / 150000, 250));
-    }
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeOnKeyUp(
+        JNIEnv*, jclass) {
+    if (!zoomActive.load(std::memory_order_relaxed)) return;
+    zoomActive.store(false, std::memory_order_release);
+    animationFinished.store(false, std::memory_order_relaxed);
 }
 
 JNIEXPORT void JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeOnScroll(JNIEnv* env, jclass clazz, jfloat delta) {
-    if (!g_initialized || !g_zoomKeyDown) return;
-    
-    uint64_t scrollAmount = 5000000ULL;
-    
-    if (delta > 0) {
-        if (g_zoomLevel > 5310000000ULL + scrollAmount) {
-            if (g_animated) {
-                g_transition.startTransition(g_zoomLevel, g_zoomLevel - scrollAmount, 100);
-            }
-            g_zoomLevel -= scrollAmount;
-        } else if (g_zoomLevel > 5310000000ULL) {
-            if (g_animated) {
-                g_transition.startTransition(g_zoomLevel, 5310000000ULL, 100);
-            }
-            g_zoomLevel = 5310000000ULL;
-        }
-    } else if (delta < 0) {
-        if (g_zoomLevel < 5360000000ULL - scrollAmount) {
-            if (g_animated) {
-                g_transition.startTransition(g_zoomLevel, g_zoomLevel + scrollAmount, 100);
-            }
-            g_zoomLevel += scrollAmount;
-        } else if (g_zoomLevel < 5360000000ULL) {
-            if (g_animated) {
-                g_transition.startTransition(g_zoomLevel, 5360000000ULL, 100);
-            }
-            g_zoomLevel = 5360000000ULL;
-        }
-    }
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeOnScroll(
+        JNIEnv*, jclass, jfloat delta) {
+    if (delta == 0.0f || !std::isfinite(delta)) return;
+    const float step = delta > 0.0f ? -2.5f : 2.5f;
+    targetFov.store(clampFov(targetFov.load(std::memory_order_relaxed) + step),
+            std::memory_order_relaxed);
 }
 
 JNIEXPORT void JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeSetAnimated(JNIEnv* env, jclass clazz, jboolean animated) {
-    g_animated = animated;
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeSetAnimated(
+        JNIEnv*, jclass, jboolean value) {
+    animated.store(value == JNI_TRUE, std::memory_order_relaxed);
+    if (value != JNI_TRUE) animationFinished.store(true, std::memory_order_relaxed);
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeIsZooming(JNIEnv* env, jclass clazz) {
-    return g_zoomKeyDown ? JNI_TRUE : JNI_FALSE;
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeIsZooming(
+        JNIEnv*, jclass) {
+    return zoomActive.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeSetZoomLevel(JNIEnv* env, jclass clazz, jlong level) {
-    g_zoomLevel = static_cast<uint64_t>(level);
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeSetZoomLevel(
+        JNIEnv*, jclass, jfloat level) {
+    if (!std::isfinite(level)) return;
+    targetFov.store(clampFov(level), std::memory_order_relaxed);
 }
 
-JNIEXPORT jlong JNICALL
-Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeGetZoomLevel(JNIEnv* env, jclass clazz) {
-    return static_cast<jlong>(g_zoomLevel);
+JNIEXPORT jfloat JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_ZoomMod_nativeGetZoomLevel(
+        JNIEnv*, jclass) {
+    return targetFov.load(std::memory_order_relaxed);
 }
 
-}
+} // extern "C"

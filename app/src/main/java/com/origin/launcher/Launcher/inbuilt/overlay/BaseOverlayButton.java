@@ -36,8 +36,8 @@ public abstract class BaseOverlayButton {
     protected WindowManager windowManager;
     protected WindowManager.LayoutParams wmParams;
 
-    private float initialX, initialY;
     private float initialTouchX, initialTouchY;
+    // Tracks movement for tap cancellation; gameplay positions are never changed.
     private boolean isDragging = false;
     private long touchDownTime = 0;
 
@@ -46,6 +46,7 @@ public abstract class BaseOverlayButton {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean isShowing = false;
+    private long visibilityGeneration = 0;
 
     public BaseOverlayButton(Activity activity) {
         this.activity = activity;
@@ -59,16 +60,13 @@ public abstract class BaseOverlayButton {
             // Retail builds disable test infrastructure and return an empty screen name.
             return screen == null || screen.isEmpty() || "hud_screen".equals(screen);
         }
-        return XeloCore.isHudClear();
+        return XeloCore.isHudClearSafe();
     }
 
     protected boolean isPauseVisible() {
-        if (activity instanceof MainActivity game && game.usesModernGameRuntime()) {
-            String screen = game.MC_GetActiveScreen();
-            // Retail builds can omit the active screen name. Keep the menu accessible.
-            return screen == null || screen.isEmpty() || "pause_screen".equals(screen);
-        }
-        return XeloCore.isPauseVisible();
+        // The native PauseScreenController hooks are the source of truth. An
+        // empty active-screen name is not evidence that the pause menu is open.
+        return XeloCore.isPauseVisibleSafe();
     }
 
     protected int getButtonSizePx() {
@@ -87,13 +85,17 @@ public abstract class BaseOverlayButton {
     public void tick() {}
 
     public void show(int startX, int startY) {
-        if (isShowing) return;
-        handler.post(() -> showInternal(startX, startY));
+        final long generation = ++visibilityGeneration;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
+        handler.post(() -> {
+            if (generation == visibilityGeneration) showInternal(startX, startY);
+        });
     }
     
     public void showImmediate(int startX, int startY) {
-        if (isShowing) return;
-            showInternal(startX, startY);
+        ++visibilityGeneration;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
+        showInternal(startX, startY);
     }
 
     private void applyThemedIcon(ImageButton btn) {
@@ -128,7 +130,8 @@ public abstract class BaseOverlayButton {
     }
 
     private void showInternal(int startX, int startY) {
-        if (isShowing || activity.isFinishing() || activity.isDestroyed()) return;
+        if (isShowing || activity.isFinishing() || activity.isDestroyed()
+                || !XeloCore.shouldShowDisplayModulesSafe()) return;
         try {
             overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_mod_button, null);
             ImageButton btn = (ImageButton) overlayView;
@@ -164,7 +167,7 @@ public abstract class BaseOverlayButton {
     }
 
     private void showFallback(int startX, int startY) {
-        if (isShowing) return;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         ViewGroup rootView = activity.findViewById(android.R.id.content);
         if (rootView == null) return;
 
@@ -190,7 +193,13 @@ public abstract class BaseOverlayButton {
     }
 
     public void hide() {
-        if (!isShowing || overlayView == null) return;
+        // Invalidate a queued show before checking isShowing. Otherwise a show
+        // posted while the screen was visible can run after hide() and persist.
+        ++visibilityGeneration;
+        if (overlayView == null) {
+            isShowing = false;
+            return;
+        }
         try {
             if (wmParams != null && windowManager != null) {
                 windowManager.removeView(overlayView);
@@ -202,14 +211,13 @@ public abstract class BaseOverlayButton {
             }
         } catch (Exception ignored) {}
         overlayView = null;
+        wmParams = null;
         isShowing = false;
     }
 
     private boolean handleTouch(View v, MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                initialX = wmParams.x;
-                initialY = wmParams.y;
                 initialTouchX = event.getRawX();
                 initialTouchY = event.getRawY();
                 isDragging = false;
@@ -218,29 +226,17 @@ public abstract class BaseOverlayButton {
                 onTouchDown(event);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (InbuiltModSizeStore.getInstance().isLocked(getModId())) {
-                    return true;
-                }
                 float dx = event.getRawX() - initialTouchX;
                 float dy = event.getRawY() - initialTouchY;
-                if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
-                    if (!isDragging) {
-                        isDragging = true;
-                        onDragStarted();
-                    }
-                }
-                if (isDragging && windowManager != null && overlayView != null) {
-                    wmParams.x = (int) (initialX + dx);
-                    wmParams.y = (int) (initialY + dy);
-                    windowManager.updateViewLayout(overlayView, wmParams);
+                if ((Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) && !isDragging) {
+                    isDragging = true;
+                    // Cancel holds without moving or persisting the gameplay button.
+                    onDragStarted();
                 }
                 return true;
             case MotionEvent.ACTION_UP:
                 long elapsed = SystemClock.uptimeMillis() - touchDownTime;
                 if (isDragging) {
-                    InbuiltModSizeStore store = InbuiltModSizeStore.getInstance();
-                    store.setPositionX(getModId(), wmParams.x);
-                    store.setPositionY(getModId(), wmParams.y);
                     onTouchUp(event, true);
                 } else if (elapsed < TAP_TIMEOUT) {
                     onTouchUp(event, false);
@@ -262,11 +258,8 @@ public abstract class BaseOverlayButton {
     }
 
     private boolean handleTouchFallback(View v, MotionEvent event) {
-        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) overlayView.getLayoutParams();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                initialX = params.leftMargin;
-                initialY = params.topMargin;
                 initialTouchX = event.getRawX();
                 initialTouchY = event.getRawY();
                 isDragging = false;
@@ -275,29 +268,16 @@ public abstract class BaseOverlayButton {
                 onTouchDown(event);
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (InbuiltModSizeStore.getInstance().isLocked(getModId())) {
-                    return true;
-                }
                 float dx = event.getRawX() - initialTouchX;
                 float dy = event.getRawY() - initialTouchY;
-                if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
-                    if (!isDragging) {
-                        isDragging = true;
-                        onDragStarted();
-                    }
-                }
-                if (isDragging) {
-                    params.leftMargin = (int) (initialX + dx);
-                    params.topMargin = (int) (initialY + dy);
-                    overlayView.setLayoutParams(params);
+                if ((Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) && !isDragging) {
+                    isDragging = true;
+                    onDragStarted();
                 }
                 return true;
             case MotionEvent.ACTION_UP:
                 long elapsed = SystemClock.uptimeMillis() - touchDownTime;
                 if (isDragging) {
-                    InbuiltModSizeStore store = InbuiltModSizeStore.getInstance();
-                    store.setPositionX(getModId(), params.leftMargin);
-                    store.setPositionY(getModId(), params.topMargin);
                     onTouchUp(event, true);
                 } else if (elapsed < TAP_TIMEOUT) {
                     onTouchUp(event, false);

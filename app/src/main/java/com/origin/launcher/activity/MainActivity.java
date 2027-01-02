@@ -63,6 +63,7 @@ import com.origin.launcher.fragments.SettingsFragment;
 import com.origin.launcher.manager.ThemeManager;
 import com.origin.launcher.utils.ThemeUtils;
 import com.origin.launcher.discord.DiscordRPCHelper;
+import com.origin.launcher.discord.DiscordManager;
 import com.origin.launcher.discord.DiscordLoginActivity;
 import com.origin.launcher.fragments.DashboardFragment;
 import com.origin.launcher.R;
@@ -87,6 +88,7 @@ public class MainActivity extends BaseThemedActivity {
         super.onCreate(savedInstanceState);
         
         setContentView(R.layout.activity_main);
+        initializeDiscordRPC();
 
         checkFirstLaunch();
         InbuiltModSizeStore.getInstance().init(getApplicationContext());
@@ -131,9 +133,48 @@ public class MainActivity extends BaseThemedActivity {
                 .replace(R.id.fragment_container, new HomeFragment())
                 .commit();
             setCurrentFragmentIndex(0);
+        } else if (isResourceIntent(getIntent())) {
+            // A recreated launcher must still honor a resource intent delivered to it.
+            navigateToFragmentWithAnimation(new HomeFragment(), false);
         }
     }
-    
+
+    private void initializeDiscordRPC() {
+        DiscordRPCHelper helper = DiscordRPCHelper.getInstance();
+        DiscordManager manager = helper.getDiscordManager();
+        if (manager == null) {
+            // Passing the Activity lets DiscordManager initialize the Social
+            // SDK before the native direct-RPC client is created.
+            manager = new DiscordManager(this);
+            helper.initialize(manager);
+        }
+        manager.initializeDiscord(this);
+        helper.initializeRPC(manager.getDiscordRPC());
+        // Presence uses Discord's local RPC service, not Xelo's OAuth login.
+        manager.startRPC();
+        helper.updatePresence("Using Xelo Client", "In launcher");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (isResourceIntent(intent)) {
+            // IntentHandler can reuse this activity. HomeFragment performs the existing
+            // ResourcepackHandler confirmation and Minecraft launch handoff.
+            navigateToFragmentWithAnimation(new HomeFragment(), false);
+        }
+    }
+
+    private boolean isResourceIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return false;
+        String path = intent.getData().getPath();
+        if (path == null) return false;
+        String lowerPath = path.toLowerCase();
+        return lowerPath.endsWith(".mcworld") || lowerPath.endsWith(".mcpack")
+                || lowerPath.endsWith(".mcaddon") || lowerPath.endsWith(".mctemplate");
+    }
+
     private int getCurrentFragmentIndex() {
         return currentFragmentIndex;
     }
@@ -624,6 +665,10 @@ public class MainActivity extends BaseThemedActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        DiscordRPCHelper.getInstance().cleanup();
+        // Keep the process-wide connection across configuration changes and
+        // launcher/game navigation; only tear it down when leaving the task.
+        if (isFinishing()) {
+            DiscordRPCHelper.getInstance().cleanup();
+        }
     }
 }

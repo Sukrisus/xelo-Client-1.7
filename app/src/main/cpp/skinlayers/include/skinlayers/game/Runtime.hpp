@@ -22,6 +22,7 @@ using LogFn = std::function<void(int level, const std::string& message)>;  // le
 
 struct RuntimeStats {
     std::string buildId;
+    std::string gameVersion;
     bool supportedBuild = false;
     int hooksInstalled = 0;
     int hooksExpected = 0;

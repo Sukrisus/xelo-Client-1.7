@@ -1,5 +1,4 @@
-// FreeLook camera logic, adapted from QYCottage/BedrockTools (see LICENSE.BedrockTools).
-// Built into libxelo_worldedit.so so both features share one GlossHook instance.
+// Built into libxelo_worldedit.so; GlossHook is shared through libpreloader.so.
 #include <jni.h>
 #include <android/log.h>
 #include <string_view>
@@ -210,10 +209,12 @@ void (*tick)(sdk::Player*);
 
 bool onClient(void* c, bool a, bool b) {
     client = c;
+    if (!updateClient) return false;
     return updateClient(c, a, b);
 }
 
 void onTick(sdk::Player* p) {
+    if (!tick) return;
     if (ready && p && p == localPlayer()) {
         synchronizePlayer(p);
         tick(p);
@@ -263,9 +264,16 @@ bool install() {
     GHook handles[std::size(bindings)]{};
     size_t count = 0;
     for (const auto& h : bindings) {
-        handles[count] = GlossHook(reinterpret_cast<void*>(base + h.offset), h.detour, h.original);
-        if (!handles[count]) {
-            while (count) GlossHookDelete(handles[--count]);
+        GHook handle = GlossHook(reinterpret_cast<void*>(base + h.offset), h.detour, h.original);
+        handles[count] = handle;
+        if (!handle || !*h.original) {
+            if (handle) GlossHookDelete(handle);
+            *h.original = nullptr;
+            while (count) {
+                const Binding& previous = bindings[--count];
+                if (handles[count]) GlossHookDelete(handles[count]);
+                *previous.original = nullptr;
+            }
             __android_log_print(ANDROID_LOG_ERROR, "FreeLook", "Failed to install camera hooks");
             return false;
         }

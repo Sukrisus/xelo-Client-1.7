@@ -59,7 +59,7 @@
                     android:id="@+id/discord_status_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Not connected"
+                    android:text="Rich Presence off"
                     android:textSize="14sp"
                     android:textStyle="bold"
                     android:textColor="#F44336" />
@@ -80,7 +80,7 @@
                 android:id="@+id/discord_login_button"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Login with Discord"
+                android:text="Enable Rich Presence"
                 android:textSize="16sp"
                 android:textColor="@color/onPrimary"
                 app:backgroundTint="#5865F2"
@@ -93,7 +93,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Connect your Discord account to enable Rich Presence and show your friends what you're playing!"
+                android:text="Rich Presence uses the Discord app directly. No Xelo account login is required; Discord must already be signed in."
                 android:textSize="12sp"
                 android:textColor="@color/onSurfaceVariant"
                 android:layout_marginTop="12dp" />

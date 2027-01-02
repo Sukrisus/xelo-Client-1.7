@@ -1,4 +1,3 @@
-// Xelo launcher bridge for 3D Skin Layers (algorithm by tr7zw, see LICENSE).
 #include <jni.h>
 #include <android/log.h>
 #include <mutex>
@@ -24,6 +23,9 @@ Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_SkinLayersMod_na
         JNIEnv* env, jclass, jboolean active, jstring databasePath) {
     std::lock_guard lock(gMutex);
     auto& rt = skinlayers::game::Runtime::get();
+    // A disabled module that has never been installed must not probe or hook
+    // the game during activity creation. This also covers a prior failed install.
+    if (!active && !rt.installed()) return JNI_TRUE;
     if (!rt.installed()) {
         // Settings first, so no skin is converted while the toggle is off.
         apply(active);

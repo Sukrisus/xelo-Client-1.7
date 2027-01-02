@@ -473,7 +473,7 @@ public class HomeFragment extends BaseThemedFragment {
             // Get the file URI using FileProvider
             android.net.Uri fileUri = FileProvider.getUriForFile(
                 requireContext(),
-                "com.origin.launcher.fileprovider",
+                requireContext().getPackageName() + ".fileprovider",
                 logFile
             );
 
