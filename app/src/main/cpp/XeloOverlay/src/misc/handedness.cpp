@@ -19,12 +19,9 @@ namespace {
 
 constexpr char kLogTag[] = "XeloHandedness";
 
-// Matrix offsets and the hook shapes come from the supplied BedrockTools View
-// Model reference. The default-transform helper uses the newer eight-argument
-// shape; its parameter roles are checked at the call sites below rather than
-// copied from the older declaration with separate scale/JSON arguments. Keep
-// the render flags unchanged: the two RenderHand calls select different items
-// and different original screen sides.
+// These layouts and the hook ABIs come from the supplied BedrockTools View
+// Model reference. Keep the render flags unchanged: the two RenderHand calls
+// select different items and different original screen sides.
 constexpr std::size_t kRenderContextMatrixStackWrapper = 0x28;
 constexpr std::size_t kMatrixStackWrapperMatrixStack = 0x18;
 constexpr std::size_t kMatrixStackBlocks = 0x50;
@@ -32,8 +29,6 @@ constexpr std::size_t kMatrixStackStart = 0x68;
 constexpr std::size_t kMatrixStackSize = 0x70;
 constexpr std::size_t kMatrixElementsPerBlock = 64; // 4096 / sizeof(Mat4)
 constexpr int kFirstPersonPass = 1 << 0;
-constexpr int kItem2D = 1 << 3;
-constexpr int kItem3D = 1 << 4;
 
 using RenderFirstPersonFn = void (*)(void*, void*, void*, int);
 using RenderHandFn = void (*)(void*, void*, void*, int, float);
@@ -85,7 +80,6 @@ struct RenderState {
     bool blockItem;
     MatrixBase base;
     MatrixBase itemBase;
-    bool jsonTransform = false;
 };
 
 thread_local FirstPersonFrame* currentFirstPerson = nullptr;
@@ -287,7 +281,7 @@ void renderItemDetour(void* self, void* renderContext, void* entity, void* item,
             && currentFirstPerson->renderContext == renderContext;
     RenderState state{renderContext, renderingMainHand != 0,
             inFirstPerson || (itemFlags & kFirstPersonPass) != 0, false,
-            MatrixBase{}, MatrixBase{}, false};
+            MatrixBase{}, MatrixBase{}};
     prepareRenderState(state, renderContext);
     RenderState* previous = currentRenderState;
     currentRenderState = &state;
@@ -299,30 +293,22 @@ void renderItemDetour(void* self, void* renderContext, void* entity, void* item,
 void transformWorldMatrixDetour(void* matrixContext, void* item,
         int renderingMainHand, int itemFlags, float textureScale) {
     if (originalTransformWorldMatrix == nullptr) return;
-    if (handednessEnabled.load(std::memory_order_acquire)) {
-        // This hook represents the game's JSON item transform. Remember it for
-        // the later renderObject call so we do not add a second pose flip.
-        if (RenderState* state = currentRenderState) state->jsonTransform = true;
-        captureItemBase();
-    }
+    if (handednessEnabled.load(std::memory_order_acquire)) captureItemBase();
     originalTransformWorldMatrix(matrixContext, item, renderingMainHand, itemFlags,
             textureScale);
 }
 
-std::uint8_t applyDefaultTransformsDetour(void* self, void* renderContext,
-        void* worldMatrix, void* item, void* entity, void* blockType,
-        std::uint32_t blockShape, const void* renderObjectCall) {
+std::uint8_t applyDefaultTransformsDetour(void* self, void* worldMatrix, void* item,
+        void* context, void* blockType, void* renderData, std::uint32_t blockShape,
+        const void* options) {
     if (originalApplyDefaultTransforms == nullptr) return 0;
     if (handednessEnabled.load(std::memory_order_acquire)) {
         RenderState* state = currentRenderState;
-        // The RenderItem prologue and 0xa08c528's two return values establish
-        // this order at both ELF call sites: renderContext, worldMatrix, item,
-        // entity, blockType, blockShape, renderCall. Forward it unchanged.
         if (state != nullptr && blockType != nullptr) state->blockItem = true;
         captureItemBase();
     }
-    return originalApplyDefaultTransforms(self, renderContext, worldMatrix, item, entity,
-            blockType, blockShape, renderObjectCall);
+    return originalApplyDefaultTransforms(self, worldMatrix, item, context, blockType,
+            renderData, blockShape, options);
 }
 
 void renderObjectDetour(void* self, void* renderContext, void* renderObject,
@@ -334,8 +320,7 @@ void renderObjectDetour(void* self, void* renderContext, void* renderObject,
     }
 
     RenderState* state = currentRenderState;
-    RenderState offhandState{renderContext, false, true, false,
-            MatrixBase{}, MatrixBase{}, false};
+    RenderState offhandState{renderContext, false, true, false, MatrixBase{}, MatrixBase{}};
     if (state == nullptr && currentFirstPerson != nullptr
             && currentFirstPerson->renderContext == renderContext) {
         prepareRenderState(offhandState, renderContext);
@@ -349,13 +334,7 @@ void renderObjectDetour(void* self, void* renderContext, void* renderObject,
     const bool restore = matrix != nullptr && xelo::handedness::finiteMatrix(*matrix);
     if (restore) {
         original = *matrix;
-        // ItemContextFlags distinguishes flat sprites from 3D/custom models.
-        // Only a definite Item2D gets the legacy Z rotation; unknown or mixed
-        // kinds and Item3D/custom models preserve the transform they provided.
-        const bool item3D = (itemFlags & kItem3D) != 0;
-        const bool item2D = (itemFlags & kItem2D) != 0;
-        const bool flatItem = item2D && !item3D;
-        const bool mirrorItemLocal = state->mainHand && !state->blockItem && !item3D;
+        const bool mirrorItemLocal = state->mainHand && !state->blockItem;
         if (!xelo::handedness::swapItemHandTransform(
                 *matrix, state->base, state->itemBase, mirrorItemLocal)) {
             if (state->mainHand) {
@@ -364,9 +343,7 @@ void renderObjectDetour(void* self, void* renderContext, void* renderObject,
                 xelo::handedness::swapItemPositionFallback(*matrix, state->base);
             }
         }
-        // The local X/Y flip is for flat sprites only. In particular, do not
-        // rotate a trident or another Item3D model away from its JSON pose.
-        if (state->mainHand && !state->blockItem && flatItem && !state->jsonTransform) {
+        if (state->mainHand && !state->blockItem) {
             xelo::handedness::rotateZ180(*matrix);
             if (!xelo::handedness::finiteMatrix(*matrix)) *matrix = original;
         }
