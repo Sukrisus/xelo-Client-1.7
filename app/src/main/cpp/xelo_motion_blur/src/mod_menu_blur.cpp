@@ -65,19 +65,19 @@ uniform vec2 direction;
 uniform vec2 texelSize;
 uniform float radius;
 void main() {
-    vec2 step = direction * texelSize * radius;
+    vec2 blurStep = direction * texelSize * radius;
     vec3 sum = texture(sourceFrame, uv).rgb * 0.227027;
-    sum += (texture(sourceFrame, uv + step).rgb
-            + texture(sourceFrame, uv - step).rgb) * 0.1945946;
-    step *= 2.0;
-    sum += (texture(sourceFrame, uv + step).rgb
-            + texture(sourceFrame, uv - step).rgb) * 0.1216216;
-    step *= 2.0;
-    sum += (texture(sourceFrame, uv + step).rgb
-            + texture(sourceFrame, uv - step).rgb) * 0.0540540;
-    step *= 2.0;
-    sum += (texture(sourceFrame, uv + step).rgb
-            + texture(sourceFrame, uv - step).rgb) * 0.0162162;
+    sum += (texture(sourceFrame, uv + blurStep).rgb
+            + texture(sourceFrame, uv - blurStep).rgb) * 0.1945946;
+    blurStep *= 2.0;
+    sum += (texture(sourceFrame, uv + blurStep).rgb
+            + texture(sourceFrame, uv - blurStep).rgb) * 0.1216216;
+    blurStep *= 2.0;
+    sum += (texture(sourceFrame, uv + blurStep).rgb
+            + texture(sourceFrame, uv - blurStep).rgb) * 0.0540540;
+    blurStep *= 2.0;
+    sum += (texture(sourceFrame, uv + blurStep).rgb
+            + texture(sourceFrame, uv - blurStep).rgb) * 0.0162162;
     color = vec4(sum, 1.0);
 }
 )";
