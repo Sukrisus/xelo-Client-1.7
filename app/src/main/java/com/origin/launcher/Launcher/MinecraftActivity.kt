@@ -74,6 +74,9 @@ open class MinecraftActivity : MainActivity() {
                 throw RuntimeException("Failed to load libminecraftpe.so")
             }
             NativeModRuntime.setGameProcessReady(true)
+            // Install pause/HUD hooks before the first overlay is created. Native
+            // resolution fails closed on builds without a unique signature match.
+            com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.PauseScreenHook.initialize()
         } catch (e: Exception) {
             NativeModRuntime.setGameProcessReady(false)
             Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()

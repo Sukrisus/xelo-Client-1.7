@@ -26,13 +26,9 @@ public class XeloCore {
     }
 
     public static boolean isPauseVisibleSafe() {
-        if (!ensureLoaded()) return false;
-        try {
-            return isPauseVisible();
-        } catch (LinkageError | RuntimeException error) {
-            Log.e(TAG, "Could not read pause state", error);
-            return false;
-        }
+        // Pause visibility now comes from the verified PauseScreenController
+        // hooks in XeloOverlay, not the legacy prebuilt state byte.
+        return PauseScreenHook.isPauseMenuOpenSafe();
     }
 
     public static boolean isInWorldSafe() {
@@ -45,7 +41,6 @@ public class XeloCore {
         }
     }
 
-    private static native boolean isPauseVisible();
     private static native boolean isInWorld();
     private static native boolean isHudClear();
 }

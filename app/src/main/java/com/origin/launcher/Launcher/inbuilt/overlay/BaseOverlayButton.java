@@ -63,11 +63,8 @@ public abstract class BaseOverlayButton {
     }
 
     protected boolean isPauseVisible() {
-        if (activity instanceof MainActivity game && game.usesModernGameRuntime()) {
-            String screen = game.MC_GetActiveScreen();
-            // Retail builds can omit the active screen name. Keep the menu accessible.
-            return screen == null || screen.isEmpty() || "pause_screen".equals(screen);
-        }
+        // The native PauseScreenController hooks are the source of truth. An
+        // empty active-screen name is not evidence that the pause menu is open.
         return XeloCore.isPauseVisibleSafe();
     }
 
