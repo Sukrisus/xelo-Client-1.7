@@ -63,6 +63,7 @@ import com.origin.launcher.fragments.SettingsFragment;
 import com.origin.launcher.manager.ThemeManager;
 import com.origin.launcher.utils.ThemeUtils;
 import com.origin.launcher.discord.DiscordRPCHelper;
+import com.origin.launcher.discord.DiscordManager;
 import com.origin.launcher.discord.DiscordLoginActivity;
 import com.origin.launcher.fragments.DashboardFragment;
 import com.origin.launcher.R;
@@ -87,6 +88,7 @@ public class MainActivity extends BaseThemedActivity {
         super.onCreate(savedInstanceState);
         
         setContentView(R.layout.activity_main);
+        initializeDiscordRPC();
 
         checkFirstLaunch();
         InbuiltModSizeStore.getInstance().init(getApplicationContext());
@@ -135,6 +137,20 @@ public class MainActivity extends BaseThemedActivity {
             // A recreated launcher must still honor a resource intent delivered to it.
             navigateToFragmentWithAnimation(new HomeFragment(), false);
         }
+    }
+
+    private void initializeDiscordRPC() {
+        DiscordRPCHelper helper = DiscordRPCHelper.getInstance();
+        DiscordManager manager = helper.getDiscordManager();
+        if (manager == null) {
+            manager = new DiscordManager(getApplicationContext());
+            helper.initialize(manager);
+        }
+        helper.initializeRPC(manager.getDiscordRPC());
+        if (manager.isLoggedIn()) {
+            manager.startRPC();
+        }
+        helper.updatePresence("Using Xelo Client", "In launcher");
     }
 
     @Override
@@ -647,6 +663,10 @@ public class MainActivity extends BaseThemedActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        DiscordRPCHelper.getInstance().cleanup();
+        // Keep the process-wide connection across configuration changes and
+        // launcher/game navigation; only tear it down when leaving the task.
+        if (isFinishing()) {
+            DiscordRPCHelper.getInstance().cleanup();
+        }
     }
 }

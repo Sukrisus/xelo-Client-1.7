@@ -70,17 +70,17 @@ public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle sa
     discordStatusText = fragmentView.findViewById(R.id.discord_status_text);
     discordUserText = fragmentView.findViewById(R.id.discord_user_text);
     
-    // Initialize Discord manager
-    discordManager = new DiscordManager(getActivity());
+    // Reuse the launcher-wide manager so Settings does not open a second
+    // Gateway connection or replace the presence state owned by MainActivity.
+    DiscordRPCHelper discordHelper = DiscordRPCHelper.getInstance();
+    discordManager = discordHelper.getDiscordManager();
+    if (discordManager == null) {
+        discordManager = new DiscordManager(requireContext().getApplicationContext());
+        discordHelper.initialize(discordManager);
+    }
     discordManager.setCallback(this);
     discordManager.setFragment(this);
-    
-    // Initialize the global RPC helper
-    DiscordRPCHelper.getInstance().initialize(discordManager);
-    
-    if (discordManager != null) {
-        DiscordRPCHelper.getInstance().initializeRPC(discordManager.getDiscordRPC());
-    }
+    discordHelper.initializeRPC(discordManager.getDiscordRPC());
     
     // Initialize handler
     mainHandler = new Handler(Looper.getMainLooper());

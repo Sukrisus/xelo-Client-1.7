@@ -32,7 +32,8 @@ public class DiscordRPC {
     private static final String KEY_USER_ID = "user_id";
     private static final String KEY_EXPIRES_IN = "expires_in";
     private static final String KEY_OBTAINED_AT = "obtained_at";
-    private static final String LARGE_IMAGE = "untitled224_20250731110425";
+    private static final String DEFAULT_ACTIVITY = "Using Xelo Client";
+    private static final String DEFAULT_DETAILS = "In launcher";
 
     public interface DiscordRPCCallback {
         void onConnected();
@@ -55,10 +56,11 @@ public class DiscordRPC {
     private volatile boolean destroyed;
     private volatile boolean heartbeatAcknowledged = true;
     private volatile long heartbeatInterval = 41250L;
+    private volatile String sessionId = "";
     private ScheduledFuture<?> heartbeatFuture;
     private ScheduledFuture<?> reconnectFuture;
-    private String currentActivity = "";
-    private String currentDetails = "";
+    private volatile String currentActivity = DEFAULT_ACTIVITY;
+    private volatile String currentDetails = DEFAULT_DETAILS;
     private final long startTime = System.currentTimeMillis();
 
     public DiscordRPC(Context context) {
@@ -209,7 +211,11 @@ public class DiscordRPC {
         if (socket == null) return;
         try {
             String token = prefs.getString(KEY_ACCESS_TOKEN, null);
-            if (token == null) return;
+            if (token == null || token.isEmpty()) return;
+            // Social-layer OAuth tokens must be sent as a bearer token to Gateway.
+            if (!token.regionMatches(true, 0, "Bearer ", 0, 7)) {
+                token = "Bearer " + token;
+            }
             JSONObject properties = new JSONObject();
             properties.put("os", "Android");
             properties.put("browser", "Xelo Client");
@@ -219,7 +225,6 @@ public class DiscordRPC {
             data.put("intents", 0);
             data.put("capabilities", 0);
             data.put("properties", properties);
-            data.put("presence", buildPresence());
             JSONObject identify = new JSONObject();
             identify.put("op", 2);
             identify.put("d", data);
@@ -235,6 +240,7 @@ public class DiscordRPC {
         JSONObject data = payload.optJSONObject("d");
         if (data == null) return;
         if ("READY".equals(event)) {
+            sessionId = data.optString("session_id", "");
             connected = true;
             connecting = false;
             heartbeatAcknowledged = true;
@@ -315,15 +321,16 @@ public class DiscordRPC {
             activity.put("name", "Xelo Client");
             activity.put("type", 0);
             activity.put("application_id", DiscordOAuth.APPLICATION_ID);
-            activity.put("details", currentDetails.isEmpty() ? "Using Xelo Client" : currentDetails);
-            activity.put("state", currentActivity.isEmpty() ? "Best MCPE Client" : currentActivity);
+            activity.put("created_at", startTime);
+            if (!sessionId.isEmpty()) {
+                activity.put("session_id", sessionId);
+            }
+            activity.put("details", currentDetails.isEmpty() ? DEFAULT_DETAILS : currentDetails);
+            activity.put("state", currentActivity.isEmpty() ? DEFAULT_ACTIVITY : currentActivity);
             JSONObject timestamps = new JSONObject();
-            timestamps.put("start", startTime / 1000L);
+            // Social-layer Gateway activities use milliseconds, not Unix seconds.
+            timestamps.put("start", startTime);
             activity.put("timestamps", timestamps);
-            JSONObject assets = new JSONObject();
-            assets.put("large_image", LARGE_IMAGE);
-            assets.put("large_text", "Xelo Client - Best MCPE Client");
-            activity.put("assets", assets);
             activities.put(activity);
         }
         data.put("activities", activities);
@@ -333,6 +340,7 @@ public class DiscordRPC {
     private void handleSocketClosed(WebSocket socket, int code) {
         boolean wasConnected = connected;
         if (webSocket == socket) webSocket = null;
+        sessionId = "";
         connected = false;
         connecting = false;
         stopHeartbeat();

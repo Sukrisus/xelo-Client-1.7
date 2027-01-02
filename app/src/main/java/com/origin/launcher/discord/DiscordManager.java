@@ -239,6 +239,18 @@ public class DiscordManager {
             Log.w(TAG, "Cannot start RPC: not logged in");
             return;
         }
+
+        // Older saved logins only have credentials in discord_prefs. Copy them
+        // once, but never overwrite a newer token refreshed by DiscordRPC.
+        String rpcToken = discordRPC.getAccessToken();
+        if (rpcToken == null || rpcToken.isEmpty()) {
+            discordRPC.setCredentials(
+                    prefs.getString(KEY_ACCESS_TOKEN, ""),
+                    prefs.getString(KEY_REFRESH_TOKEN, ""),
+                    prefs.getLong(KEY_EXPIRES_IN, 0L),
+                    prefs.getLong(KEY_OBTAINED_AT, 0L));
+            discordRPC.setUserId(prefs.getString(KEY_USER_ID, ""));
+        }
         
         Log.d(TAG, "Starting Discord RPC connection");
         discordRPC.connect();
@@ -256,11 +268,11 @@ public class DiscordManager {
         }
         
         if (!rpcConnected) {
-            Log.d(TAG, "Cannot update presence: RPC not connected, attempting to connect...");
+            Log.d(TAG, "RPC not connected, attempting to connect...");
             startRPC();
-            return;
         }
         
+        // DiscordRPC retains this value and sends it as soon as READY arrives.
         Log.d(TAG, "Updating Discord presence: " + activity + " - " + details);
         discordRPC.updatePresence(activity, details);
     }

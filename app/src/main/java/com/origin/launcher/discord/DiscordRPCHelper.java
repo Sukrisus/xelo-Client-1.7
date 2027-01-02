@@ -36,6 +36,10 @@ public class DiscordRPCHelper {
         discordRPC = rpc;
         Log.d(TAG, "DiscordRPCHelper RPC initialized");
     }
+
+    public DiscordManager getDiscordManager() {
+        return discordManager;
+    }
     
     /**
      * Update Discord Rich Presence status
@@ -46,7 +50,8 @@ public class DiscordRPCHelper {
         if (discordRPC != null && discordRPC.isConnected()) {
             discordRPC.updatePresence(activity, details);
             Log.d(TAG, "Updated Discord presence: " + activity + " - " + details);
-        } else if (discordManager != null && discordManager.isLoggedIn() && discordManager.isRPCConnected()) {
+        } else if (discordManager != null && discordManager.isLoggedIn()) {
+            // The manager caches the latest activity while the gateway is connecting.
             discordManager.updatePresence(activity, details);
             Log.d(TAG, "Updated Discord presence via manager: " + activity + " - " + details);
         } else {
