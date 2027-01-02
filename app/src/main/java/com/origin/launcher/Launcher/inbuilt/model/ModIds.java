@@ -44,6 +44,7 @@ public final class ModIds {
     public static final String SKIN_LAYERS = "skin_layers_3d";
     public static final String VIA = "via";
     public static final String FREELOOK = "freelook";
+    public static final String HANDEDNESS = "handedness";
     public static final String MOD_MENU = "mod_menu";
 
     /** Every module owned by InbuiltModManager, in stable config-key form. */
@@ -55,7 +56,7 @@ public final class ModIds {
             FORCE_GLOBAL_RP, INGAME_PACK_SWITCHER, FORCE_CLOSE_ORE_UI, NO_PARTICLES, NO_FLIPBOOK,
             NO_SHADOWS, BLOCK_OUTLINE, NO_WEATHER, NO_STARS, NO_SUN_MOON,
             NAMETAG_COLOR, HIT_COLOR, FOG_COLOR, SHADOW_COLOR_OVERRIDE,
-            KEYSTROKES, SKIN_LAYERS, VIA, FREELOOK
+            KEYSTROKES, SKIN_LAYERS, VIA, FREELOOK, HANDEDNESS
     };
 
     public static String[] allIds() {

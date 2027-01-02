@@ -309,6 +309,8 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
                 return R.drawable.ic_palette;
             case ModIds.FREELOOK:
                 return R.drawable.ic_freelook;
+            case ModIds.HANDEDNESS:
+                return R.drawable.ic_handedness;
             case ModIds.VIA:
                 return R.drawable.ic_utility;
             default:

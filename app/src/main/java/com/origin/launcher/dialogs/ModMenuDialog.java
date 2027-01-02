@@ -715,7 +715,7 @@ public class ModMenuDialog {
                         ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
                         ModIds.NO_STARS, ModIds.NO_SUN_MOON, ModIds.NAMETAG_COLOR,
                         ModIds.HIT_COLOR, ModIds.FOG_COLOR, ModIds.SHADOW_COLOR_OVERRIDE,
-                        ModIds.SKIN_LAYERS};
+                        ModIds.SKIN_LAYERS, ModIds.HANDEDNESS};
             case SETTINGS_PAGE:
                 return new String[0];
             case 3: // Misc
@@ -790,6 +790,8 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_skin_layers);
             case ModIds.FREELOOK:
                 return activity.getString(R.string.inbuilt_mod_freelook);
+            case ModIds.HANDEDNESS:
+                return activity.getString(R.string.inbuilt_mod_handedness);
             case ModIds.HOTBAR_ONE:
                 return activity.getString(R.string.inbuilt_mod_hotbarone);
             case ModIds.HOTBAR_TWO:

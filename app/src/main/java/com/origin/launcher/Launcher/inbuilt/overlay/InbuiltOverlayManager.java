@@ -335,7 +335,8 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
                 || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId)
                 || ModIds.DISABLE_VSYNC.equals(modId) || ModIds.FORCE_GLOBAL_RP.equals(modId)
                 || ModIds.INGAME_PACK_SWITCHER.equals(modId) || ModIds.ARMOR_HUD.equals(modId)
-                || ModIds.DEBUG_MENU.equals(modId) || ModIds.isUnViableTweaks(modId);
+                || ModIds.DEBUG_MENU.equals(modId) || ModIds.HANDEDNESS.equals(modId)
+                || ModIds.isUnViableTweaks(modId);
     }
 
     public void toggleMod(String modId) {

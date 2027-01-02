@@ -184,6 +184,8 @@ main menu first</string>
 
     <string name="inbuilt_mod_freelook">FreeLook</string>
     <string name="inbuilt_mod_freelook_desc">Look around without turning your player. Active as soon as it is enabled (Minecraft 1.26.71).</string>
+    <string name="inbuilt_mod_handedness">Left-Handed</string>
+    <string name="inbuilt_mod_handedness_desc">Swaps first-person item and arm positions and poses (Minecraft 1.26.71.01_RC0, 64-bit).</string>
     <string name="inbuilt_mod_skin_layers">3D Skin Layers</string>
     <string name="inbuilt_mod_skin_layers_desc">Makes hats, jackets, sleeves and pants 3D (Minecraft 1.26.66.1, 1.26.70.3 or 1.26.71.1).</string>
     <string name="inbuilt_mod_via">CIT Item Appearances</string>

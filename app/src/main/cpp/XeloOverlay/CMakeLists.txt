@@ -19,6 +19,7 @@ add_library(XeloOverlay SHARED
     src/misc/ingame_pack_switcher.cpp
     src/misc/force_close_ore_ui.cpp
     src/misc/unviable_tweaks.cpp
+    src/misc/handedness.cpp
 )
 
 target_include_directories(XeloOverlay PRIVATE 

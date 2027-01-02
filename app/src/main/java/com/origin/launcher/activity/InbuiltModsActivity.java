@@ -81,6 +81,7 @@ public class InbuiltModsActivity extends BaseThemedActivity {
                     && !ModIds.INGAME_PACK_SWITCHER.equals(mod.getId())
                     && !ModIds.ARMOR_HUD.equals(mod.getId())
                     && !ModIds.DEBUG_MENU.equals(mod.getId())
+                    && !ModIds.HANDEDNESS.equals(mod.getId())
                     && !ModIds.isUnViableTweaks(mod.getId())) {
                 modManager.applyAllPatches(this);
             }

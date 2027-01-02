@@ -19,6 +19,7 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.InGamePackSwit
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.UnViableTweaksMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NoFogMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FreeLookMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.HandednessMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.SkinLayersMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ViaMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NativeModRuntime;
@@ -631,6 +632,13 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.FREELOOK)
         ));
         mods.add(new InbuiltMod(
+                ModIds.HANDEDNESS,
+                context.getString(R.string.inbuilt_mod_handedness),
+                context.getString(R.string.inbuilt_mod_handedness_desc),
+                false,
+                addedMods.contains(ModIds.HANDEDNESS)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.SKIN_LAYERS,
                 context.getString(R.string.inbuilt_mod_skin_layers),
                 context.getString(R.string.inbuilt_mod_skin_layers_desc),
@@ -866,6 +874,9 @@ public class InbuiltModManager {
             case ModIds.DEBUG_MENU:
                 result = DebugMenuMod.setEnabled(enabled);
                 break;
+            case ModIds.HANDEDNESS:
+                result = HandednessMod.setEnabled(enabled);
+                break;
             default:
                 // Java overlays and the existing Java modules are managed by their
                 // own overlay/lifecycle code.
@@ -883,6 +894,7 @@ public class InbuiltModManager {
         applySkinLayers();
         applyVia(context);
         FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
+        applyModPatch(ModIds.HANDEDNESS);
         applyModPatch(ModIds.FPS_DISPLAY);
         applyModPatch(ModIds.DEBUG_MENU);
         applyModPatch(ModIds.THIRD_PERSON_NAMETAG);
@@ -925,6 +937,7 @@ public class InbuiltModManager {
     public void removeAllPatches(Context context) {
         if (!NativeModRuntime.isGameProcessReady()) return;
         FreeLookMod.setEnabled(false);
+        HandednessMod.setEnabled(false);
         FpsMod.setEnabled(false);
         DebugMenuMod.setEnabled(false);
         ViaMod.setEnabled(context, false);
