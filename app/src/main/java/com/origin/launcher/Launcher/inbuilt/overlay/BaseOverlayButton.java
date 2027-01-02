@@ -21,6 +21,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 
+import com.mojang.minecraftpe.MainActivity;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.XeloCore;
 import com.origin.launcher.R;
 import com.origin.launcher.dialogs.ButtonStyleDialog;
@@ -54,9 +55,12 @@ public abstract class BaseOverlayButton {
     }
 
     protected boolean isHudClear() {
-        // Legacy name for the display visibility poll. Pause is an explicit
-        // exception; start/play and other non-HUD screens remain hidden.
-        return XeloCore.shouldShowDisplayModulesSafe();
+        if (activity instanceof MainActivity game && game.usesModernGameRuntime()) {
+            String screen = game.MC_GetActiveScreen();
+            // Retail builds disable test infrastructure and return an empty screen name.
+            return screen == null || screen.isEmpty() || "hud_screen".equals(screen);
+        }
+        return XeloCore.isHudClearSafe();
     }
 
     protected boolean isPauseVisible() {

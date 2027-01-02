@@ -14,9 +14,15 @@ public class XeloCore {
         return true;
     }
 
-    /** Compatibility name for callers that used the old HUD-state helper. */
+    /** Safe entry points used by overlays; native symbols retain their original names. */
     public static boolean isHudClearSafe() {
-        return !isShowingMenuSafe();
+        if (!ensureLoaded()) return false;
+        try {
+            return isHudClear();
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not read HUD state", error);
+            return false;
+        }
     }
 
     /** The retail HUD screen, or false while its state is unknown. */

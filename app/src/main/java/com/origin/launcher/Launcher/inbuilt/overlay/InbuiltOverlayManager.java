@@ -73,10 +73,11 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleKeyEvent(int keyCode, int action) {
-        if (!isGameplayInputEnabled()) return false;
         if (keystrokesOverlay != null) {
+            // Observe first; a menu must not leave the HUD with stale key state.
             keystrokesOverlay.handleKeyEvent(keyCode, action);
         }
+        if (!isGameplayInputEnabled()) return false;
         if (debugMenuOverlay != null && modManager.isModAdded(ModIds.DEBUG_MENU)
                 && keyCode == KeyEvent.KEYCODE_F3) {
             if (action == KeyEvent.ACTION_DOWN) {
@@ -119,8 +120,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleTouchEvent(MotionEvent event) {
-        if (!isGameplayInputEnabled()) return false;
         if (keystrokesOverlay != null) keystrokesOverlay.handleTouchEvent(event);
+        if (!isGameplayInputEnabled()) return false;
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleTouchEvent(event);
         }
@@ -128,8 +129,8 @@ public class InbuiltOverlayManager {
     }
 
     public boolean handleMouseEvent(MotionEvent event) {
-        if (!isGameplayInputEnabled()) return false;
         if (keystrokesOverlay != null) keystrokesOverlay.handleMouseEvent(event);
+        if (!isGameplayInputEnabled()) return false;
         if (cpsDisplayOverlay != null) {
             return cpsDisplayOverlay.handleMouseEvent(event);
         }
@@ -471,7 +472,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     }
 
     public boolean isGameplayInputEnabled() {
-        return !XeloCore.isShowingMenuSafe() && !modMenuOpen && !customizeOpen;
+        return !modMenuOpen && !customizeOpen;
     }
 
     public void clearInputState() {

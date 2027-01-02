@@ -274,8 +274,7 @@ public class KeystrokesOverlay {
 
     /** Observes keys but always lets the game receive them. */
     public boolean handleKeyEvent(int keyCode, int action) {
-        if (!showing || XeloCore.isShowingMenuSafe()
-                || action == KeyEvent.ACTION_MULTIPLE) return false;
+        if (!showing || action == KeyEvent.ACTION_MULTIPLE) return false;
         if (action == KeyEvent.ACTION_DOWN) setKey(keyCode, true);
         else if (action == KeyEvent.ACTION_UP) setKey(keyCode, false);
         return false;
