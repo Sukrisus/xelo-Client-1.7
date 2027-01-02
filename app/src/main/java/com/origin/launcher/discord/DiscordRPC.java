@@ -2,514 +2,435 @@ package com.origin.launcher.discord;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
-import org.java_websocket.client.WebSocketClient;
-import org.java_websocket.handshake.ServerHandshake;
-import org.json.JSONObject;
-import org.json.JSONArray;
-import java.net.URI;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicBoolean;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
+
+/** Discord Gateway rich-presence connection using the OAuth token from DiscordOAuth. */
 public class DiscordRPC {
     private static final String TAG = "DiscordRPC";
     private static final String GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
-    private static final String APPLICATION_ID = "1403634750559752296"; // Your Application ID
-    
     private static final String PREFS_NAME = "discord_rpc_prefs";
     private static final String KEY_ACCESS_TOKEN = "access_token";
+    private static final String KEY_REFRESH_TOKEN = "refresh_token";
     private static final String KEY_USER_ID = "user_id";
-    
-    private Context context;
-    private SharedPreferences prefs;
-    private WebSocketClient webSocket;
-    private ExecutorService executor;
-    private ScheduledExecutorService heartbeatExecutor;
-    private Handler mainHandler;
-    private DiscordRPCCallback callback;
-    
-    // RPC state
-    private AtomicBoolean connected = new AtomicBoolean(false);
-    private AtomicBoolean connecting = new AtomicBoolean(false);
-    private AtomicLong sequence = new AtomicLong(0);
-    private AtomicLong heartbeatInterval = new AtomicLong(41250); // Default interval
-    private String sessionId;
-    private String currentActivity = "";
-    private String currentDetails = "";
-    private long startTime;
-    
-    // Heartbeat tracking
-    private volatile boolean heartbeatAcknowledged = true;
-    private volatile long lastHeartbeat = 0;
-    private volatile boolean shouldReconnect = true;
-    
+    private static final String KEY_EXPIRES_IN = "expires_in";
+    private static final String KEY_OBTAINED_AT = "obtained_at";
+    private static final String LARGE_IMAGE = "untitled224_20250731110425";
+
     public interface DiscordRPCCallback {
         void onConnected();
         void onDisconnected();
         void onError(String error);
         void onPresenceUpdated();
     }
-    
+
+    private final SharedPreferences prefs;
+    private final OkHttpClient httpClient;
+    private final ScheduledExecutorService executor;
+    private final Handler mainHandler;
+    private final AtomicLong sequence = new AtomicLong(0);
+
+    private volatile WebSocket webSocket;
+    private DiscordRPCCallback callback;
+    private volatile boolean connected;
+    private volatile boolean connecting;
+    private volatile boolean shouldReconnect = true;
+    private volatile boolean destroyed;
+    private volatile boolean heartbeatAcknowledged = true;
+    private volatile long heartbeatInterval = 41250L;
+    private ScheduledFuture<?> heartbeatFuture;
+    private ScheduledFuture<?> reconnectFuture;
+    private String currentActivity = "";
+    private String currentDetails = "";
+    private final long startTime = System.currentTimeMillis();
+
     public DiscordRPC(Context context) {
-        this.context = context;
-        this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        this.executor = Executors.newSingleThreadExecutor();
-        this.heartbeatExecutor = Executors.newScheduledThreadPool(1);
-        this.mainHandler = new Handler(Looper.getMainLooper());
-        this.startTime = System.currentTimeMillis();
+        Context appContext = context.getApplicationContext();
+        prefs = (appContext == null ? context : appContext)
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        httpClient = new OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .build();
+        executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "DiscordRpc");
+            thread.setDaemon(true);
+            return thread;
+        });
+        mainHandler = new Handler(Looper.getMainLooper());
     }
-    
+
     public void setCallback(DiscordRPCCallback callback) {
         this.callback = callback;
     }
-    
+
     public boolean isConnected() {
-        return connected.get();
+        return connected;
     }
-    
+
     public void connect() {
-        if (connected.get() || connecting.get()) {
-            Log.d(TAG, "Already connected or connecting to Discord RPC");
+        if (destroyed || connected || connecting) return;
+        String token = prefs.getString(KEY_ACCESS_TOKEN, null);
+        if (token == null || token.isEmpty()) {
+            notifyError("No access token available. Please log in to Discord again.");
             return;
         }
-        
-        String accessToken = prefs.getString(KEY_ACCESS_TOKEN, null);
-        if (accessToken == null) {
-            Log.e(TAG, "No access token available for RPC connection");
-            if (callback != null) {
-                mainHandler.post(() -> callback.onError("No access token available"));
-            }
-            return;
-        }
-        
-        connecting.set(true);
+        final String initialToken = token;
+        connecting = true;
         shouldReconnect = true;
-        
-        executor.execute(() -> {
-            try {
-                Log.d(TAG, "Connecting to Discord Gateway...");
-                
-                URI uri = new URI(GATEWAY_URL);
-                webSocket = new WebSocketClient(uri) {
-                    @Override
-                    public void onOpen(ServerHandshake handshake) {
-                        Log.d(TAG, "Discord Gateway WebSocket opened");
-                        connecting.set(false);
+        try {
+            executor.execute(() -> {
+                try {
+                    String refreshedToken = refreshIfNeeded(initialToken);
+                    if (refreshedToken == null || refreshedToken.isEmpty()) {
+                        connecting = false;
+                        notifyError("Discord session expired. Please log in again.");
+                        return;
                     }
-                    
-                    @Override
-                    public void onMessage(String message) {
-                        handleMessage(message);
-                    }
-                    
-                    @Override
-                    public void onClose(int code, String reason, boolean remote) {
-                        Log.d(TAG, "Discord Gateway WebSocket closed: " + code + " - " + reason);
-                        connected.set(false);
-                        connecting.set(false);
-                        
-                        // Stop heartbeat
-                        if (heartbeatExecutor != null && !heartbeatExecutor.isShutdown()) {
-                            heartbeatExecutor.shutdownNow();
-                            heartbeatExecutor = Executors.newScheduledThreadPool(1);
-                        }
-                        
-                        mainHandler.post(() -> {
-                            if (callback != null) {
-                                callback.onDisconnected();
-                            }
-                        });
-                        
-                        // Attempt reconnection if needed
-                        if (shouldReconnect && code != 1000) {
-                            reconnectWithDelay();
-                        }
-                    }
-                    
-                    @Override
-                    public void onError(Exception ex) {
-                        Log.e(TAG, "Discord Gateway WebSocket error", ex);
-                        connected.set(false);
-                        connecting.set(false);
-                        
-                        mainHandler.post(() -> {
-                            if (callback != null) {
-                                callback.onError("Connection error: " + ex.getMessage());
-                            }
-                        });
-                    }
-                };
-                
-                webSocket.connect();
-                
-            } catch (Exception e) {
-                Log.e(TAG, "Error connecting to Discord Gateway", e);
-                connected.set(false);
-                connecting.set(false);
-                
-                mainHandler.post(() -> {
-                    if (callback != null) {
-                        callback.onError("Connection error: " + e.getMessage());
-                    }
-                });
-            }
-        });
-    }
-    
-    private void reconnectWithDelay() {
-        executor.execute(() -> {
-            try {
-                Log.d(TAG, "Reconnecting to Discord Gateway in 5 seconds...");
-                Thread.sleep(5000);
-                if (shouldReconnect) {
-                    connect();
+                    openSocket(refreshedToken);
+                } catch (Exception e) {
+                    connecting = false;
+                    Log.e(TAG, "Unable to connect to Discord Gateway", e);
+                    notifyError("Discord connection failed: " + e.getMessage());
+                    scheduleReconnect();
                 }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            });
+        } catch (RejectedExecutionException e) {
+            connecting = false;
+        }
+    }
+
+    private String refreshIfNeeded(String token) throws Exception {
+        long obtainedAt = prefs.getLong(KEY_OBTAINED_AT, 0L);
+        long expiresIn = prefs.getLong(KEY_EXPIRES_IN, 0L);
+        if (obtainedAt <= 0 || expiresIn <= 0 || System.currentTimeMillis()
+                < obtainedAt + expiresIn * 1000L - 60000L) {
+            return token;
+        }
+        String refreshToken = prefs.getString(KEY_REFRESH_TOKEN, null);
+        if (refreshToken == null || refreshToken.isEmpty()) return token;
+        DiscordOAuth.Tokens refreshed = DiscordOAuth.refreshToken(
+                httpClient, DiscordOAuth.APPLICATION_ID, refreshToken);
+        saveTokens(refreshed);
+        return refreshed.accessToken;
+    }
+
+    private void openSocket(String token) {
+        Request request = new Request.Builder()
+                .url(GATEWAY_URL)
+                .header("User-Agent", DiscordOAuth.USER_AGENT)
+                .build();
+        WebSocket socket = httpClient.newWebSocket(request, new WebSocketListener() {
+            @Override
+            public void onOpen(WebSocket webSocket, Response response) {
+                Log.d(TAG, "Discord Gateway socket opened");
+            }
+
+            @Override
+            public void onMessage(WebSocket webSocket, String text) {
+                handleMessage(text);
+            }
+
+            @Override
+            public void onClosed(WebSocket webSocket, int code, String reason) {
+                handleSocketClosed(webSocket, code);
+            }
+
+            @Override
+            public void onFailure(WebSocket webSocket, Throwable error, Response response) {
+                Log.w(TAG, "Discord Gateway socket failed", error);
+                handleSocketClosed(webSocket, 0);
             }
         });
+        webSocket = socket;
     }
-    
+
     private void handleMessage(String message) {
         try {
             JSONObject payload = new JSONObject(message);
+            if (payload.has("s") && !payload.isNull("s")) {
+                sequence.set(payload.getLong("s"));
+            }
             int op = payload.getInt("op");
-            
             switch (op) {
-                case 10: // Hello
-                    handleHello(payload);
+                case 10:
+                    handleHello(payload.getJSONObject("d"));
                     break;
-                case 11: // Heartbeat ACK
-                    handleHeartbeatAck();
+                case 11:
+                    heartbeatAcknowledged = true;
                     break;
-                case 0: // Dispatch
-                    handleDispatch(payload);
-                    break;
-                case 1: // Heartbeat request
+                case 1:
                     sendHeartbeat();
                     break;
-                case 7: // Reconnect
-                    Log.d(TAG, "Discord requested reconnection");
-                    reconnect();
+                case 0:
+                    handleDispatch(payload);
                     break;
-                case 9: // Invalid session
-                    Log.w(TAG, "Invalid session, reconnecting...");
-                    reconnect();
+                case 7:
+                    WebSocket socket = webSocket;
+                    if (socket != null) socket.close(4000, "Discord requested reconnect");
+                    break;
+                case 9:
+                    WebSocket invalidSocket = webSocket;
+                    if (invalidSocket != null) invalidSocket.close(1000, "Invalid session");
                     break;
                 default:
-                    Log.d(TAG, "Unhandled opcode: " + op);
+                    Log.d(TAG, "Unhandled Discord Gateway opcode: " + op);
             }
-            
         } catch (Exception e) {
-            Log.e(TAG, "Error handling message: " + message, e);
+            Log.e(TAG, "Unable to process Discord Gateway message", e);
         }
     }
-    
-    private void handleHello(JSONObject payload) {
-        try {
-            JSONObject data = payload.getJSONObject("d");
-            long interval = data.getLong("heartbeat_interval");
-            heartbeatInterval.set(interval);
-            
-            Log.d(TAG, "Received hello, heartbeat interval: " + interval + "ms");
-            
-            // Start heartbeat
-            startHeartbeat();
-            
-            // Send identify
-            sendIdentify();
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error handling hello", e);
-        }
+
+    private void handleHello(JSONObject data) {
+        heartbeatInterval = data.optLong("heartbeat_interval", 41250L);
+        restartHeartbeat();
+        sendIdentify();
     }
-    
+
     private void sendIdentify() {
+        WebSocket socket = webSocket;
+        if (socket == null) return;
         try {
-            String accessToken = prefs.getString(KEY_ACCESS_TOKEN, null);
-            if (accessToken == null) {
-                Log.e(TAG, "No access token for identify");
-                return;
-            }
-            
+            String token = prefs.getString(KEY_ACCESS_TOKEN, null);
+            if (token == null) return;
             JSONObject properties = new JSONObject();
             properties.put("os", "Android");
             properties.put("browser", "Xelo Client");
             properties.put("device", "Xelo Client");
-            
-            JSONObject identify = new JSONObject();
-            identify.put("op", 2); // Identify opcode
-            
             JSONObject data = new JSONObject();
-            data.put("token", accessToken);
+            data.put("token", token);
+            data.put("intents", 0);
+            data.put("capabilities", 0);
             data.put("properties", properties);
-            data.put("intents", 0); // No intents needed for RPC
-            
-            // Set initial presence
-            JSONObject presence = new JSONObject();
-            presence.put("status", "online");
-            presence.put("since", 0);
-            presence.put("activities", createActivityArray());
-            presence.put("afk", false);
-            data.put("presence", presence);
-            
+            data.put("presence", buildPresence());
+            JSONObject identify = new JSONObject();
+            identify.put("op", 2);
             identify.put("d", data);
-            
-            Log.d(TAG, "Sending identify payload");
-            webSocket.send(identify.toString());
-            
+            socket.send(identify.toString());
         } catch (Exception e) {
-            Log.e(TAG, "Error sending identify", e);
+            Log.e(TAG, "Unable to identify with Discord Gateway", e);
+            notifyError("Discord identification failed");
         }
     }
-    
-    private JSONArray createActivityArray() {
-        try {
-            JSONArray activities = new JSONArray();
-            
-            if (!currentActivity.isEmpty() || !currentDetails.isEmpty()) {
-                JSONObject activity = new JSONObject();
-                activity.put("name", "Xelo Client");
-                activity.put("type", 0); // Playing
-                activity.put("application_id", APPLICATION_ID); // Add Application ID
-                activity.put("details", currentDetails.isEmpty() ? "Using Xelo Client" : currentDetails);
-                activity.put("state", currentActivity.isEmpty() ? "Best MCPE Client" : currentActivity);
-                
-                // Add timestamps
-                JSONObject timestamps = new JSONObject();
-                timestamps.put("start", startTime);
-                activity.put("timestamps", timestamps);
-                
-                // Add assets with your uploaded image
-                JSONObject assets = new JSONObject();
-                assets.put("large_image", "untitled224_20250731110425"); // Your uploaded asset key (remove .png extension)
-                assets.put("large_text", "Xelo Client - Best MCPE Client");
-                // Optional: Add small image if you have one
-                // assets.put("small_image", "small_icon_key");
-                // assets.put("small_text", "Version 1.0");
-                activity.put("assets", assets);
-                
-                activities.put(activity);
-                
-                Log.d(TAG, "Created activity with image asset: untitled224_20250731110425");
-            }
-            
-            return activities;
-        } catch (Exception e) {
-            Log.e(TAG, "Error creating activity array", e);
-            return new JSONArray();
-        }
-    }
-    
-    private void handleHeartbeatAck() {
-        Log.d(TAG, "Heartbeat acknowledged");
-        heartbeatAcknowledged = true;
-    }
-    
+
     private void handleDispatch(JSONObject payload) {
-        try {
-            String event = payload.getString("t");
-            JSONObject data = payload.getJSONObject("d");
-            
-            if (payload.has("s") && !payload.isNull("s")) {
-                sequence.set(payload.getLong("s"));
-            }
-            
-            switch (event) {
-                case "READY":
-                    handleReady(data);
-                    break;
-                case "PRESENCE_UPDATE":
-                    handlePresenceUpdate(data);
-                    break;
-                default:
-                    Log.d(TAG, "Unhandled dispatch event: " + event);
-            }
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error handling dispatch", e);
-        }
-    }
-    
-    private void handleReady(JSONObject data) {
-        try {
-            sessionId = data.getString("session_id");
-            connected.set(true);
-            
-            Log.i(TAG, "Discord RPC connected successfully! Session ID: " + sessionId);
-            
+        String event = payload.optString("t", "");
+        JSONObject data = payload.optJSONObject("d");
+        if (data == null) return;
+        if ("READY".equals(event)) {
+            connected = true;
+            connecting = false;
+            heartbeatAcknowledged = true;
+            Log.i(TAG, "Discord RPC connected");
             mainHandler.post(() -> {
-                if (callback != null) {
-                    callback.onConnected();
-                }
+                if (callback != null) callback.onConnected();
             });
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error handling ready", e);
+            sendPresence();
+        } else if ("PRESENCE_UPDATE".equals(event)) {
+            mainHandler.post(() -> {
+                if (callback != null) callback.onPresenceUpdated();
+            });
         }
     }
-    
-    private void handlePresenceUpdate(JSONObject data) {
-        Log.d(TAG, "Presence update received");
-        mainHandler.post(() -> {
-            if (callback != null) {
-                callback.onPresenceUpdated();
-            }
-        });
-    }
-    
-    private void startHeartbeat() {
-        if (heartbeatExecutor.isShutdown()) {
-            heartbeatExecutor = Executors.newScheduledThreadPool(1);
-        }
-        
-        heartbeatExecutor.scheduleAtFixedRate(() -> {
-            if (connected.get() && webSocket != null && webSocket.isOpen()) {
-                if (!heartbeatAcknowledged) {
-                    Log.w(TAG, "Previous heartbeat not acknowledged, reconnecting...");
-                    reconnect();
-                    return;
-                }
-                
-                sendHeartbeat();
-            }
-        }, 0, heartbeatInterval.get(), TimeUnit.MILLISECONDS);
-    }
-    
-    private void sendHeartbeat() {
+
+    private void restartHeartbeat() {
+        stopHeartbeat();
         try {
-            JSONObject heartbeat = new JSONObject();
-            heartbeat.put("op", 1); // Heartbeat opcode
-            heartbeat.put("d", sequence.get() == 0 ? JSONObject.NULL : sequence.get());
-            
-            Log.d(TAG, "Sending heartbeat, sequence: " + sequence.get());
-            webSocket.send(heartbeat.toString());
-            
-            heartbeatAcknowledged = false;
-            lastHeartbeat = System.currentTimeMillis();
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error sending heartbeat", e);
+            heartbeatFuture = executor.scheduleWithFixedRate(this::sendHeartbeat,
+                    heartbeatInterval, heartbeatInterval, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException ignored) {
         }
     }
-    
-    public void updatePresence(String activity, String details) {
-        currentActivity = activity != null ? activity : "";
-        currentDetails = details != null ? details : "";
-        
-        if (!connected.get()) {
-            Log.d(TAG, "Not connected, caching presence update");
+
+    private void sendHeartbeat() {
+        WebSocket socket = webSocket;
+        if (socket == null || !connected && connecting == false) return;
+        if (!heartbeatAcknowledged) {
+            socket.close(4009, "Heartbeat acknowledgement missed");
             return;
         }
-        
-        executor.execute(() -> {
-            try {
-                Log.d(TAG, "Updating Discord presence: " + activity + " - " + details);
-                
-                JSONObject presence = new JSONObject();
-                presence.put("op", 3); // Presence Update opcode
-                
-                JSONObject data = new JSONObject();
-                data.put("status", "online");
-                data.put("since", 0);
-                data.put("activities", createActivityArray());
-                data.put("afk", false);
-                
-                presence.put("d", data);
-                
-                webSocket.send(presence.toString());
-                
-                Log.i(TAG, "Discord presence updated successfully with image asset");
-                
-                mainHandler.post(() -> {
-                    if (callback != null) {
-                        callback.onPresenceUpdated();
-                    }
-                });
-                
-            } catch (Exception e) {
-                Log.e(TAG, "Error updating presence", e);
-            }
-        });
+        try {
+            heartbeatAcknowledged = false;
+            JSONObject heartbeat = new JSONObject();
+            heartbeat.put("op", 1);
+            long seq = sequence.get();
+            heartbeat.put("d", seq > 0 ? seq : JSONObject.NULL);
+            socket.send(heartbeat.toString());
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to send Discord heartbeat", e);
+        }
     }
-    
-    private void reconnect() {
-        Log.d(TAG, "Reconnecting to Discord RPC...");
-        disconnect();
-        
-        // Wait a bit before reconnecting
-        executor.execute(() -> {
-            try {
-                Thread.sleep(2000);
-                if (shouldReconnect) {
-                    connect();
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        });
+
+    public void updatePresence(String activity, String details) {
+        currentActivity = activity == null ? "" : activity;
+        currentDetails = details == null ? "" : details;
+        if (!connected) return;
+        try {
+            executor.execute(this::sendPresence);
+        } catch (RejectedExecutionException ignored) {
+        }
     }
-    
+
+    private void sendPresence() {
+        WebSocket socket = webSocket;
+        if (socket == null || !connected) return;
+        try {
+            JSONObject presence = new JSONObject();
+            presence.put("op", 3);
+            presence.put("d", buildPresence());
+            socket.send(presence.toString());
+            mainHandler.post(() -> {
+                if (callback != null) callback.onPresenceUpdated();
+            });
+        } catch (Exception e) {
+            Log.e(TAG, "Unable to update Discord presence", e);
+        }
+    }
+
+    private JSONObject buildPresence() throws Exception {
+        JSONObject data = new JSONObject();
+        data.put("status", "online");
+        data.put("since", 0);
+        data.put("afk", false);
+        JSONArray activities = new JSONArray();
+        if (!currentActivity.isEmpty() || !currentDetails.isEmpty()) {
+            JSONObject activity = new JSONObject();
+            activity.put("name", "Xelo Client");
+            activity.put("type", 0);
+            activity.put("application_id", DiscordOAuth.APPLICATION_ID);
+            activity.put("details", currentDetails.isEmpty() ? "Using Xelo Client" : currentDetails);
+            activity.put("state", currentActivity.isEmpty() ? "Best MCPE Client" : currentActivity);
+            JSONObject timestamps = new JSONObject();
+            timestamps.put("start", startTime / 1000L);
+            activity.put("timestamps", timestamps);
+            JSONObject assets = new JSONObject();
+            assets.put("large_image", LARGE_IMAGE);
+            assets.put("large_text", "Xelo Client - Best MCPE Client");
+            activity.put("assets", assets);
+            activities.put(activity);
+        }
+        data.put("activities", activities);
+        return data;
+    }
+
+    private void handleSocketClosed(WebSocket socket, int code) {
+        boolean wasConnected = connected;
+        if (webSocket == socket) webSocket = null;
+        connected = false;
+        connecting = false;
+        stopHeartbeat();
+        if (wasConnected) {
+            mainHandler.post(() -> {
+                if (callback != null) callback.onDisconnected();
+            });
+        }
+        if (shouldReconnect && code != 1000) scheduleReconnect();
+    }
+
+    private void scheduleReconnect() {
+        if (!shouldReconnect || destroyed || reconnectFuture != null) return;
+        try {
+            reconnectFuture = executor.schedule(() -> {
+                reconnectFuture = null;
+                if (shouldReconnect && !destroyed) connect();
+            }, 5, TimeUnit.SECONDS);
+        } catch (RejectedExecutionException ignored) {
+        }
+    }
+
+    private void stopHeartbeat() {
+        if (heartbeatFuture != null) {
+            heartbeatFuture.cancel(false);
+            heartbeatFuture = null;
+        }
+    }
+
     public void disconnect() {
-        Log.d(TAG, "Disconnecting from Discord RPC...");
-        
         shouldReconnect = false;
-        connected.set(false);
-        connecting.set(false);
-        heartbeatAcknowledged = true;
-        
-        if (webSocket != null && webSocket.isOpen()) {
-            webSocket.close();
+        boolean wasConnected = connected;
+        connected = false;
+        connecting = false;
+        stopHeartbeat();
+        if (reconnectFuture != null) {
+            reconnectFuture.cancel(false);
+            reconnectFuture = null;
         }
-        
-        if (heartbeatExecutor != null && !heartbeatExecutor.isShutdown()) {
-            heartbeatExecutor.shutdown();
-            try {
-                if (!heartbeatExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
-                    heartbeatExecutor.shutdownNow();
-                }
-            } catch (InterruptedException e) {
-                heartbeatExecutor.shutdownNow();
-                Thread.currentThread().interrupt();
-            }
+        WebSocket socket = webSocket;
+        webSocket = null;
+        if (socket != null) socket.close(1000, "Client disconnect");
+        if (wasConnected) {
+            mainHandler.post(() -> {
+                if (callback != null) callback.onDisconnected();
+            });
         }
     }
-    
+
     public void destroy() {
+        if (destroyed) return;
+        destroyed = true;
         disconnect();
-        
-        if (executor != null && !executor.isShutdown()) {
-            executor.shutdown();
-            try {
-                if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
-                    executor.shutdownNow();
-                }
-            } catch (InterruptedException e) {
-                executor.shutdownNow();
-                Thread.currentThread().interrupt();
-            }
-        }
+        executor.shutdownNow();
     }
-    
+
+    public void setCredentials(String accessToken, String refreshToken,
+                               long expiresIn, long obtainedAt) {
+        prefs.edit()
+                .putString(KEY_ACCESS_TOKEN, accessToken == null ? "" : accessToken)
+                .putString(KEY_REFRESH_TOKEN, refreshToken == null ? "" : refreshToken)
+                .putLong(KEY_EXPIRES_IN, expiresIn)
+                .putLong(KEY_OBTAINED_AT, obtainedAt)
+                .apply();
+    }
+
     public void setAccessToken(String accessToken) {
-        prefs.edit().putString(KEY_ACCESS_TOKEN, accessToken).apply();
+        prefs.edit().putString(KEY_ACCESS_TOKEN, accessToken == null ? "" : accessToken).apply();
     }
-    
+
     public void setUserId(String userId) {
-        prefs.edit().putString(KEY_USER_ID, userId).apply();
+        prefs.edit().putString(KEY_USER_ID, userId == null ? "" : userId).apply();
     }
-    
+
     public String getAccessToken() {
         return prefs.getString(KEY_ACCESS_TOKEN, null);
     }
-    
+
     public String getUserId() {
         return prefs.getString(KEY_USER_ID, null);
+    }
+
+    public void clearCredentials() {
+        prefs.edit().clear().apply();
+    }
+
+    private void saveTokens(DiscordOAuth.Tokens tokens) {
+        prefs.edit()
+                .putString(KEY_ACCESS_TOKEN, tokens.accessToken)
+                .putString(KEY_REFRESH_TOKEN, tokens.refreshToken)
+                .putLong(KEY_EXPIRES_IN, tokens.expiresIn)
+                .putLong(KEY_OBTAINED_AT, tokens.obtainedAt)
+                .apply();
+    }
+
+    private void notifyError(String error) {
+        mainHandler.post(() -> {
+            if (callback != null) callback.onError(error);
+        });
     }
 }

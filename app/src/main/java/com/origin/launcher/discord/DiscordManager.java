@@ -16,7 +16,10 @@ public class DiscordManager {
     
     private static final String PREFS_NAME = "discord_prefs";
     private static final String KEY_ACCESS_TOKEN = "access_token";
+    private static final String KEY_REFRESH_TOKEN = "refresh_token";
     private static final String KEY_USER_ID = "user_id";
+    private static final String KEY_EXPIRES_IN = "expires_in";
+    private static final String KEY_OBTAINED_AT = "obtained_at";
     private static final String KEY_USERNAME = "username";
     private static final String KEY_DISCRIMINATOR = "discriminator";
     private static final String KEY_AVATAR = "avatar";
@@ -165,6 +168,9 @@ public class DiscordManager {
             Log.d(TAG, "Processing Discord login result");
             if (resultCode == Activity.RESULT_OK && data != null) {
                 String accessToken = data.getStringExtra("access_token");
+                String refreshToken = data.getStringExtra("refresh_token");
+                long expiresIn = data.getLongExtra("expires_in", 0L);
+                long obtainedAt = data.getLongExtra("obtained_at", System.currentTimeMillis());
                 String userId = data.getStringExtra("user_id");
                 String username = data.getStringExtra("username");
                 String discriminator = data.getStringExtra("discriminator");
@@ -180,6 +186,9 @@ public class DiscordManager {
                     // Save user info
                     SharedPreferences.Editor editor = prefs.edit();
                     editor.putString(KEY_ACCESS_TOKEN, accessToken);
+                    editor.putString(KEY_REFRESH_TOKEN, refreshToken != null ? refreshToken : "");
+                    editor.putLong(KEY_EXPIRES_IN, expiresIn);
+                    editor.putLong(KEY_OBTAINED_AT, obtainedAt);
                     editor.putString(KEY_USER_ID, userId);
                     editor.putString(KEY_USERNAME, username);
                     editor.putString(KEY_DISCRIMINATOR, discriminator != null ? discriminator : "0");
@@ -188,8 +197,8 @@ public class DiscordManager {
                     
                     Log.d(TAG, "User data saved successfully: " + saved);
                     
-                    // Set access token for RPC
-                    discordRPC.setAccessToken(accessToken);
+                    // Store the OAuth tokens used by the Gateway RPC connection.
+                    discordRPC.setCredentials(accessToken, refreshToken, expiresIn, obtainedAt);
                     discordRPC.setUserId(userId);
                     
                     DiscordUser user = new DiscordUser(userId, username, discriminator, avatar);
@@ -257,56 +266,14 @@ public class DiscordManager {
     }
     
     public void logout() {
-        // Stop RPC first
+        // Stop RPC and remove both copies of the OAuth credentials.
         stopRPC();
-        
-        // Clear WebView data (similar to your friend's approach)
-        executor.execute(() -> {
-            try {
-                clearDiscordWebViewData();
-            } catch (Exception e) {
-                Log.w(TAG, "Error clearing WebView data: " + e.getMessage());
-            }
-            
-            // Clear all stored data
-            prefs.edit().clear().commit(); // Use commit() for immediate clear
-            
-            Log.i(TAG, "Discord logout successful");
-            mainHandler.post(() -> {
-                if (callback != null) {
-                    callback.onLogout();
-                }
-            });
+        discordRPC.clearCredentials();
+        prefs.edit().clear().apply();
+        Log.i(TAG, "Discord logout successful");
+        mainHandler.post(() -> {
+            if (callback != null) callback.onLogout();
         });
-    }
-    
-    private void clearDiscordWebViewData() {
-        try {
-            // Clear WebView storage (similar to your friend's logout method)
-            java.io.File webViewDir = new java.io.File(context.getFilesDir().getParentFile(), "app_webview");
-            java.io.File cacheDir = new java.io.File(context.getFilesDir().getParentFile(), "cache");
-            java.io.File sharedPrefsDir = new java.io.File(context.getFilesDir().getParentFile(), "shared_prefs");
-            
-            deleteRecursively(webViewDir);
-            deleteRecursively(cacheDir);
-            // Don't delete all shared prefs, just Discord-related ones
-            // deleteRecursively(sharedPrefsDir);
-            
-        } catch (Exception e) {
-            Log.w(TAG, "Error clearing WebView data", e);
-        }
-    }
-    
-    private boolean deleteRecursively(java.io.File dir) {
-        if (dir != null && dir.isDirectory()) {
-            java.io.File[] children = dir.listFiles();
-            if (children != null) {
-                for (java.io.File child : children) {
-                    deleteRecursively(child);
-                }
-            }
-        }
-        return dir != null && dir.delete();
     }
     
     public void destroy() {
