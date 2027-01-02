@@ -57,6 +57,7 @@ public class ModMenuOverlay extends BaseOverlayButton {
     @Override
     protected void onButtonClick() {
         if (dialog != null && dialog.isShowing()) {
+            dialog.playNormalClick();
             dialog.hide();
             return;
         }

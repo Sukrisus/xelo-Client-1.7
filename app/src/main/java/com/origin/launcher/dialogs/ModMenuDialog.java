@@ -534,9 +534,9 @@ public class ModMenuDialog {
     }
 
     private void openModuleSettings(String modId) {
+        playNormalClick();
         if (!hasModuleSettings(modId) || moduleSettingsContainer == null
                 || settingsTransitionRunning || tabTransitionRunning) return;
-        playNormalClick();
         animateSettingsTransition(true, modId);
     }
 
