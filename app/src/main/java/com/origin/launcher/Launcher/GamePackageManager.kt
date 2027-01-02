@@ -358,14 +358,14 @@ class GamePackageManager private constructor(private val context: Context, priva
     private external fun linkRuntime(libraryPath: String)
     private external fun redirectAllocator(libraryName: String)
 
-    private val bundledTelemetryPath by lazy {
+    private val bundledTelemetryPathValue by lazy {
         if (experimentalGxCoreEnabled && usesRuntimeBootstrap()) {
             gxcoreLibraryPath("libmaesdk.so")
         } else {
             null
         }
     }
-    private val bundledMediaPath by lazy {
+    private val bundledMediaPathValue by lazy {
         if (experimentalGxCoreEnabled && usesRuntimeBootstrap()) {
             gxcoreLibraryPath("libMediaDecoders_Android.so")
         } else {
@@ -373,8 +373,8 @@ class GamePackageManager private constructor(private val context: Context, priva
         }
     }
 
-    fun getBundledTelemetryPath(): String? = bundledTelemetryPath
-    fun getBundledMediaPath(): String? = bundledMediaPath
+    fun getBundledTelemetryPath(): String? = bundledTelemetryPathValue
+    fun getBundledMediaPath(): String? = bundledMediaPathValue
 
     private fun gxcoreLibraryPath(fileName: String): String {
         val directory = File(context.codeCacheDir, "gxcore-runtime")
