@@ -354,7 +354,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             Log.i(TAG, "Screen state hud=" + currentHudOpen + " pause=" + currentPauseOpen
                     + " display=" + displayVisible + " overlays=" + overlays.size());
         }
-        modManager.setNativeRenderSuspension(
+        modManager.setNativeRenderSuspended(
                 !displayVisible || modMenuOpen || customizeOpen);
 
         if (!displayVisible || modMenuOpen || customizeOpen) {
@@ -434,7 +434,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         boolean displayVisible = XeloCore.shouldShowDisplayModules(
                 screenHudOpen, screenPauseOpen);
         screenDisplayVisible = displayVisible;
-        modManager.setNativeRenderSuspension(!displayVisible || modMenuOpen || customizeOpen);
+        modManager.setNativeRenderSuspended(!displayVisible || modMenuOpen || customizeOpen);
         return displayVisible;
     }
 
