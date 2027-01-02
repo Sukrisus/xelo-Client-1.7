@@ -24,98 +24,74 @@ open class MinecraftActivity : MainActivity() {
     private var modStateReceiver: BroadcastReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        var launchFailed = false
-        var superCalled = false
         try {
-            try {
-                val versionDir = intent.getStringExtra("MC_PATH")
-                val versionCode = intent.getStringExtra("MINECRAFT_VERSION") ?: ""
-                val versionDirName = intent.getStringExtra("MINECRAFT_VERSION_DIR") ?: ""
-                val isInstalled = intent.getBooleanExtra("IS_INSTALLED", false)
-                val isIsolated = FeatureSettings.getInstance().isVersionIsolationEnabled()
+            val versionDir = intent.getStringExtra("MC_PATH")
+            val versionCode = intent.getStringExtra("MINECRAFT_VERSION") ?: ""
+            val versionDirName = intent.getStringExtra("MINECRAFT_VERSION_DIR") ?: ""
+            val isInstalled = intent.getBooleanExtra("IS_INSTALLED", false)
+            val isIsolated = FeatureSettings.getInstance().isVersionIsolationEnabled()
 
-                val version = intent.getParcelableExtra<GameVersion>("GAME_VERSION") ?: if (isIsolated && !versionDir.isNullOrEmpty()) {
-                    GameVersion(
-                        versionDirName,
-                        versionCode,
-                        versionCode,
-                        File(versionDir),
-                        isInstalled,
-                        MinecraftLauncher.MC_PACKAGE_NAME,
-                        ""
-                    )
-                } else if (!versionCode.isNullOrEmpty()) {
-                    GameVersion(
-                        versionDirName,
-                        versionCode,
-                        versionCode,
-                        File(versionDir ?: ""),
-                        true,
-                        MinecraftLauncher.MC_PACKAGE_NAME,
-                        ""
-                    )
-                } else {
-                    null
-                }
-
-                gameManager = GamePackageManager.getInstance(applicationContext, version)
-                Log.d(
-                    TAG,
-                    "Minecraft launch selected version=${version?.versionCode ?: "installed"}, " +
-                        "package=${gameManager.getPackageContext().packageName}, " +
-                        "runtimeBootstrap=${gameManager.usesRuntimeBootstrap()}"
+            val version = intent.getParcelableExtra<GameVersion>("GAME_VERSION") ?: if (isIsolated && !versionDir.isNullOrEmpty()) {
+                GameVersion(
+                    versionDirName,
+                    versionCode,
+                    versionCode,
+                    File(versionDir),
+                    isInstalled,
+                    MinecraftLauncher.MC_PACKAGE_NAME,
+                    ""
                 )
+            } else if (!versionCode.isNullOrEmpty()) {
+                GameVersion(
+                    versionDirName,
+                    versionCode,
+                    versionCode,
+                    File(versionDir ?: ""),
+                    true,
+                    MinecraftLauncher.MC_PACKAGE_NAME,
+                    ""
+                )
+            } else {
+                null
+            }
 
-                if (gameManager.usesRuntimeBootstrap()) {
-                    com.google.android.gms.games.PlayGamesSdk.initialize(applicationContext)
-                    gameManager.loadModernRuntime()
-                } else {
-                    gameManager.loadLibrary("c++_shared")
-                }
+            gameManager = GamePackageManager.getInstance(applicationContext, version)
 
-                try {
-                    System.loadLibrary("preloader")
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to load preloader: ${e.message}")
-                }
+            if (gameManager.usesRuntimeBootstrap()) {
+                com.google.android.gms.games.PlayGamesSdk.initialize(applicationContext)
+                gameManager.loadModernRuntime()
+            } else {
+                gameManager.loadLibrary("c++_shared")
+            }
 
-                if (!gameManager.usesRuntimeBootstrap() && !gameManager.loadLibrary("minecraftpe")) {
-                    throw RuntimeException("Failed to load libminecraftpe.so")
-                }
-                NativeModRuntime.setGameProcessReady(true)
-                // Install pause/HUD hooks before the first overlay is created. Native
-                // resolution fails closed on builds without a unique signature match.
-                com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.PauseScreenHook.initialize()
+            try {
+                System.loadLibrary("preloader")
             } catch (e: Exception) {
-                Log.e(TAG, "Minecraft launch setup failed", e)
-                NativeModRuntime.setGameProcessReady(false)
-                Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
-                launchFailed = true
-            } catch (e: LinkageError) {
-                Log.e(TAG, "Minecraft native launch setup failed", e)
-                NativeModRuntime.setGameProcessReady(false)
-                Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
-                launchFailed = true
+                Log.w(TAG, "Failed to load preloader: ${e.message}")
             }
 
-            if (!launchFailed) {
-                com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(this).applySkinLayers()
+            if (!gameManager.usesRuntimeBootstrap() && !gameManager.loadLibrary("minecraftpe")) {
+                throw RuntimeException("Failed to load libminecraftpe.so")
             }
-            // Android requires this exactly once, including failed native setup.
-            superCalled = true
-            super.onCreate(savedInstanceState)
-            if (launchFailed) {
-                finish()
-                return
-            }
-            modStateReceiver = ModStateSync.register(applicationContext)
-            MinecraftActivityState.onCreated(this)
-        } finally {
-            if (!superCalled) {
-                superCalled = true
-                super.onCreate(savedInstanceState)
-            }
+            NativeModRuntime.setGameProcessReady(true)
+            // Install pause/HUD hooks before the first overlay is created. Native
+            // resolution fails closed on builds without a unique signature match.
+            com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.PauseScreenHook.initialize()
+        } catch (e: Exception) {
+            NativeModRuntime.setGameProcessReady(false)
+            Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        } catch (e: LinkageError) {
+            NativeModRuntime.setGameProcessReady(false)
+            Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
+            finish()
+            return
         }
+        com.origin.launcher.Launcher.inbuilt.manager.InbuiltModManager.getInstance(this).applySkinLayers()
+        super.onCreate(savedInstanceState)
+        modStateReceiver = ModStateSync.register(applicationContext)
+        MinecraftActivityState.onCreated(this)
     }
 
     private fun startInbuiltModServices() {

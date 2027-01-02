@@ -215,5 +215,4 @@ main menu first</string>
     <string name="curseforge_project_page">Project page</string>
     <string name="curseforge_manual_download">For a manual download, open the CurseForge page for this project and choose a Bedrock resource file.</string>
     <string name="curseforge_ok">OK</string>
-    <string name="invalid_license_detected_toast">Non-genuine Minecraft detected. Ensure Minecraft is from Google Play Store</string>
 </resources>

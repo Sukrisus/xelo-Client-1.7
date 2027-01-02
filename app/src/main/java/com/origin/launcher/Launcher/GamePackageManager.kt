@@ -7,13 +7,10 @@ import android.content.res.AssetManager
 import android.os.Build
 import android.util.Log
 import com.origin.launcher.versions.GameVersion
-import org.levimc.launcher.util.NativeBridgeHelper
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.zip.ZipFile
 import android.annotation.SuppressLint
 
@@ -43,14 +40,6 @@ class GamePackageManager private constructor(private val context: Context, priva
     // These libraries have no C++ dependency and can be registered before linking the game.
     private val modernGameLibs = arrayOf("libfmod.so", "libPlayFabMultiplayer.so",
         "libMediaDecoders_Android.so", "libminecraftpe.so")
-    // This PR is an opt-in experimental test build; legacy launches keep their loader.
-    private val experimentalGxCoreEnabled = true
-    // gxcore resolves this library beside libminecraftpe.so during graph setup.
-    private val modernExtractLibs = if (experimentalGxCoreEnabled) {
-        modernGameLibs + "libMallocRedirect.so"
-    } else {
-        modernGameLibs
-    }
 
     private var runtimeVersion: String? = version?.versionCode
     fun usesRuntimeBootstrap() = RuntimeCompatibility.usesRuntimeBootstrap(runtimeVersion)
@@ -80,7 +69,7 @@ class GamePackageManager private constructor(private val context: Context, priva
             applicationInfo = packageContext.applicationInfo
             nativeLibDir = if (usesRuntimeBootstrap()) {
                 val installedDir = File(applicationInfo.nativeLibraryDir)
-                if (modernExtractLibs.all { File(installedDir, it).isFile }) {
+                if (modernGameLibs.all { File(installedDir, it).isFile }) {
                     installedDir.absolutePath
                 } else {
                     val info = context.packageManager.getPackageInfo(packageName, 0)
@@ -129,7 +118,7 @@ class GamePackageManager private constructor(private val context: Context, priva
     private fun extractLibraries() {
         val outputDir = File(nativeLibDir)
         if (usesRuntimeBootstrap() && outputDir == File(packageContext.applicationInfo.nativeLibraryDir)
-            && modernExtractLibs.all { File(outputDir, it).isFile }) return
+            && modernGameLibs.all { File(outputDir, it).isFile }) return
         if (!outputDir.exists()) {
             outputDir.mkdirs()
         }
@@ -178,7 +167,7 @@ class GamePackageManager private constructor(private val context: Context, priva
             return
         }
 
-        (if (usesRuntimeBootstrap()) modernExtractLibs else requiredLibs).forEach { lib ->
+        (if (usesRuntimeBootstrap()) modernGameLibs else requiredLibs).forEach { lib ->
             val srcFile = File(source, lib)
             val dstFile = File(destDir, lib)
             if (srcFile.exists() && srcFile.length() > 0) {
@@ -207,7 +196,7 @@ class GamePackageManager private constructor(private val context: Context, priva
         try {
             ZipFile(apkPath).use { zip ->
                 val abiPath = "lib/$abi"
-                (if (usesRuntimeBootstrap()) modernExtractLibs else requiredLibs).forEach { lib ->
+                (if (usesRuntimeBootstrap()) modernGameLibs else requiredLibs).forEach { lib ->
                     val entry = zip.getEntry("$abiPath/$lib")
                     if (entry == null) {
                         return@forEach
@@ -237,7 +226,7 @@ class GamePackageManager private constructor(private val context: Context, priva
     }
 
     private fun verifyLibraries(dir: File) {
-        val missing = (if (usesRuntimeBootstrap()) modernExtractLibs else requiredLibs).filterNot {
+        val missing = (if (usesRuntimeBootstrap()) modernGameLibs else requiredLibs).filterNot {
             File(dir, it).let { f -> f.exists() && f.length() > 0 }
         }
         if (missing.isNotEmpty()) {
@@ -358,135 +347,13 @@ class GamePackageManager private constructor(private val context: Context, priva
     private external fun linkRuntime(libraryPath: String)
     private external fun redirectAllocator(libraryName: String)
 
-    private val bundledTelemetryPath by lazy {
-        if (experimentalGxCoreEnabled && usesRuntimeBootstrap()) {
-            gxcoreLibraryPath("libmaesdk.so")
-        } else {
-            null
-        }
-    }
-    private val bundledMediaPath by lazy {
-        if (experimentalGxCoreEnabled && usesRuntimeBootstrap()) {
-            gxcoreLibraryPath("libMediaDecoders_Android.so")
-        } else {
-            null
-        }
-    }
-
-    fun getBundledTelemetryPath(): String? = bundledTelemetryPath
-    fun getBundledMediaPath(): String? = bundledMediaPath
-
-    private fun gxcoreLibraryPath(fileName: String): String {
-        val directory = File(context.codeCacheDir, "gxcore-runtime")
-        val target = File(directory, fileName)
-        if (target.isFile && target.length() > 0 && !target.canWrite()) {
-            return target.absolutePath
-        }
-        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
-            throw IOException("Unable to create the gxcore library cache")
-        }
-
-        val bundle = File(context.applicationInfo.nativeLibraryDir, "libgxcore.so")
-        if (!bundle.isFile || bundle.length() == 0L) {
-            throw IOException("Experimental libgxcore.so is missing from ${context.applicationInfo.nativeLibraryDir}")
-        }
-        val staged = File.createTempFile(fileName, ".tmp", directory)
-        try {
-            GxCoreLibraryBundle.extract(bundle, fileName, staged)
-            if (!staged.setReadOnly()) {
-                throw IOException("Unable to make $fileName from libgxcore.so read-only")
-            }
-            Files.move(
-                staged.toPath(),
-                target.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING
-            )
-        } finally {
-            staged.delete()
-        }
-        return target.absolutePath
-    }
-
-    private fun ensureExperimentalRuntimeLibraries() {
-        val target = File(nativeLibDir, "libMallocRedirect.so")
-        if (!target.isFile || target.length() == 0L) {
-            val bundled = File(context.applicationInfo.nativeLibraryDir, "libMallocRedirect.so")
-            if (!bundled.isFile || bundled.length() == 0L) {
-                throw IllegalStateException(
-                    "libMallocRedirect.so is missing from the Minecraft cache and Xelo's native library directory"
-                )
-            }
-            target.parentFile?.mkdirs()
-            bundled.copyTo(target, overwrite = true)
-            target.setReadable(true)
-            target.setExecutable(true)
-            Log.d(TAG, "Staged experimental allocator library at ${target.absolutePath}")
-        }
-        // gxcore resolves this bare soname itself, so make its selected image
-        // available before the native runtime call, even when it was already staged.
-        linkRuntime(target.absolutePath)
-        System.load(target.absolutePath)
-    }
-
     fun loadModernRuntime() {
         val protectedLib = File(nativeLibDir, "libpairipcore.so")
-        Log.d(
-            TAG,
-            "Modern runtime bootstrap nativeLibDir=$nativeLibDir " +
-                "pairipcorePresent=${protectedLib.isFile} " +
-                "minecraftPresent=${File(nativeLibDir, "libminecraftpe.so").isFile} " +
-                "experimentalGxCore=$experimentalGxCoreEnabled"
-        )
         if (protectedLib.isFile) {
             throw IllegalStateException(
                 "This installed Minecraft build includes libpairipcore.so protection and cannot be launched directly by Xelo Client."
             )
         }
-        if (experimentalGxCoreEnabled) {
-            loadModernRuntimeWithGxCore()
-            return
-        }
-        loadModernRuntimeLegacy()
-    }
-
-    private fun loadModernRuntimeWithGxCore() {
-        // linkRuntime is implemented by runtimebootstrap and must be registered
-        // before the allocator image is staged or gxcore is entered.
-        System.loadLibrary("runtimebootstrap")
-        ensureExperimentalRuntimeLibraries()
-        val minecraftPath = File(nativeLibDir, "libminecraftpe.so").absolutePath
-        val telemetryPath = getBundledTelemetryPath()
-        Log.d(
-            TAG,
-            "Loading experimental gxcore runtime minecraft=$minecraftPath telemetry=$telemetryPath"
-        )
-        // This must precede every Xelo load of libminecraftpe.so. gxcore performs
-        // the allocator/dependency graph setup and rejects an already-loaded game.
-        NativeBridgeHelper.loadMinecraftRuntime(minecraftPath, telemetryPath)
-
-        // Match Levi's post-graph initialization: HttpClient, PlayFab, then
-        // the telemetry/media images embedded in gxcore. Do not load a second
-        // libmaesdk.so from Xelo's own native-library directory.
-        System.loadLibrary("HttpClient.Android")
-        System.loadLibrary("PlayFabMultiplayer")
-        telemetryPath?.let { System.load(it) }
-        val mediaPath = getBundledMediaPath()
-        if (mediaPath != null) System.load(mediaPath)
-        for (lib in arrayOf("libfmod.so", "libMallocRedirect.so", "libminecraftpe.so")) {
-            val file = File(nativeLibDir, lib)
-            if (!file.isFile || file.length() == 0L) {
-                throw IllegalStateException("Missing experimental runtime library: ${file.absolutePath}")
-            }
-            System.load(file.absolutePath)
-            Log.d(TAG, "Loaded experimental runtime library $lib")
-        }
-        if (!NativeBridgeHelper.bootstrapGxCore()) {
-            Log.w(TAG, "Experimental gxcore bootstrap failed; continuing without Discord presence")
-        }
-    }
-
-    private fun loadModernRuntimeLegacy() {
         System.loadLibrary("runtimebootstrap")
         // Load libMallocRedirect.so globally before any library that pulls in libc++_shared.so
         // (such as libPlayFabMultiplayer.so -> libHttpClient.Android.so -> libc++_shared.so),

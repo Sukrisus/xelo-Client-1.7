@@ -101,8 +101,6 @@ repositories {
 }
 
 dependencies {
-    // Experimental gxcore test build. This supplied SDK is newer than Levi CI's pin.
-    implementation files('libs/discord_partner_sdk.aar')
     implementation project(':minecraft')
     implementation 'com.google.android.gms:play-services-games-v2:21.0.0'
     implementation project(':minecraft-msftauth')
