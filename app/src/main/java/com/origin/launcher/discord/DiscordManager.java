@@ -8,8 +8,7 @@ import android.app.Activity;
 import android.os.Handler;
 import android.os.Looper;
 import androidx.fragment.app.Fragment;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import com.discord.socialsdk.DiscordSocialSdkInit;
 
 public class DiscordManager {
     private static final String TAG = "DiscordManager";
@@ -25,9 +24,9 @@ public class DiscordManager {
     private static final String KEY_AVATAR = "avatar";
     
     private Context context;
-    private Fragment fragment; // Add fragment reference for startActivityForResult
+    private Activity loginActivity;
+    private Fragment fragment; // Add fragment reference for optional legacy account linking
     private SharedPreferences prefs;
-    private ExecutorService executor;
     private Handler mainHandler;
     private DiscordLoginCallback callback;
     private DiscordRPC discordRPC;
@@ -60,11 +59,16 @@ public class DiscordManager {
     }
     
     public DiscordManager(Context context) {
-        this.context = context;
-        this.prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        this.executor = Executors.newSingleThreadExecutor();
+        // The Social SDK needs the current Activity before its native client is
+        // created. Keep only the application context after initializing it.
+        if (context instanceof Activity) {
+            initializeDiscord((Activity) context);
+        }
+        Context applicationContext = context.getApplicationContext();
+        this.context = applicationContext == null ? context : applicationContext;
+        this.prefs = this.context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         this.mainHandler = new Handler(Looper.getMainLooper());
-        this.discordRPC = new DiscordRPC(context);
+        this.discordRPC = new DiscordRPC(this.context);
         this.discordRPC.setCallback(new DiscordRPC.DiscordRPCCallback() {
             @Override
             public void onConnected() {
@@ -90,6 +94,9 @@ public class DiscordManager {
             public void onError(String error) {
                 Log.e(TAG, "Discord RPC error: " + error);
                 rpcConnected = false;
+                mainHandler.post(() -> {
+                    if (callback != null) callback.onRPCDisconnected();
+                });
             }
             
             @Override
@@ -99,6 +106,19 @@ public class DiscordManager {
         });
     }
     
+    /** Refreshes the SDK's Activity reference after configuration changes. */
+    public void initializeDiscord(Activity activity) {
+        if (activity == null) return;
+        loginActivity = activity;
+        try {
+            if (DiscordSocialSdkInit.getEngineActivity() != activity) {
+                DiscordSocialSdkInit.setEngineActivity(activity);
+            }
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Unable to initialize Discord Social SDK", error);
+        }
+    }
+
     public void setCallback(DiscordLoginCallback callback) {
         this.callback = callback;
     }
@@ -113,6 +133,10 @@ public class DiscordManager {
     
     public boolean isRPCConnected() {
         return rpcConnected;
+    }
+
+    public boolean isRPCConnecting() {
+        return discordRPC.isConnecting();
     }
     
     public DiscordUser getCurrentUser() {
@@ -141,10 +165,10 @@ public class DiscordManager {
             }
         }
         
-        // Fallback to Activity if Fragment not available
-        if (context instanceof Activity) {
+        // Fallback to the current Activity if Fragment not available.
+        if (loginActivity != null) {
             try {
-                Activity activity = (Activity) context;
+                Activity activity = loginActivity;
                 Intent intent = new Intent(activity, DiscordLoginActivity.class);
                 Log.d(TAG, "Starting DiscordLoginActivity via Activity");
                 activity.startActivityForResult(intent, DiscordLoginActivity.DISCORD_LOGIN_REQUEST_CODE);
@@ -197,10 +221,8 @@ public class DiscordManager {
                     
                     Log.d(TAG, "User data saved successfully: " + saved);
                     
-                    // Store the OAuth tokens used by the Gateway RPC connection.
-                    discordRPC.setCredentials(accessToken, refreshToken, expiresIn, obtainedAt);
-                    discordRPC.setUserId(userId);
-                    
+                    // OAuth is only retained for the optional legacy account-linking
+                    // flow. Rich Presence itself uses direct RPC and needs no token.
                     DiscordUser user = new DiscordUser(userId, username, discriminator, avatar);
                     
                     if (callback != null) {
@@ -235,24 +257,9 @@ public class DiscordManager {
     }
     
     public void startRPC() {
-        if (!isLoggedIn()) {
-            Log.w(TAG, "Cannot start RPC: not logged in");
-            return;
-        }
-
-        // Older saved logins only have credentials in discord_prefs. Copy them
-        // once, but never overwrite a newer token refreshed by DiscordRPC.
-        String rpcToken = discordRPC.getAccessToken();
-        if (rpcToken == null || rpcToken.isEmpty()) {
-            discordRPC.setCredentials(
-                    prefs.getString(KEY_ACCESS_TOKEN, ""),
-                    prefs.getString(KEY_REFRESH_TOKEN, ""),
-                    prefs.getLong(KEY_EXPIRES_IN, 0L),
-                    prefs.getLong(KEY_OBTAINED_AT, 0L));
-            discordRPC.setUserId(prefs.getString(KEY_USER_ID, ""));
-        }
-        
-        Log.d(TAG, "Starting Discord RPC connection");
+        // Direct Android RPC does not require Xelo OAuth credentials. In
+        // particular, do not redirect to DiscordLoginActivity here.
+        Log.d(TAG, "Starting direct Discord RPC without OAuth");
         discordRPC.connect();
     }
     
@@ -262,25 +269,15 @@ public class DiscordManager {
     }
     
     public void updatePresence(String activity, String details) {
-        if (!isLoggedIn()) {
-            Log.d(TAG, "Cannot update presence: not logged in");
-            return;
-        }
-        
-        if (!rpcConnected) {
-            Log.d(TAG, "RPC not connected, attempting to connect...");
-            startRPC();
-        }
-        
-        // DiscordRPC retains this value and sends it as soon as READY arrives.
+        // DiscordRPC starts the direct transport if necessary and retains the
+        // latest values until the first successful presence callback.
         Log.d(TAG, "Updating Discord presence: " + activity + " - " + details);
         discordRPC.updatePresence(activity, details);
     }
     
     public void logout() {
-        // Stop RPC and remove both copies of the OAuth credentials.
+        // Stop direct presence and remove only the optional legacy OAuth data.
         stopRPC();
-        discordRPC.clearCredentials();
         prefs.edit().clear().apply();
         Log.i(TAG, "Discord logout successful");
         mainHandler.post(() -> {
@@ -295,17 +292,6 @@ public class DiscordManager {
             discordRPC.destroy();
         }
         
-        if (executor != null && !executor.isShutdown()) {
-            executor.shutdown();
-            try {
-                if (!executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
-                    executor.shutdownNow();
-                }
-            } catch (InterruptedException e) {
-                executor.shutdownNow();
-                Thread.currentThread().interrupt();
-            }
-        }
     }
     
     public DiscordRPC getDiscordRPC() {

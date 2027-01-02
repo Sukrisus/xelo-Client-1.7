@@ -47,15 +47,15 @@ public class DiscordRPCHelper {
      * @param details Additional details (e.g., "Survival Mode", "World: My World")
      */
     public void updatePresence(String activity, String details) {
-        if (discordRPC != null && discordRPC.isConnected()) {
-            discordRPC.updatePresence(activity, details);
-            Log.d(TAG, "Updated Discord presence: " + activity + " - " + details);
-        } else if (discordManager != null && discordManager.isLoggedIn()) {
-            // The manager caches the latest activity while the gateway is connecting.
+        if (discordManager != null) {
+            // Direct RPC starts on demand and does not require an OAuth login.
             discordManager.updatePresence(activity, details);
             Log.d(TAG, "Updated Discord presence via manager: " + activity + " - " + details);
+        } else if (discordRPC != null) {
+            discordRPC.updatePresence(activity, details);
+            Log.d(TAG, "Updated Discord presence: " + activity + " - " + details);
         } else {
-            Log.d(TAG, "Cannot update presence: Discord not connected or RPC not active");
+            Log.d(TAG, "Discord RPC has not been initialized");
         }
     }
     
@@ -88,8 +88,8 @@ public class DiscordRPCHelper {
      * Check if Discord RPC is available
      */
     public boolean isRPCAvailable() {
-        return (discordRPC != null && discordRPC.isConnected()) || 
-               (discordManager != null && discordManager.isLoggedIn() && discordManager.isRPCConnected());
+        return (discordRPC != null && discordRPC.isConnected())
+               || (discordManager != null && discordManager.isRPCConnected());
     }
     
     /**

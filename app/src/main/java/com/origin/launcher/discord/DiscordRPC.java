@@ -1,39 +1,38 @@
 package com.origin.launcher.discord;
 
-import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
-
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
-import okhttp3.WebSocket;
-import okhttp3.WebSocketListener;
-
-/** Discord Gateway rich-presence connection using the OAuth token from DiscordOAuth. */
+/**
+ * Discord Rich Presence over the Social SDK's direct Android RPC transport.
+ *
+ * <p>This class deliberately does not use OAuth, Discord Gateway, or
+ * {@code Client::Connect}. The native client is configured with an application
+ * ID and updates presence through the Discord app's local RPC service. The
+ * Discord app must therefore already be installed and signed in, but Xelo does
+ * not need to show its account-linking screen.</p>
+ */
 public class DiscordRPC {
     private static final String TAG = "DiscordRPC";
-    private static final String GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
-    private static final String PREFS_NAME = "discord_rpc_prefs";
-    private static final String KEY_ACCESS_TOKEN = "access_token";
-    private static final String KEY_REFRESH_TOKEN = "refresh_token";
-    private static final String KEY_USER_ID = "user_id";
-    private static final String KEY_EXPIRES_IN = "expires_in";
-    private static final String KEY_OBTAINED_AT = "obtained_at";
+    private static final long APPLICATION_ID = 1403634750559752296L;
+    private static final long CALLBACK_INTERVAL_MS = 100L;
+    private static final long CONNECT_TIMEOUT_MS = 10000L;
+    private static final long RECONNECT_DELAY_MS = 5000L;
     private static final String DEFAULT_ACTIVITY = "Using Xelo Client";
     private static final String DEFAULT_DETAILS = "In launcher";
+
+    private static final String NATIVE_LOAD_ERROR = loadNativeLibrary();
+
+    private static String loadNativeLibrary() {
+        try {
+            System.loadLibrary("xelo_discord");
+            return null;
+        } catch (UnsatisfiedLinkError error) {
+            Log.e(TAG, "Unable to load the Discord RPC native library", error);
+            return error.getMessage() == null ? "native library unavailable" : error.getMessage();
+        }
+    }
 
     public interface DiscordRPCCallback {
         void onConnected();
@@ -42,40 +41,67 @@ public class DiscordRPC {
         void onPresenceUpdated();
     }
 
-    private final SharedPreferences prefs;
-    private final OkHttpClient httpClient;
-    private final ScheduledExecutorService executor;
     private final Handler mainHandler;
-    private final AtomicLong sequence = new AtomicLong(0);
 
-    private volatile WebSocket webSocket;
-    private DiscordRPCCallback callback;
+    private volatile DiscordRPCCallback callback;
     private volatile boolean connected;
     private volatile boolean connecting;
-    private volatile boolean shouldReconnect = true;
     private volatile boolean destroyed;
-    private volatile boolean heartbeatAcknowledged = true;
-    private volatile long heartbeatInterval = 41250L;
-    private volatile String sessionId = "";
-    private ScheduledFuture<?> heartbeatFuture;
-    private ScheduledFuture<?> reconnectFuture;
+    private volatile boolean shouldReconnect = true;
+    private volatile long nativeHandle;
     private volatile String currentActivity = DEFAULT_ACTIVITY;
     private volatile String currentDetails = DEFAULT_DETAILS;
-    private final long startTime = System.currentTimeMillis();
 
-    public DiscordRPC(Context context) {
-        Context appContext = context.getApplicationContext();
-        prefs = (appContext == null ? context : appContext)
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        httpClient = new OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
-                .build();
-        executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "DiscordRpc");
-            thread.setDaemon(true);
-            return thread;
-        });
+    // These flags are only touched on the main thread.
+    private boolean callbackPumpScheduled;
+    private boolean connectTimeoutScheduled;
+    private boolean reconnectScheduled;
+
+    private final Runnable callbackPump = new Runnable() {
+        @Override
+        public void run() {
+            callbackPumpScheduled = false;
+            if (destroyed) return;
+            long handle = nativeHandle;
+            if (handle == 0) return;
+            try {
+                nativeRunCallbacks(handle);
+            } catch (Throwable error) {
+                Log.e(TAG, "Discord RPC callback pump failed", error);
+                failNative(handle, "Discord RPC callback pump failed");
+                return;
+            }
+            if (!destroyed && nativeHandle == handle) {
+                callbackPumpScheduled = true;
+                mainHandler.postDelayed(this, CALLBACK_INTERVAL_MS);
+            }
+        }
+    };
+
+    private final Runnable connectTimeout = new Runnable() {
+        @Override
+        public void run() {
+            connectTimeoutScheduled = false;
+            if (destroyed || !connecting) return;
+            failNative(nativeHandle,
+                    "Discord Rich Presence is unavailable. Install Discord and sign in to the Discord app.");
+        }
+    };
+
+    private final Runnable reconnect = new Runnable() {
+        @Override
+        public void run() {
+            reconnectScheduled = false;
+            if (!destroyed && shouldReconnect) connect();
+        }
+    };
+
+    public DiscordRPC(android.content.Context context) {
+        // Keep the constructor compatible with the existing manager while
+        // making it explicit that no OAuth preferences are needed here.
+        if (context == null) {
+            throw new IllegalArgumentException("Context is required");
+        }
         mainHandler = new Handler(Looper.getMainLooper());
     }
 
@@ -84,361 +110,210 @@ public class DiscordRPC {
     }
 
     public boolean isConnected() {
-        return connected;
+        return connected && !destroyed;
     }
 
+    public boolean isConnecting() {
+        return connecting && !destroyed;
+    }
+
+    /** Starts direct RPC without checking for or requesting an OAuth token. */
     public void connect() {
         if (destroyed || connected || connecting) return;
-        String token = prefs.getString(KEY_ACCESS_TOKEN, null);
-        if (token == null || token.isEmpty()) {
-            notifyError("No access token available. Please log in to Discord again.");
+        if (NATIVE_LOAD_ERROR != null) {
+            notifyError("Discord Rich Presence is unavailable: " + NATIVE_LOAD_ERROR);
             return;
         }
-        final String initialToken = token;
-        connecting = true;
-        shouldReconnect = true;
-        try {
-            executor.execute(() -> {
-                try {
-                    String refreshedToken = refreshIfNeeded(initialToken);
-                    if (refreshedToken == null || refreshedToken.isEmpty()) {
-                        connecting = false;
-                        notifyError("Discord session expired. Please log in again.");
-                        return;
-                    }
-                    openSocket(refreshedToken);
-                } catch (Exception e) {
+        runOnMain(() -> {
+            if (destroyed || connected || connecting) return;
+            connecting = true;
+            shouldReconnect = true;
+            cancelReconnect();
+            try {
+                long handle = nativeCreate(APPLICATION_ID);
+                if (handle == 0) {
                     connecting = false;
-                    Log.e(TAG, "Unable to connect to Discord Gateway", e);
-                    notifyError("Discord connection failed: " + e.getMessage());
+                    notifyError("Unable to initialize Discord Rich Presence. Install Discord and sign in to the Discord app.");
                     scheduleReconnect();
+                    return;
                 }
-            });
-        } catch (RejectedExecutionException e) {
-            connecting = false;
-        }
-    }
-
-    private String refreshIfNeeded(String token) throws Exception {
-        long obtainedAt = prefs.getLong(KEY_OBTAINED_AT, 0L);
-        long expiresIn = prefs.getLong(KEY_EXPIRES_IN, 0L);
-        if (obtainedAt <= 0 || expiresIn <= 0 || System.currentTimeMillis()
-                < obtainedAt + expiresIn * 1000L - 60000L) {
-            return token;
-        }
-        String refreshToken = prefs.getString(KEY_REFRESH_TOKEN, null);
-        if (refreshToken == null || refreshToken.isEmpty()) return token;
-        DiscordOAuth.Tokens refreshed = DiscordOAuth.refreshToken(
-                httpClient, DiscordOAuth.APPLICATION_ID, refreshToken);
-        saveTokens(refreshed);
-        return refreshed.accessToken;
-    }
-
-    private void openSocket(String token) {
-        Request request = new Request.Builder()
-                .url(GATEWAY_URL)
-                .header("User-Agent", DiscordOAuth.USER_AGENT)
-                .build();
-        WebSocket socket = httpClient.newWebSocket(request, new WebSocketListener() {
-            @Override
-            public void onOpen(WebSocket webSocket, Response response) {
-                Log.d(TAG, "Discord Gateway socket opened");
-            }
-
-            @Override
-            public void onMessage(WebSocket webSocket, String text) {
-                handleMessage(text);
-            }
-
-            @Override
-            public void onClosed(WebSocket webSocket, int code, String reason) {
-                handleSocketClosed(webSocket, code);
-            }
-
-            @Override
-            public void onFailure(WebSocket webSocket, Throwable error, Response response) {
-                Log.w(TAG, "Discord Gateway socket failed", error);
-                handleSocketClosed(webSocket, 0);
+                nativeHandle = handle;
+                startCallbackPump();
+                connectTimeoutScheduled = true;
+                mainHandler.postDelayed(connectTimeout, CONNECT_TIMEOUT_MS);
+                publishNativePresence();
+            } catch (Throwable error) {
+                Log.e(TAG, "Unable to start direct Discord RPC", error);
+                connecting = false;
+                resetNative();
+                notifyError("Unable to start Discord Rich Presence: " + safeMessage(error));
+                scheduleReconnect();
             }
         });
-        webSocket = socket;
     }
 
-    private void handleMessage(String message) {
-        try {
-            JSONObject payload = new JSONObject(message);
-            if (payload.has("s") && !payload.isNull("s")) {
-                sequence.set(payload.getLong("s"));
-            }
-            int op = payload.getInt("op");
-            switch (op) {
-                case 10:
-                    handleHello(payload.getJSONObject("d"));
-                    break;
-                case 11:
-                    heartbeatAcknowledged = true;
-                    break;
-                case 1:
-                    sendHeartbeat();
-                    break;
-                case 0:
-                    handleDispatch(payload);
-                    break;
-                case 7:
-                    WebSocket socket = webSocket;
-                    if (socket != null) socket.close(4000, "Discord requested reconnect");
-                    break;
-                case 9:
-                    WebSocket invalidSocket = webSocket;
-                    if (invalidSocket != null) invalidSocket.close(1000, "Invalid session");
-                    break;
-                default:
-                    Log.d(TAG, "Unhandled Discord Gateway opcode: " + op);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Unable to process Discord Gateway message", e);
-        }
-    }
-
-    private void handleHello(JSONObject data) {
-        heartbeatInterval = data.optLong("heartbeat_interval", 41250L);
-        restartHeartbeat();
-        sendIdentify();
-    }
-
-    private void sendIdentify() {
-        WebSocket socket = webSocket;
-        if (socket == null) return;
-        try {
-            String token = prefs.getString(KEY_ACCESS_TOKEN, null);
-            if (token == null || token.isEmpty()) return;
-            // Social-layer OAuth tokens must be sent as a bearer token to Gateway.
-            if (!token.regionMatches(true, 0, "Bearer ", 0, 7)) {
-                token = "Bearer " + token;
-            }
-            JSONObject properties = new JSONObject();
-            properties.put("os", "Android");
-            properties.put("browser", "Xelo Client");
-            properties.put("device", "Xelo Client");
-            JSONObject data = new JSONObject();
-            data.put("token", token);
-            data.put("intents", 0);
-            data.put("capabilities", 0);
-            data.put("properties", properties);
-            JSONObject identify = new JSONObject();
-            identify.put("op", 2);
-            identify.put("d", data);
-            socket.send(identify.toString());
-        } catch (Exception e) {
-            Log.e(TAG, "Unable to identify with Discord Gateway", e);
-            notifyError("Discord identification failed");
-        }
-    }
-
-    private void handleDispatch(JSONObject payload) {
-        String event = payload.optString("t", "");
-        JSONObject data = payload.optJSONObject("d");
-        if (data == null) return;
-        if ("READY".equals(event)) {
-            sessionId = data.optString("session_id", "");
-            connected = true;
-            connecting = false;
-            heartbeatAcknowledged = true;
-            Log.i(TAG, "Discord RPC connected");
-            mainHandler.post(() -> {
-                if (callback != null) callback.onConnected();
-            });
-            sendPresence();
-        } else if ("PRESENCE_UPDATE".equals(event)) {
-            mainHandler.post(() -> {
-                if (callback != null) callback.onPresenceUpdated();
-            });
-        }
-    }
-
-    private void restartHeartbeat() {
-        stopHeartbeat();
-        try {
-            heartbeatFuture = executor.scheduleAtFixedRate(this::sendHeartbeat,
-                    heartbeatInterval, heartbeatInterval, TimeUnit.MILLISECONDS);
-        } catch (RejectedExecutionException ignored) {
-        }
-    }
-
-    private void sendHeartbeat() {
-        WebSocket socket = webSocket;
-        if (socket == null || !connected && connecting == false) return;
-        if (!heartbeatAcknowledged) {
-            socket.close(4009, "Heartbeat acknowledgement missed");
-            return;
-        }
-        try {
-            heartbeatAcknowledged = false;
-            JSONObject heartbeat = new JSONObject();
-            heartbeat.put("op", 1);
-            long seq = sequence.get();
-            heartbeat.put("d", seq > 0 ? seq : JSONObject.NULL);
-            socket.send(heartbeat.toString());
-        } catch (Exception e) {
-            Log.w(TAG, "Unable to send Discord heartbeat", e);
-        }
-    }
-
+    /** Saves and publishes the latest launcher presence without requiring login. */
     public void updatePresence(String activity, String details) {
         currentActivity = activity == null ? "" : activity;
         currentDetails = details == null ? "" : details;
-        if (!connected) return;
-        try {
-            executor.execute(this::sendPresence);
-        } catch (RejectedExecutionException ignored) {
-        }
-    }
-
-    private void sendPresence() {
-        WebSocket socket = webSocket;
-        if (socket == null || !connected) return;
-        try {
-            JSONObject presence = new JSONObject();
-            presence.put("op", 3);
-            presence.put("d", buildPresence());
-            socket.send(presence.toString());
-            mainHandler.post(() -> {
-                if (callback != null) callback.onPresenceUpdated();
-            });
-        } catch (Exception e) {
-            Log.e(TAG, "Unable to update Discord presence", e);
-        }
-    }
-
-    private JSONObject buildPresence() throws Exception {
-        JSONObject data = new JSONObject();
-        data.put("status", "online");
-        data.put("since", 0);
-        data.put("afk", false);
-        JSONArray activities = new JSONArray();
-        if (!currentActivity.isEmpty() || !currentDetails.isEmpty()) {
-            JSONObject activity = new JSONObject();
-            activity.put("name", "Xelo Client");
-            activity.put("type", 0);
-            activity.put("application_id", DiscordOAuth.APPLICATION_ID);
-            activity.put("created_at", startTime);
-            if (!sessionId.isEmpty()) {
-                activity.put("session_id", sessionId);
+        runOnMain(() -> {
+            if (destroyed) return;
+            if (nativeHandle != 0) {
+                publishNativePresence();
+            } else if (!connecting) {
+                connect();
             }
-            activity.put("details", currentDetails.isEmpty() ? DEFAULT_DETAILS : currentDetails);
-            activity.put("state", currentActivity.isEmpty() ? DEFAULT_ACTIVITY : currentActivity);
-            JSONObject timestamps = new JSONObject();
-            // Social-layer Gateway activities use milliseconds, not Unix seconds.
-            timestamps.put("start", startTime);
-            activity.put("timestamps", timestamps);
-            activities.put(activity);
-        }
-        data.put("activities", activities);
-        return data;
+        });
     }
 
-    private void handleSocketClosed(WebSocket socket, int code) {
-        boolean wasConnected = connected;
-        if (webSocket == socket) webSocket = null;
-        sessionId = "";
-        connected = false;
-        connecting = false;
-        stopHeartbeat();
-        if (wasConnected) {
-            mainHandler.post(() -> {
-                if (callback != null) callback.onDisconnected();
-            });
+    private void publishNativePresence() {
+        long handle = nativeHandle;
+        if (handle == 0 || destroyed) return;
+        try {
+            nativeUpdatePresence(handle, currentActivity, currentDetails);
+        } catch (Throwable error) {
+            Log.e(TAG, "Unable to update direct Discord presence", error);
+            failNative(handle, "Unable to update Discord Rich Presence: " + safeMessage(error));
         }
-        if (shouldReconnect && code != 1000) scheduleReconnect();
+    }
+
+    private void startCallbackPump() {
+        if (callbackPumpScheduled || destroyed) return;
+        callbackPumpScheduled = true;
+        mainHandler.postDelayed(callbackPump, CALLBACK_INTERVAL_MS);
+    }
+
+    private void stopCallbackPump() {
+        callbackPumpScheduled = false;
+        mainHandler.removeCallbacks(callbackPump);
+    }
+
+    private void cancelConnectTimeout() {
+        connectTimeoutScheduled = false;
+        mainHandler.removeCallbacks(connectTimeout);
     }
 
     private void scheduleReconnect() {
-        if (!shouldReconnect || destroyed || reconnectFuture != null) return;
-        try {
-            reconnectFuture = executor.schedule(() -> {
-                reconnectFuture = null;
-                if (shouldReconnect && !destroyed) connect();
-            }, 5, TimeUnit.SECONDS);
-        } catch (RejectedExecutionException ignored) {
-        }
+        runOnMain(() -> {
+            if (!shouldReconnect || destroyed || reconnectScheduled) return;
+            reconnectScheduled = true;
+            mainHandler.postDelayed(reconnect, RECONNECT_DELAY_MS);
+        });
     }
 
-    private void stopHeartbeat() {
-        if (heartbeatFuture != null) {
-            heartbeatFuture.cancel(false);
-            heartbeatFuture = null;
+    private void cancelReconnect() {
+        reconnectScheduled = false;
+        mainHandler.removeCallbacks(reconnect);
+    }
+
+    /** Called by JNI on an SDK thread; all UI/state work is marshalled to main. */
+    @SuppressWarnings("unused")
+    private void onNativePresenceResult(long handle, String error, boolean successful) {
+        // Always defer, even when JNI called us on the main thread. The SDK may
+        // invoke this from inside RunCallbacks while its client mutex is held;
+        // running failure cleanup inline would deadlock that mutex.
+        mainHandler.post(() -> {
+            if (destroyed || handle != nativeHandle) return;
+            if (successful) {
+                cancelConnectTimeout();
+                connecting = false;
+                boolean firstConnection = !connected;
+                connected = true;
+                DiscordRPCCallback currentCallback = callback;
+                if (currentCallback != null) {
+                    if (firstConnection) currentCallback.onConnected();
+                    currentCallback.onPresenceUpdated();
+                }
+                return;
+            }
+
+            String message = error == null || error.isEmpty()
+                    ? "Discord Rich Presence update failed. Install Discord and sign in to the Discord app."
+                    : "Discord Rich Presence: " + error;
+            failNative(handle, message);
+        });
+    }
+
+    private void failNative(long handle, String error) {
+        if (destroyed || handle != nativeHandle) return;
+        boolean wasConnected = connected;
+        connecting = false;
+        connected = false;
+        cancelConnectTimeout();
+        resetNative();
+        notifyError(error);
+        if (wasConnected) {
+            DiscordRPCCallback currentCallback = callback;
+            if (currentCallback != null) currentCallback.onDisconnected();
+        }
+        scheduleReconnect();
+    }
+
+    /** Must be called on the main thread. */
+    private void resetNative() {
+        stopCallbackPump();
+        cancelConnectTimeout();
+        long handle = nativeHandle;
+        nativeHandle = 0;
+        if (handle != 0) {
+            try {
+                nativeDestroy(handle);
+            } catch (Throwable error) {
+                Log.w(TAG, "Unable to destroy Discord RPC client cleanly", error);
+            }
         }
     }
 
     public void disconnect() {
         shouldReconnect = false;
-        boolean wasConnected = connected;
-        connected = false;
-        connecting = false;
-        stopHeartbeat();
-        if (reconnectFuture != null) {
-            reconnectFuture.cancel(false);
-            reconnectFuture = null;
-        }
-        WebSocket socket = webSocket;
-        webSocket = null;
-        if (socket != null) socket.close(1000, "Client disconnect");
-        if (wasConnected) {
-            mainHandler.post(() -> {
-                if (callback != null) callback.onDisconnected();
-            });
-        }
+        runOnMain(() -> {
+            boolean wasActive = connected || connecting || nativeHandle != 0;
+            connected = false;
+            connecting = false;
+            cancelReconnect();
+            resetNative();
+            if (wasActive) {
+                DiscordRPCCallback currentCallback = callback;
+                if (currentCallback != null) currentCallback.onDisconnected();
+            }
+        });
     }
 
     public void destroy() {
         if (destroyed) return;
         destroyed = true;
-        disconnect();
-        executor.shutdownNow();
-    }
-
-    public void setCredentials(String accessToken, String refreshToken,
-                               long expiresIn, long obtainedAt) {
-        prefs.edit()
-                .putString(KEY_ACCESS_TOKEN, accessToken == null ? "" : accessToken)
-                .putString(KEY_REFRESH_TOKEN, refreshToken == null ? "" : refreshToken)
-                .putLong(KEY_EXPIRES_IN, expiresIn)
-                .putLong(KEY_OBTAINED_AT, obtainedAt)
-                .apply();
-    }
-
-    public void setAccessToken(String accessToken) {
-        prefs.edit().putString(KEY_ACCESS_TOKEN, accessToken == null ? "" : accessToken).apply();
-    }
-
-    public void setUserId(String userId) {
-        prefs.edit().putString(KEY_USER_ID, userId == null ? "" : userId).apply();
-    }
-
-    public String getAccessToken() {
-        return prefs.getString(KEY_ACCESS_TOKEN, null);
-    }
-
-    public String getUserId() {
-        return prefs.getString(KEY_USER_ID, null);
-    }
-
-    public void clearCredentials() {
-        prefs.edit().clear().apply();
-    }
-
-    private void saveTokens(DiscordOAuth.Tokens tokens) {
-        prefs.edit()
-                .putString(KEY_ACCESS_TOKEN, tokens.accessToken)
-                .putString(KEY_REFRESH_TOKEN, tokens.refreshToken)
-                .putLong(KEY_EXPIRES_IN, tokens.expiresIn)
-                .putLong(KEY_OBTAINED_AT, tokens.obtainedAt)
-                .apply();
+        shouldReconnect = false;
+        runOnMain(() -> {
+            connected = false;
+            connecting = false;
+            cancelReconnect();
+            resetNative();
+        });
     }
 
     private void notifyError(String error) {
-        mainHandler.post(() -> {
-            if (callback != null) callback.onError(error);
+        Log.w(TAG, error);
+        runOnMain(() -> {
+            DiscordRPCCallback currentCallback = callback;
+            if (currentCallback != null) currentCallback.onError(error);
         });
     }
+
+    private void runOnMain(Runnable runnable) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runnable.run();
+        } else {
+            mainHandler.post(runnable);
+        }
+    }
+
+    private static String safeMessage(Throwable error) {
+        String message = error.getMessage();
+        return message == null || message.isEmpty() ? error.getClass().getSimpleName() : message;
+    }
+
+    private native long nativeCreate(long applicationId);
+    private native void nativeUpdatePresence(long handle, String activity, String details);
+    private native void nativeRunCallbacks(long handle);
+    private native void nativeDestroy(long handle);
 }

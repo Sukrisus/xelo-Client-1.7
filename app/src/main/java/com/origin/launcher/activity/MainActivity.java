@@ -143,13 +143,15 @@ public class MainActivity extends BaseThemedActivity {
         DiscordRPCHelper helper = DiscordRPCHelper.getInstance();
         DiscordManager manager = helper.getDiscordManager();
         if (manager == null) {
-            manager = new DiscordManager(getApplicationContext());
+            // Passing the Activity lets DiscordManager initialize the Social
+            // SDK before the native direct-RPC client is created.
+            manager = new DiscordManager(this);
             helper.initialize(manager);
         }
+        manager.initializeDiscord(this);
         helper.initializeRPC(manager.getDiscordRPC());
-        if (manager.isLoggedIn()) {
-            manager.startRPC();
-        }
+        // Presence uses Discord's local RPC service, not Xelo's OAuth login.
+        manager.startRPC();
         helper.updatePresence("Using Xelo Client", "In launcher");
     }
 

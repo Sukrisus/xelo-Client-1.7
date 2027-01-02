@@ -18,7 +18,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
-/** Discord OAuth2 helpers used by the launcher login and RPC connection. */
+/** Optional legacy Discord account-linking helpers; Rich Presence no longer requires them. */
 public final class DiscordOAuth {
     public static final String APPLICATION_ID = "1403634750559752296";
     // Temporary hosted callback. Register this exact URI in Discord's OAuth2 settings.
