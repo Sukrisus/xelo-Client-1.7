@@ -62,7 +62,7 @@ public class DebugMenuOverlay {
         @Override
         public void run() {
             if (!showing) return;
-            if (XeloCore.isShowingMenuSafe()) {
+            if (!XeloCore.shouldShowDisplayModulesSafe()) {
                 hide();
                 return;
             }
@@ -138,7 +138,7 @@ public class DebugMenuOverlay {
 
     public void show(int x, int y) {
         if (showing || activity.isFinishing() || activity.isDestroyed()
-                || XeloCore.isShowingMenuSafe()) return;
+                || !XeloCore.shouldShowDisplayModulesSafe()) return;
         statsText = makeTextView(false);
         systemText = makeTextView(true);
         try {
@@ -161,7 +161,7 @@ public class DebugMenuOverlay {
     }
 
     private void showInActivity() {
-        if (XeloCore.isShowingMenuSafe()) return;
+        if (!XeloCore.shouldShowDisplayModulesSafe()) return;
         ViewGroup root = activity.findViewById(android.R.id.content);
         if (root == null || statsText == null || systemText == null) return;
         try {
@@ -225,7 +225,7 @@ public class DebugMenuOverlay {
     }
 
     public void toggle() {
-        if (XeloCore.isShowingMenuSafe()) return;
+        if (!XeloCore.shouldShowDisplayModulesSafe()) return;
         if (!showing) {
             debugVisible = true;
             show(0, 0);

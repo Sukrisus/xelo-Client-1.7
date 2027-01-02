@@ -53,9 +53,9 @@ public abstract class BaseOverlayButton {
     }
 
     protected boolean isHudClear() {
-        // Gameplay buttons are visible exactly when ClientInstance::isShowingMenu
-        // is false. Do not infer HUD visibility from an optional screen name.
-        return !XeloCore.isShowingMenuSafe();
+        // Legacy name for the display visibility poll. Pause is an explicit
+        // exception; start/play and other non-HUD screens remain hidden.
+        return XeloCore.shouldShowDisplayModulesSafe();
     }
 
     protected boolean isPauseVisible() {

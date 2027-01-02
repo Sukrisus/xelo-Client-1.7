@@ -50,7 +50,7 @@ public class CpsDisplayOverlay {
         @Override
         public void run() {
             if (!isShowing) return;
-            if (XeloCore.isShowingMenuSafe()) {
+            if (!XeloCore.shouldShowDisplayModulesSafe()) {
                 hide();
                 return;
             }
@@ -139,7 +139,7 @@ public class CpsDisplayOverlay {
     }
 
     public void show(int startX, int startY) {
-        if (isShowing || XeloCore.isShowingMenuSafe()) return;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         if (pendingShowRunnable != null) {
             handler.removeCallbacks(pendingShowRunnable);
         }
@@ -150,7 +150,7 @@ public class CpsDisplayOverlay {
     private void showInternal(int startX, int startY) {
         pendingShowRunnable = null;
         if (isShowing || activity.isFinishing() || activity.isDestroyed()
-                || XeloCore.isShowingMenuSafe()) return;
+                || !XeloCore.shouldShowDisplayModulesSafe()) return;
 
         try {
             overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_stats_display, null);
@@ -183,7 +183,7 @@ public class CpsDisplayOverlay {
     }
 
     private void showFallback(int startX, int startY) {
-        if (isShowing || XeloCore.isShowingMenuSafe()) return;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         ViewGroup rootView = activity.findViewById(android.R.id.content);
         if (rootView == null) return;
 

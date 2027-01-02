@@ -26,7 +26,22 @@ public class XeloCore {
         return PauseScreenHook.isPauseMenuOpenSafe();
     }
 
-    /** The native ClientInstance::isShowingMenu predicate, with safe fallback. */
+    /**
+     * Whether display modules may be shown on the current screen. The normal
+     * HUD/game state and the pause screen are allowed; start, play, and other
+     * non-HUD menu screens are not.
+     */
+    public static boolean shouldShowDisplayModulesSafe() {
+        if (!NativeModRuntime.isGameProcessReady()) return false;
+        return shouldShowDisplayModules(isShowingMenuSafe(), isPauseVisibleSafe());
+    }
+
+    /** Pure display-visibility rule, kept separate for transition tests. */
+    public static boolean shouldShowDisplayModules(boolean showingMenu, boolean pauseOpen) {
+        return !showingMenu || pauseOpen;
+    }
+
+    /** The generic native ClientInstance::isShowingMenu predicate. */
     public static boolean isShowingMenuSafe() {
         if (!NativeModRuntime.isGameProcessReady()) return true;
         return PauseScreenHook.isShowingMenuSafe();

@@ -53,7 +53,7 @@ public class KeystrokesOverlay {
         @Override
         public void run() {
             if (!showing) return;
-            if (XeloCore.isShowingMenuSafe()) {
+            if (!XeloCore.shouldShowDisplayModulesSafe()) {
                 hide();
                 return;
             }
@@ -72,14 +72,14 @@ public class KeystrokesOverlay {
     }
 
     public void show(int x, int y) {
-        if (showing || XeloCore.isShowingMenuSafe()) return;
+        if (showing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         if (pendingShow != null) handler.removeCallbacks(pendingShow);
         pendingShow = () -> showInternal(x, y);
         handler.post(pendingShow);
     }
 
     public void showImmediate(int x, int y) {
-        if (XeloCore.isShowingMenuSafe()) return;
+        if (!XeloCore.shouldShowDisplayModulesSafe()) return;
         if (pendingShow != null) {
             handler.removeCallbacks(pendingShow);
             pendingShow = null;
@@ -299,7 +299,7 @@ public class KeystrokesOverlay {
     private void showInternal(int x, int y) {
         pendingShow = null;
         if (showing || activity.isFinishing() || activity.isDestroyed()
-                || XeloCore.isShowingMenuSafe()) return;
+                || !XeloCore.shouldShowDisplayModulesSafe()) return;
         try {
             overlayView = createContent();
             windowParams = new WindowManager.LayoutParams(
@@ -324,7 +324,7 @@ public class KeystrokesOverlay {
     }
 
     private void showFallback(int x, int y) {
-        if (showing || XeloCore.isShowingMenuSafe()) return;
+        if (showing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         ViewGroup root = activity.findViewById(android.R.id.content);
         if (root == null) return;
         try {

@@ -27,7 +27,15 @@ public class NativeModRuntimeTest {
         NativeModRuntime.setGameProcessReady(false);
         assertFalse(XeloCore.isHudClearSafe());
         assertFalse(XeloCore.isPauseVisibleSafe());
+        assertFalse(XeloCore.shouldShowDisplayModulesSafe());
         assertFalse(XeloCore.isInWorldSafe());
+    }
+
+    @Test
+    public void displayVisibilityIsLimitedToHudAndPause() {
+        assertTrue(XeloCore.shouldShowDisplayModules(false, false));
+        assertTrue(XeloCore.shouldShowDisplayModules(true, true));
+        assertFalse(XeloCore.shouldShowDisplayModules(true, false));
     }
 
     @Test

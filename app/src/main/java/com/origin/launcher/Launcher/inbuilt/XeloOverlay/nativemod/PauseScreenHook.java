@@ -63,9 +63,9 @@ public final class PauseScreenHook {
     }
 
     /**
-     * Returns the cached result of ClientInstance::isShowingMenu. Gameplay
-     * displays use its inverse; fail closed when the native predicate is not
-     * available so a menu cannot accidentally leave HUD overlays visible.
+     * Returns the cached generic ClientInstance::isShowingMenu state. Display
+     * visibility additionally allows pause; fail closed when the predicate is
+     * unavailable so a non-HUD menu cannot accidentally show the displays.
      */
     public static boolean isShowingMenuSafe() {
         if (!ensureInitialized()) return true;

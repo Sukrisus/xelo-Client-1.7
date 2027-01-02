@@ -55,6 +55,7 @@ public class InbuiltOverlayManager {
     private boolean modMenuOpen = false;
     private boolean customizeOpen = false;
     private volatile boolean screenShowingMenu = false;
+    private volatile boolean screenPauseOpen = false;
     private volatile boolean screenRefreshPending = false;
     private boolean f3Down = false;
 
@@ -155,14 +156,14 @@ public class InbuiltOverlayManager {
     }
 
     public void showEnabledOverlays() {
-        updateNativeRenderSuspension();
+        boolean displayVisible = updateNativeRenderSuspension();
         hideAllOverlays();
-        if (modMenuOpen || customizeOpen) return;
+        if (modMenuOpen || customizeOpen || !displayVisible) return;
 
         int nextY = 150;
 
-        // The mod-menu control is the exception to the HUD-only rule: it stays
-        // available on the pause screen, but is hidden by ModMenuOverlay in HUD.
+        // The mod-menu control stays available on pause, but is hidden by
+        // ModMenuOverlay in the normal HUD.
         if (modManager.isModAdded(ModIds.MOD_MENU)) {
             if (modMenuOverlay == null) modMenuOverlay = new ModMenuOverlay(activity);
             int[] menuPos = getStartPosition(ModIds.MOD_MENU, START_X, 10);
@@ -170,11 +171,6 @@ public class InbuiltOverlayManager {
             overlays.add(modMenuOverlay);
             nextY += SPACING;
         }
-
-        // No gameplay display or button is created while any game menu is open.
-        // Existing views are removed above, so this also hides debug, keystrokes,
-        // FPS/CPS, zoom, motion-blur controls, auto sprint, and hotbar shortcuts.
-        if (screenShowingMenu) return;
 
         if (modManager.isModAdded(ModIds.QUICK_DROP)) {
             int[] pos = getStartPosition(ModIds.QUICK_DROP, START_X, nextY);
@@ -320,15 +316,19 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         overlays.clear();
     }
 
-    /** Re-reads the native predicate after a screen-controller transition. */
+    /** Re-reads the native screen state after a controller transition. */
     public void onScreenStateChanged() {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         final boolean currentShowingMenu = XeloCore.isShowingMenuSafe();
-        if (currentShowingMenu == screenShowingMenu) {
+        final boolean currentPauseOpen = XeloCore.isPauseVisibleSafe();
+        if (currentShowingMenu == screenShowingMenu
+                && currentPauseOpen == screenPauseOpen) {
             // Sample once here; a later transition will be observed by tick() or
             // another native callback rather than being lost in a second read.
+            boolean displayVisible = XeloCore.shouldShowDisplayModules(
+                    currentShowingMenu, currentPauseOpen);
             modManager.setNativeRenderSuspended(
-                    currentShowingMenu || modMenuOpen || customizeOpen);
+                    !displayVisible || modMenuOpen || customizeOpen);
             return;
         }
         showEnabledOverlays();
@@ -336,7 +336,9 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
 
     public void tick() {
         boolean currentShowingMenu = XeloCore.isShowingMenuSafe();
-        if (currentShowingMenu != screenShowingMenu) {
+        boolean currentPauseOpen = XeloCore.isPauseVisibleSafe();
+        if (currentShowingMenu != screenShowingMenu
+                || currentPauseOpen != screenPauseOpen) {
             // Native ticks can run on the game thread; WindowManager changes
             // must remain on Android's main thread. Coalesce repeated ticks
             // while that refresh is waiting in the UI queue.
@@ -392,13 +394,16 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         showEnabledOverlays();
     }
 
-    private void updateNativeRenderSuspension() {
-        // Use the same inverse ClientInstance::isShowingMenu state as the Java
-        // overlays so motion blur, Armor HUD, FPS, and visual tweaks cannot
-        // render behind a non-pause game menu either. Refresh here as well as
-        // in tick() so closing a dialog cannot briefly unsuspend an open menu.
+    private boolean updateNativeRenderSuspension() {
+        // Native display modules follow the same HUD-or-pause rule as the Java
+        // overlays. In particular, pause must not freeze the FPS sampler, while
+        // start/play and other non-HUD screens suspend native rendering.
         screenShowingMenu = XeloCore.isShowingMenuSafe();
-        modManager.setNativeRenderSuspended(screenShowingMenu || modMenuOpen || customizeOpen);
+        screenPauseOpen = XeloCore.isPauseVisibleSafe();
+        boolean displayVisible = XeloCore.shouldShowDisplayModules(
+                screenShowingMenu, screenPauseOpen);
+        modManager.setNativeRenderSuspended(!displayVisible || modMenuOpen || customizeOpen);
+        return displayVisible;
     }
 
     public void hideForModMenu() {

@@ -47,7 +47,7 @@ public class FpsDisplayOverlay {
         @Override
         public void run() {
             if (!isShowing) return;
-            if (XeloCore.isShowingMenuSafe()) {
+            if (!XeloCore.shouldShowDisplayModulesSafe()) {
                 hide();
                 return;
             }
@@ -62,7 +62,7 @@ public class FpsDisplayOverlay {
     }
 
     public void show(int startX, int startY) {
-        if (isShowing || XeloCore.isShowingMenuSafe()) return;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         if (pendingShowRunnable != null) {
             handler.removeCallbacks(pendingShowRunnable);
         }
@@ -96,7 +96,7 @@ public class FpsDisplayOverlay {
     private void showInternal(int startX, int startY) {
         pendingShowRunnable = null;
         if (isShowing || activity.isFinishing() || activity.isDestroyed()
-                || XeloCore.isShowingMenuSafe()) return;
+                || !XeloCore.shouldShowDisplayModulesSafe()) return;
 
         if (!initialized) {
             initializeNative();
@@ -133,7 +133,7 @@ public class FpsDisplayOverlay {
     }
 
     private void showFallback(int startX, int startY) {
-        if (isShowing || XeloCore.isShowingMenuSafe()) return;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         ViewGroup rootView = activity.findViewById(android.R.id.content);
         if (rootView == null) return;
 
