@@ -4,8 +4,10 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <string>
 
 #include "common/game_signatures.h"
+#include "input/native_client.h"
 #include "pl/Gloss.h"
 
 namespace {
@@ -14,10 +16,17 @@ constexpr char kLogTag[] = "XeloPauseScreen";
 
 using ScreenFunction = void (*)(void*);
 using ShowingMenuFunction = bool (*)(void*);
+using GetTopScreenNameFunction = std::string (*)(void*);
 
 std::atomic_bool pauseMenuOpen{false};
 std::atomic_bool hudScreenOpen{false};
 std::atomic_bool showingMenu{false};
+std::atomic_bool gameHudScreenOpen{false};
+std::atomic<void*> clientInstance{nullptr};
+
+std::atomic<GetTopScreenNameFunction> functionGetTopScreenName{nullptr};
+std::mutex topScreenMutex;
+std::string currentTopScreenName;
 
 std::mutex hookMutex;
 bool initializationAttempted = false;
@@ -42,6 +51,50 @@ jmethodID callbackMethod = nullptr;
 
 bool isPauseMenuOpen() {
     return pauseMenuOpen.load(std::memory_order_acquire);
+}
+
+// ClientInstance::getTopScreenName is the retail screen-name source used by
+// the game itself. Keep the result cached because Java only reads this state;
+// do not treat an empty/unknown name as a HUD.
+bool refreshTopScreenLocked(void* instance) {
+    const bool previousHud = gameHudScreenOpen.load(std::memory_order_acquire);
+    GetTopScreenNameFunction getTopScreenName =
+            functionGetTopScreenName.load(std::memory_order_acquire);
+    if (instance == nullptr || getTopScreenName == nullptr) {
+        // Unknown is never treated as gameplay. Pause is handled separately by
+        // the Java display-visibility rule.
+        gameHudScreenOpen.store(false, std::memory_order_release);
+        currentTopScreenName.clear();
+        return previousHud;
+    }
+
+    std::string name = getTopScreenName(instance);
+    const bool isHud = name == "hud_screen"
+            || name.rfind("hud_screen -", 0) == 0;
+    const std::string previous = currentTopScreenName;
+    currentTopScreenName = name;
+    gameHudScreenOpen.store(isHud, std::memory_order_release);
+    if (previous != name) {
+        __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                "Top screen '%s' (HUD=%d, hudController=%d)", name.c_str(),
+                isHud ? 1 : 0, hudScreenOpen.load(std::memory_order_acquire) ? 1 : 0);
+    }
+    return previous != name || previousHud != isHud;
+}
+
+bool refreshTopScreen(void* instance) {
+    std::lock_guard<std::mutex> guard(topScreenMutex);
+    clientInstance.store(instance, std::memory_order_release);
+    return refreshTopScreenLocked(instance);
+}
+
+bool refreshClientScreen(void* instance) {
+    return refreshTopScreen(instance);
+}
+
+bool refreshClientScreen() {
+    std::lock_guard<std::mutex> guard(topScreenMutex);
+    return refreshTopScreenLocked(clientInstance.load(std::memory_order_acquire));
 }
 
 void cacheCallback(JNIEnv* env, jclass clazz) {
@@ -108,42 +161,61 @@ void notifyPauseScreenState(bool open) {
     if (attached) vm->DetachCurrentThread();
 }
 
+void screenClientUpdated(void* instance) {
+    if (refreshClientScreen(instance)) {
+        notifyPauseScreenState(isPauseMenuOpen());
+    }
+}
+
 void hookPauseOpen(void* self) {
     pauseMenuOpen.store(true, std::memory_order_release);
     showingMenu.store(true, std::memory_order_release);
     if (originalPauseOpen != nullptr) originalPauseOpen(self);
     // Re-read after the original call in case it immediately changed screens.
+    refreshClientScreen();
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "Pause screen open");
     notifyPauseScreenState(isPauseMenuOpen());
 }
 
 void hookPauseDtor(void* self) {
     pauseMenuOpen.store(false, std::memory_order_release);
-    // Close before running teardown so a dialog cannot outlive the controller.
-    notifyPauseScreenState(false);
     if (originalPauseDtor != nullptr) originalPauseDtor(self);
+    // The top screen may have changed during teardown. Refresh afterwards so
+    // pause -> HUD does not publish a stale non-HUD state.
+    refreshClientScreen();
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "Pause screen closed");
+    notifyPauseScreenState(false);
 }
 
 void hookHudOpen(void* self) {
     hudScreenOpen.store(true, std::memory_order_release);
     pauseMenuOpen.store(false, std::memory_order_release);
     showingMenu.store(false, std::memory_order_release);
-    notifyPauseScreenState(false);
     if (originalHudOpen != nullptr) originalHudOpen(self);
+    refreshClientScreen();
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "HUD screen open");
+    notifyPauseScreenState(false);
 }
 
 void hookHudDtor(void* self) {
     hudScreenOpen.store(false, std::memory_order_release);
     pauseMenuOpen.store(false, std::memory_order_release);
     showingMenu.store(false, std::memory_order_release);
-    notifyPauseScreenState(false);
     if (originalHudDtor != nullptr) originalHudDtor(self);
+    refreshClientScreen();
+    __android_log_print(ANDROID_LOG_INFO, kLogTag, "HUD screen closed");
+    notifyPauseScreenState(false);
 }
 
 bool hookIsShowingMenu(void* self) {
+    clientInstance.store(self, std::memory_order_release);
     const bool result = originalIsShowingMenu != nullptr
             ? originalIsShowingMenu(self) : false;
+    // Refresh even when the Boolean is unchanged: start -> play and other
+    // menu-to-menu transitions must not leave a stale HUD classification.
+    const bool screenChanged = refreshTopScreen(self);
     const bool previous = showingMenu.exchange(result, std::memory_order_acq_rel);
-    if (previous != result) {
+    if (previous != result || screenChanged) {
         // The same Java callback refreshes gameplay overlays and native render
         // suspension for every screen, not just PauseScreenController.
         notifyPauseScreenState(isPauseMenuOpen());
@@ -210,6 +282,15 @@ bool initialize(JNIEnv* env, jclass clazz) {
         return false;
     }
 
+    // Resolve the screen-name function before any detour can be invoked.
+    functionGetTopScreenName.store(reinterpret_cast<GetTopScreenNameFunction>(
+            xelo::resolveGameSignature(xelo::GameSignature::ClientInstanceGetTopScreenName)),
+            std::memory_order_release);
+    if (functionGetTopScreenName.load(std::memory_order_acquire) == nullptr) {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                "Top-screen signature is unavailable; display modules remain hidden");
+    }
+
     GlossInit(false);
     GHook openInstalled = GlossHookAddr(reinterpret_cast<void*>(openAddress),
             reinterpret_cast<void*>(&hookPauseOpen),
@@ -244,6 +325,16 @@ bool initialize(JNIEnv* env, jclass clazz) {
     installScreenHook(xelo::GameSignature::HudScreenControllerDtor,
             reinterpret_cast<void*>(&hookHudDtor), originalHudDtor,
             hudDtorHook, "HudScreenController::Dtor");
+    // The shared reader already owns the single ClientInstance::update detour.
+    // It remains input-inactive unless the keystrokes module enables sampling.
+    nativeClientSetUpdateListener(&screenClientUpdated);
+    if (installNativeClientReader()) {
+        __android_log_print(ANDROID_LOG_INFO, kLogTag,
+                "Client update screen reader installed");
+    } else {
+        __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                "Client update reader is unavailable; using menu-screen fallback");
+    }
     installShowingMenuHook();
 
     __android_log_print(ANDROID_LOG_INFO, kLogTag,
@@ -269,6 +360,12 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_PauseScreenHook_nativeIsHudScreenOpen(
         JNIEnv*, jclass) {
     return hudScreenOpen.load(std::memory_order_acquire) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_origin_launcher_Launcher_inbuilt_XeloOverlay_nativemod_PauseScreenHook_nativeIsGameHudScreen(
+        JNIEnv*, jclass) {
+    return gameHudScreenOpen.load(std::memory_order_acquire) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

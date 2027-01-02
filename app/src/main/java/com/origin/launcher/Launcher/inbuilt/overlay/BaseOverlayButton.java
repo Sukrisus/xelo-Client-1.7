@@ -45,6 +45,7 @@ public abstract class BaseOverlayButton {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean isShowing = false;
+    private long visibilityGeneration = 0;
 
     public BaseOverlayButton(Activity activity) {
         this.activity = activity;
@@ -80,13 +81,17 @@ public abstract class BaseOverlayButton {
     public void tick() {}
 
     public void show(int startX, int startY) {
-        if (isShowing) return;
-        handler.post(() -> showInternal(startX, startY));
+        final long generation = ++visibilityGeneration;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
+        handler.post(() -> {
+            if (generation == visibilityGeneration) showInternal(startX, startY);
+        });
     }
     
     public void showImmediate(int startX, int startY) {
-        if (isShowing) return;
-            showInternal(startX, startY);
+        ++visibilityGeneration;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
+        showInternal(startX, startY);
     }
 
     private void applyThemedIcon(ImageButton btn) {
@@ -121,7 +126,8 @@ public abstract class BaseOverlayButton {
     }
 
     private void showInternal(int startX, int startY) {
-        if (isShowing || activity.isFinishing() || activity.isDestroyed()) return;
+        if (isShowing || activity.isFinishing() || activity.isDestroyed()
+                || !XeloCore.shouldShowDisplayModulesSafe()) return;
         try {
             overlayView = LayoutInflater.from(activity).inflate(R.layout.overlay_mod_button, null);
             ImageButton btn = (ImageButton) overlayView;
@@ -157,7 +163,7 @@ public abstract class BaseOverlayButton {
     }
 
     private void showFallback(int startX, int startY) {
-        if (isShowing) return;
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         ViewGroup rootView = activity.findViewById(android.R.id.content);
         if (rootView == null) return;
 
@@ -183,7 +189,13 @@ public abstract class BaseOverlayButton {
     }
 
     public void hide() {
-        if (!isShowing || overlayView == null) return;
+        // Invalidate a queued show before checking isShowing. Otherwise a show
+        // posted while the screen was visible can run after hide() and persist.
+        ++visibilityGeneration;
+        if (overlayView == null) {
+            isShowing = false;
+            return;
+        }
         try {
             if (wmParams != null && windowManager != null) {
                 windowManager.removeView(overlayView);
@@ -195,6 +207,7 @@ public abstract class BaseOverlayButton {
             }
         } catch (Exception ignored) {}
         overlayView = null;
+        wmParams = null;
         isShowing = false;
     }
 

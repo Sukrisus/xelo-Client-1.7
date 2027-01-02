@@ -1,6 +1,9 @@
 package com.origin.launcher.Launcher.inbuilt.overlay;
 
 import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 import android.view.MotionEvent;
 import android.view.KeyEvent;
 
@@ -27,8 +30,10 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class InbuiltOverlayManager {
+    private static final String TAG = "XeloOverlays";
     private static volatile InbuiltOverlayManager instance;
     private final Activity activity;
+    private final Handler screenHandler = new Handler(Looper.getMainLooper());
     private final List<Object> overlays = new CopyOnWriteArrayList<>();
     private final InbuiltModManager modManager;
     private static final int SPACING = 70;
@@ -54,9 +59,11 @@ public class InbuiltOverlayManager {
     private ModMenuOverlay modMenuOverlay;
     private boolean modMenuOpen = false;
     private boolean customizeOpen = false;
-    private volatile boolean screenShowingMenu = false;
+    private volatile boolean screenHudOpen = false;
     private volatile boolean screenPauseOpen = false;
     private volatile boolean screenRefreshPending = false;
+    private volatile boolean screenStateInitialized = false;
+    private volatile boolean screenDisplayVisible = false;
     private boolean f3Down = false;
 
     public InbuiltOverlayManager(Activity activity) {
@@ -316,39 +323,62 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         overlays.clear();
     }
 
+    /** Coalesces native callbacks and ticks onto one current-state UI pass. */
+    public void requestScreenStateChanged() {
+        if (screenRefreshPending) return;
+        screenRefreshPending = true;
+        screenHandler.post(() -> {
+            screenRefreshPending = false;
+            onScreenStateChanged();
+        });
+    }
+
     /** Re-reads the native screen state after a controller transition. */
     public void onScreenStateChanged() {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        final boolean currentShowingMenu = XeloCore.isShowingMenuSafe();
+        final boolean currentHudOpen = XeloCore.isHudScreenSafe();
         final boolean currentPauseOpen = XeloCore.isPauseVisibleSafe();
-        if (currentShowingMenu == screenShowingMenu
-                && currentPauseOpen == screenPauseOpen) {
-            // Sample once here; a later transition will be observed by tick() or
-            // another native callback rather than being lost in a second read.
-            boolean displayVisible = XeloCore.shouldShowDisplayModules(
-                    currentShowingMenu, currentPauseOpen);
-            modManager.setNativeRenderSuspended(
-                    !displayVisible || modMenuOpen || customizeOpen);
+        final boolean displayVisible = XeloCore.shouldShowDisplayModules(
+                currentHudOpen, currentPauseOpen);
+        final boolean wasInitialized = screenStateInitialized;
+        final boolean wasDisplayVisible = screenDisplayVisible;
+        final boolean stateChanged = !wasInitialized
+                || currentHudOpen != screenHudOpen
+                || currentPauseOpen != screenPauseOpen;
+
+        screenHudOpen = currentHudOpen;
+        screenPauseOpen = currentPauseOpen;
+        screenStateInitialized = true;
+        screenDisplayVisible = displayVisible;
+        if (stateChanged || displayVisible != wasDisplayVisible) {
+            Log.i(TAG, "Screen state hud=" + currentHudOpen + " pause=" + currentPauseOpen
+                    + " display=" + displayVisible + " overlays=" + overlays.size());
+        }
+        modManager.setNativeRenderSuspension(
+                !displayVisible || modMenuOpen || customizeOpen);
+
+        if (!displayVisible || modMenuOpen || customizeOpen) {
+            // Also hide when the state did not change: a previous queued show
+            // must not survive a transition to a non-HUD screen.
+            hideAllOverlays();
             return;
         }
-        showEnabledOverlays();
+        // Pause and HUD share the same display state. Keep existing views alive
+        // across that transition instead of hiding and recreating them.
+        if (!wasInitialized || !wasDisplayVisible || stateChanged && overlays.isEmpty()) {
+            showEnabledOverlays();
+        }
     }
 
     public void tick() {
-        boolean currentShowingMenu = XeloCore.isShowingMenuSafe();
+        boolean currentHudOpen = XeloCore.isHudScreenSafe();
         boolean currentPauseOpen = XeloCore.isPauseVisibleSafe();
-        if (currentShowingMenu != screenShowingMenu
+        if (!screenStateInitialized
+                || currentHudOpen != screenHudOpen
                 || currentPauseOpen != screenPauseOpen) {
             // Native ticks can run on the game thread; WindowManager changes
-            // must remain on Android's main thread. Coalesce repeated ticks
-            // while that refresh is waiting in the UI queue.
-            if (!screenRefreshPending) {
-                screenRefreshPending = true;
-                activity.runOnUiThread(() -> {
-                    screenRefreshPending = false;
-                    onScreenStateChanged();
-                });
-            }
+            // must remain on Android's main thread.
+            requestScreenStateChanged();
             return;
         }
         for (Object overlay : new ArrayList<>(overlays)) {
@@ -398,11 +428,13 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
         // Native display modules follow the same HUD-or-pause rule as the Java
         // overlays. In particular, pause must not freeze the FPS sampler, while
         // start/play and other non-HUD screens suspend native rendering.
-        screenShowingMenu = XeloCore.isShowingMenuSafe();
+        screenHudOpen = XeloCore.isHudScreenSafe();
         screenPauseOpen = XeloCore.isPauseVisibleSafe();
+        screenStateInitialized = true;
         boolean displayVisible = XeloCore.shouldShowDisplayModules(
-                screenShowingMenu, screenPauseOpen);
-        modManager.setNativeRenderSuspended(!displayVisible || modMenuOpen || customizeOpen);
+                screenHudOpen, screenPauseOpen);
+        screenDisplayVisible = displayVisible;
+        modManager.setNativeRenderSuspension(!displayVisible || modMenuOpen || customizeOpen);
         return displayVisible;
     }
 

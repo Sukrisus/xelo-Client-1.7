@@ -72,18 +72,21 @@ public class KeystrokesOverlay {
     }
 
     public void show(int x, int y) {
+        if (pendingShow != null) {
+            handler.removeCallbacks(pendingShow);
+            pendingShow = null;
+        }
         if (showing || !XeloCore.shouldShowDisplayModulesSafe()) return;
-        if (pendingShow != null) handler.removeCallbacks(pendingShow);
         pendingShow = () -> showInternal(x, y);
         handler.post(pendingShow);
     }
 
     public void showImmediate(int x, int y) {
-        if (!XeloCore.shouldShowDisplayModulesSafe()) return;
         if (pendingShow != null) {
             handler.removeCallbacks(pendingShow);
             pendingShow = null;
         }
+        if (!XeloCore.shouldShowDisplayModulesSafe()) return;
         showInternal(x, y);
     }
 

@@ -73,10 +73,9 @@ public class ModMenuOverlay extends BaseOverlayButton {
     /** Called by the native pause-screen callback on Android's main thread. */
     public void onPauseScreenChanged(boolean open) {
         if (destroyed) return;
-        // A queued callback can be stale after a rapid close/reopen. Re-read the
-        // native state and ignore it rather than dismissing a newer dialog.
+        // A queued callback can be stale after a rapid close/reopen. The native
+        // state read here is authoritative; `open` is only a callback hint.
         boolean paused = isPauseVisible();
-        if (paused != open) return;
         if (paused != lastPauseState) {
             lastPauseState = paused;
             if (paused) {

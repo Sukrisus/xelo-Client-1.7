@@ -19,6 +19,12 @@ public class XeloCore {
         return !isShowingMenuSafe();
     }
 
+    /** The retail HUD screen, or false while its state is unknown. */
+    public static boolean isHudScreenSafe() {
+        if (!NativeModRuntime.isGameProcessReady()) return false;
+        return PauseScreenHook.isGameHudScreenSafe();
+    }
+
     public static boolean isPauseVisibleSafe() {
         if (!NativeModRuntime.isGameProcessReady()) return false;
         // Pause visibility now comes from the verified PauseScreenController
@@ -33,12 +39,12 @@ public class XeloCore {
      */
     public static boolean shouldShowDisplayModulesSafe() {
         if (!NativeModRuntime.isGameProcessReady()) return false;
-        return shouldShowDisplayModules(isShowingMenuSafe(), isPauseVisibleSafe());
+        return shouldShowDisplayModules(isHudScreenSafe(), isPauseVisibleSafe());
     }
 
     /** Pure display-visibility rule, kept separate for transition tests. */
-    public static boolean shouldShowDisplayModules(boolean showingMenu, boolean pauseOpen) {
-        return !showingMenu || pauseOpen;
+    public static boolean shouldShowDisplayModules(boolean hudScreenOpen, boolean pauseOpen) {
+        return hudScreenOpen || pauseOpen;
     }
 
     /** The generic native ClientInstance::isShowingMenu predicate. */

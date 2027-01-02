@@ -33,9 +33,10 @@ public class NativeModRuntimeTest {
 
     @Test
     public void displayVisibilityIsLimitedToHudAndPause() {
-        assertTrue(XeloCore.shouldShowDisplayModules(false, false));
+        assertTrue(XeloCore.shouldShowDisplayModules(true, false));
+        assertTrue(XeloCore.shouldShowDisplayModules(false, true));
         assertTrue(XeloCore.shouldShowDisplayModules(true, true));
-        assertFalse(XeloCore.shouldShowDisplayModules(true, false));
+        assertFalse(XeloCore.shouldShowDisplayModules(false, false));
     }
 
     @Test

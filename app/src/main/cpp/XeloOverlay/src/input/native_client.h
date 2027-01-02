@@ -11,7 +11,11 @@ bool installNativeClientReader();
 std::uintptr_t nativeClientGameBase();
 void* nativeClientActiveClient();
 
-// The listener is invoked on the game thread after ClientInstance::update.
+// The listeners are invoked on the game thread after ClientInstance::update.
 void nativeClientSetPlayerListener(NativePlayerListener listener);
 bool nativeClientHasPlayerListener();
 void nativeClientPlayerUpdated(void* player);
+
+using NativeClientUpdateListener = void (*)(void* client);
+void nativeClientSetUpdateListener(NativeClientUpdateListener listener);
+void nativeClientClientUpdated(void* client);

@@ -62,10 +62,11 @@ public class FpsDisplayOverlay {
     }
 
     public void show(int startX, int startY) {
-        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         if (pendingShowRunnable != null) {
             handler.removeCallbacks(pendingShowRunnable);
+            pendingShowRunnable = null;
         }
+        if (isShowing || !XeloCore.shouldShowDisplayModulesSafe()) return;
         pendingShowRunnable = () -> showInternal(startX, startY);
         handler.postDelayed(pendingShowRunnable, 500);
     }
@@ -241,20 +242,22 @@ public class FpsDisplayOverlay {
             handler.removeCallbacks(pendingShowRunnable);
             pendingShowRunnable = null;
         }
-        if (!isShowing) return;
-        isShowing = false;
         handler.removeCallbacks(updateRunnable);
-        try {
-            if (wmParams != null && windowManager != null) {
-                windowManager.removeView(overlayView);
-            } else {
-                ViewGroup rootView = activity.findViewById(android.R.id.content);
-                if (rootView != null) {
-                    rootView.removeView(overlayView);
+        isShowing = false;
+        if (overlayView != null) {
+            try {
+                if (wmParams != null && windowManager != null) {
+                    windowManager.removeView(overlayView);
+                } else {
+                    ViewGroup rootView = activity.findViewById(android.R.id.content);
+                    if (rootView != null) {
+                        rootView.removeView(overlayView);
+                    }
                 }
-            }
-        } catch (Exception ignored) {}
+            } catch (Exception ignored) {}
+        }
         overlayView = null;
         statsText = null;
+        wmParams = null;
     }
 }

@@ -180,6 +180,9 @@ bool clientUpdateDetour(void* client, bool first, bool second) {
     activeClient.store(client, std::memory_order_release);
     const std::uint64_t epoch = inputEpoch.load(std::memory_order_acquire);
     const bool result = clientUpdateOriginal(client, first, second);
+    // Screen visibility uses the same single update detour as input sampling.
+    // This notification is independent of whether keystrokes are enabled.
+    nativeClientClientUpdated(client);
     const bool sampleInput = active.load(std::memory_order_acquire)
             && epoch == inputEpoch.load(std::memory_order_acquire);
     const bool samplePlayer = sampleInput || nativeClientHasPlayerListener();

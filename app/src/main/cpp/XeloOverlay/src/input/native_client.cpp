@@ -9,6 +9,7 @@ void* keystrokesReaderActiveClient();
 
 namespace {
 std::atomic<NativePlayerListener> playerListener{nullptr};
+std::atomic<NativeClientUpdateListener> updateListener{nullptr};
 }
 
 bool installNativeClientReader() {
@@ -34,4 +35,13 @@ bool nativeClientHasPlayerListener() {
 void nativeClientPlayerUpdated(void* player) {
     NativePlayerListener listener = playerListener.load(std::memory_order_acquire);
     if (listener != nullptr) listener(player);
+}
+
+void nativeClientSetUpdateListener(NativeClientUpdateListener listener) {
+    updateListener.store(listener, std::memory_order_release);
+}
+
+void nativeClientClientUpdated(void* client) {
+    NativeClientUpdateListener listener = updateListener.load(std::memory_order_acquire);
+    if (listener != nullptr) listener(client);
 }

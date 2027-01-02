@@ -62,10 +62,21 @@ public final class PauseScreenHook {
         }
     }
 
+    /** Returns whether the game currently reports its actual HUD screen. */
+    public static boolean isGameHudScreenSafe() {
+        if (!ensureInitialized()) return false;
+        try {
+            return nativeIsGameHudScreen();
+        } catch (LinkageError | RuntimeException error) {
+            Log.e(TAG, "Could not read the game HUD screen", error);
+            return false;
+        }
+    }
+
     /**
      * Returns the cached generic ClientInstance::isShowingMenu state. Display
-     * visibility additionally allows pause; fail closed when the predicate is
-     * unavailable so a non-HUD menu cannot accidentally show the displays.
+     * visibility uses the actual HUD screen instead; fail closed when the
+     * predicate is unavailable so a non-HUD menu cannot show the displays.
      */
     public static boolean isShowingMenuSafe() {
         if (!ensureInitialized()) return true;
@@ -85,9 +96,9 @@ public final class PauseScreenHook {
         MainThreadHandler.INSTANCE.post(() -> {
             InbuiltOverlayManager manager = InbuiltOverlayManager.getInstance();
             if (manager == null) return;
-            // This callback also covers non-pause screens through the
-            // ClientInstance::isShowingMenu detour.
-            manager.onScreenStateChanged();
+            // This callback also covers non-pause screens through the native
+            // update/menu detours. Coalesce it with ticks before reading state.
+            manager.requestScreenStateChanged();
             ModMenuOverlay overlay = manager.getModMenuOverlay();
             if (overlay != null) overlay.onPauseScreenChanged(open);
         });
@@ -95,5 +106,6 @@ public final class PauseScreenHook {
 
     private static native boolean nativeInitialize();
     private static native boolean nativeIsPauseMenuOpen();
+    private static native boolean nativeIsGameHudScreen();
     private static native boolean nativeIsShowingMenu();
 }
