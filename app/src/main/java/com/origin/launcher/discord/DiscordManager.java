@@ -275,6 +275,7 @@ public class DiscordManager {
     
     public void stopRPC() {
         Log.d(TAG, "Stopping Discord RPC connection");
+        rpcConnected = false;
         discordRPC.disconnect();
     }
     
