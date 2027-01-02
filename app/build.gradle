@@ -101,8 +101,7 @@ repositories {
 }
 
 dependencies {
-    // Experimental gxcore test build using Levi CI's pinned Discord SDK 1.10.19337.
-    // AAR SHA-256: b1b2491f1e1848c79fd6f1986d5aa1e0c8019e88a6e62c7be06b89e8e4870933
+    // Experimental gxcore test build. This supplied SDK is newer than Levi CI's pin.
     implementation files('libs/discord_partner_sdk.aar')
     implementation project(':minecraft')
     implementation 'com.google.android.gms:play-services-games-v2:21.0.0'
