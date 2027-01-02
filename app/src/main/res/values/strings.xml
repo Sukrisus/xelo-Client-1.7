@@ -96,6 +96,8 @@
     <string name="zoom_keybind_tap_to_change">Tap to change</string>
     <string name="inbuilt_mod_fps_display">FPS Display</string>
     <string name="inbuilt_mod_fps_display_desc">Shows current frames per second</string>
+    <string name="inbuilt_mod_debug_menu">Debug Menu (Java F3)</string>
+    <string name="inbuilt_mod_debug_menu_desc">Shows a Java-style F3 debug screen; press F3 to toggle it</string>
     <string name="inbuilt_mod_cps_display">CPS Display</string>
     <string name="inbuilt_mod_cps_display_desc">Shows clicks per second</string>
     <string name="inbuilt_mod_armor_hud">Armor HUD</string>

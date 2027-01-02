@@ -663,7 +663,7 @@ public class ModMenuDialog {
                 return new String[]{ModIds.AUTO_SPRINT, ModIds.ZOOM, ModIds.MOTION_BLUR,
                         ModIds.CAMERA_PERSPECTIVE, ModIds.FREELOOK};
             case 2: // Visual
-                return new String[]{ModIds.FPS_DISPLAY, ModIds.TOGGLE_HUD, ModIds.ARMOR_HUD,
+                return new String[]{ModIds.FPS_DISPLAY, ModIds.DEBUG_MENU, ModIds.TOGGLE_HUD, ModIds.ARMOR_HUD,
                         ModIds.THIRD_PERSON_NAMETAG, ModIds.NO_FOG,
                         ModIds.FULLBRIGHT, ModIds.NO_PARTICLES, ModIds.NO_FLIPBOOK,
                         ModIds.NO_SHADOWS, ModIds.BLOCK_OUTLINE, ModIds.NO_WEATHER,
@@ -698,6 +698,8 @@ public class ModMenuDialog {
                 return activity.getString(R.string.inbuilt_mod_camera);
             case ModIds.FPS_DISPLAY:
                 return activity.getString(R.string.inbuilt_mod_fps_display);
+            case ModIds.DEBUG_MENU:
+                return activity.getString(R.string.inbuilt_mod_debug_menu);
             case ModIds.TOGGLE_HUD:
                 return activity.getString(R.string.inbuilt_mod_hud);
             case ModIds.THIRD_PERSON_NAMETAG:

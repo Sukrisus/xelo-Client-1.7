@@ -13,6 +13,7 @@ add_library(XeloOverlay SHARED
     src/counter/fps.cpp
     src/input/keystrokes.cpp
     src/input/native_client.cpp
+    src/hud/debug_menu.cpp
     src/hud/armor_hud.cpp
     src/misc/force_global_rp.cpp
     src/misc/disable_vsync.cpp

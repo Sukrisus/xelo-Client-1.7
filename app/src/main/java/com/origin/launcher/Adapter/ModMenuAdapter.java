@@ -285,6 +285,8 @@ public class ModMenuAdapter extends RecyclerView.Adapter<ModMenuAdapter.ViewHold
                 return R.drawable.ic_zoom;
             case ModIds.FPS_DISPLAY:
                 return R.drawable.ic_fps;
+            case ModIds.DEBUG_MENU:
+                return R.drawable.ic_utility;
             case ModIds.CPS_DISPLAY:
                 return R.drawable.ic_cps;
             case ModIds.ARMOR_HUD:

@@ -10,6 +10,7 @@ import com.origin.launcher.Launcher.inbuilt.model.ModIds;
 import com.origin.launcher.Launcher.inbuilt.overlay.AutoSprintOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.CameraPerspectiveOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.CpsDisplayOverlay;
+import com.origin.launcher.Launcher.inbuilt.overlay.DebugMenuOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.FpsDisplayOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.ModMenuOverlay;
 import com.origin.launcher.Launcher.inbuilt.overlay.QuickDropOverlay;
@@ -44,11 +45,13 @@ public class InbuiltOverlayManager {
     private AutoSprintOverlay autoSprintOverlay;
     private ZoomOverlay zoomOverlay;
     private FpsDisplayOverlay fpsDisplayOverlay;
+    private DebugMenuOverlay debugMenuOverlay;
     private CpsDisplayOverlay cpsDisplayOverlay;
     private KeystrokesOverlay keystrokesOverlay;
     private ModMenuOverlay modMenuOverlay;
     private boolean modMenuOpen = false;
     private boolean customizeOpen = false;
+    private boolean f3Down = false;
 
     public InbuiltOverlayManager(Activity activity) {
         this.activity = activity;
@@ -62,6 +65,21 @@ public class InbuiltOverlayManager {
             keystrokesOverlay.handleKeyEvent(keyCode, action);
         }
         if (!isGameplayInputEnabled()) return false;
+        if (debugMenuOverlay != null && modManager.isModAdded(ModIds.DEBUG_MENU)
+                && keyCode == KeyEvent.KEYCODE_F3) {
+            if (action == KeyEvent.ACTION_DOWN) {
+                // dispatchKeyEvent can deliver repeated DOWN events while held.
+                if (!f3Down) {
+                    f3Down = true;
+                    debugMenuOverlay.toggle();
+                }
+                return true;
+            }
+            if (action == KeyEvent.ACTION_UP) {
+                f3Down = false;
+                return true;
+            }
+        }
         boolean zoomEnabled = modManager.isModAdded(ModIds.ZOOM);
         if (!zoomEnabled || zoomOverlay == null) {
             return false;
@@ -267,6 +285,11 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
             overlays.add(fpsDisplayOverlay);
             nextY += SPACING;
         }
+        if (modManager.isModAdded(ModIds.DEBUG_MENU)) {
+            if (debugMenuOverlay == null) debugMenuOverlay = new DebugMenuOverlay(activity);
+            debugMenuOverlay.show(0, 0);
+            overlays.add(debugMenuOverlay);
+        }
         if (modManager.isModAdded(ModIds.CPS_DISPLAY)) {
             int[] pos = getStartPosition(ModIds.CPS_DISPLAY, START_X, nextY);
             if (cpsDisplayOverlay == null) cpsDisplayOverlay = new CpsDisplayOverlay(activity);
@@ -311,7 +334,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
                 || ModIds.NO_FOG.equals(modId) || ModIds.FULLBRIGHT.equals(modId)
                 || ModIds.DISABLE_VSYNC.equals(modId) || ModIds.FORCE_GLOBAL_RP.equals(modId)
                 || ModIds.INGAME_PACK_SWITCHER.equals(modId) || ModIds.ARMOR_HUD.equals(modId)
-                || ModIds.isUnViableTweaks(modId);
+                || ModIds.DEBUG_MENU.equals(modId) || ModIds.isUnViableTweaks(modId);
     }
 
     public void toggleMod(String modId) {
@@ -374,6 +397,7 @@ if (modManager.isModAdded(ModIds.HOTBAR_NINE)) {
     }
 
     public void clearInputState() {
+        f3Down = false;
         if (keystrokesOverlay != null) keystrokesOverlay.clearInputState();
         if (zoomOverlay != null) zoomOverlay.clearInputState();
     }

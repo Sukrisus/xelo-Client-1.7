@@ -16,6 +16,8 @@
 
 #include <bedrocktools/sdk/input/MoveInput.hpp>
 
+#include "native_client.h"
+
 namespace {
 
 constexpr char kLogTag[] = "XeloKeystrokes";
@@ -185,15 +187,16 @@ bool clientUpdateDetour(void* client, bool first, bool second) {
     activeClient.store(client, std::memory_order_release);
     const std::uint64_t epoch = inputEpoch.load(std::memory_order_acquire);
     const bool result = clientUpdateOriginal(client, first, second);
-    if (active.load(std::memory_order_acquire)
-            && epoch == inputEpoch.load(std::memory_order_acquire)) {
-        // Call the original update first so FreeLook's existing inline hook and
-        // the game update both run. Then resolve the local player through the
-        // verified getter and snapshot the component on this game thread.
-        void* player = client != nullptr && getLocalOriginal != nullptr
-                ? getLocalOriginal(client) : nullptr;
-        updateInput(player, epoch);
-    }
+    const bool sampleInput = active.load(std::memory_order_acquire)
+            && epoch == inputEpoch.load(std::memory_order_acquire);
+    const bool samplePlayer = sampleInput || nativeClientHasPlayerListener();
+    // Call the original update first so FreeLook's existing inline hook and
+    // the game update both run. Resolve the player on this game thread only
+    // when an input or debug listener needs it.
+    void* player = samplePlayer && client != nullptr && getLocalOriginal != nullptr
+            ? getLocalOriginal(client) : nullptr;
+    if (sampleInput) updateInput(player, epoch);
+    if (nativeClientHasPlayerListener()) nativeClientPlayerUpdated(player);
     return result;
 }
 

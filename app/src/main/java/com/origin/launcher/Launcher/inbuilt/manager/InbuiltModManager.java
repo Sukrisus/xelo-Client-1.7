@@ -23,6 +23,7 @@ import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ViaMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.NativeModRuntime;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.ArmorHudMod;
 import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.FpsMod;
+import com.origin.launcher.Launcher.inbuilt.XeloOverlay.nativemod.DebugMenuMod;
 import com.origin.launcher.Launcher.inbuilt.overlay.InbuiltOverlayManager;
 
 import org.json.JSONException;
@@ -456,6 +457,13 @@ public class InbuiltModManager {
                 addedMods.contains(ModIds.FPS_DISPLAY)
         ));
         mods.add(new InbuiltMod(
+                ModIds.DEBUG_MENU,
+                context.getString(R.string.inbuilt_mod_debug_menu),
+                context.getString(R.string.inbuilt_mod_debug_menu_desc),
+                false,
+                addedMods.contains(ModIds.DEBUG_MENU)
+        ));
+        mods.add(new InbuiltMod(
                 ModIds.CPS_DISPLAY,
                 context.getString(R.string.inbuilt_mod_cps_display),
                 context.getString(R.string.inbuilt_mod_cps_display_desc),
@@ -842,6 +850,9 @@ public class InbuiltModManager {
                 FpsMod.setEnabled(enabled);
                 result = true;
                 break;
+            case ModIds.DEBUG_MENU:
+                result = DebugMenuMod.setEnabled(enabled);
+                break;
             default:
                 // Java overlays and the existing Java modules are managed by their
                 // own overlay/lifecycle code.
@@ -860,6 +871,7 @@ public class InbuiltModManager {
         applyVia(context);
         FreeLookMod.setEnabled(addedMods.contains(ModIds.FREELOOK));
         applyModPatch(ModIds.FPS_DISPLAY);
+        applyModPatch(ModIds.DEBUG_MENU);
         applyModPatch(ModIds.THIRD_PERSON_NAMETAG);
         applyModPatch(ModIds.MOTION_BLUR);
         applyModPatch(ModIds.NO_FOG);
@@ -901,6 +913,7 @@ public class InbuiltModManager {
         if (!NativeModRuntime.isGameProcessReady()) return;
         FreeLookMod.setEnabled(false);
         FpsMod.setEnabled(false);
+        DebugMenuMod.setEnabled(false);
         ViaMod.setEnabled(context, false);
         SkinLayersMod.setEnabled(appContext, false);
         NameTagMod.unpatch();
