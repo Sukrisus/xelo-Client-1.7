@@ -55,16 +55,6 @@ class GamePackageManager private constructor(private val context: Context, priva
     private var runtimeVersion: String? = version?.versionCode
     fun usesRuntimeBootstrap() = RuntimeCompatibility.usesRuntimeBootstrap(runtimeVersion)
 
-    /** Returns the launch error when the selected modern runtime is PairI-protected. */
-    fun pairIProtectionError(): String? {
-        if (!usesRuntimeBootstrap()) return null
-        return if (File(nativeLibDir, "libpairipcore.so").isFile) {
-            PAIR_I_PROTECTION_MESSAGE
-        } else {
-            null
-        }
-    }
-
     private val systemLoadedLibs = arrayOf(
         "libpairipcore.so",
         "libPlayFabMultiplayer.so",
@@ -448,7 +438,11 @@ class GamePackageManager private constructor(private val context: Context, priva
                 "minecraftPresent=${File(nativeLibDir, "libminecraftpe.so").isFile} " +
                 "experimentalGxCore=$experimentalGxCoreEnabled"
         )
-        pairIProtectionError()?.let { throw IllegalStateException(it) }
+        if (protectedLib.isFile) {
+            throw IllegalStateException(
+                "This installed Minecraft build includes libpairipcore.so protection and cannot be launched directly by Xelo Client."
+            )
+        }
         if (experimentalGxCoreEnabled) {
             loadModernRuntimeWithGxCore()
             return
@@ -529,8 +523,6 @@ class GamePackageManager private constructor(private val context: Context, priva
 
     companion object {
         private const val TAG = "GamePackageManager"
-        private const val PAIR_I_PROTECTION_MESSAGE =
-            "This installed Minecraft build includes libpairipcore.so protection and cannot be launched directly by Xelo Client."
 
         @Volatile
         private var instance: GamePackageManager? = null

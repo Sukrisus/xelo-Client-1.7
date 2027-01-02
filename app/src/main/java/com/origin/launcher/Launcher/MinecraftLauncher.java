@@ -117,12 +117,6 @@ public class MinecraftLauncher {
                     sourceIntent.putExtra("DISABLE_SPLASH_SCREEN", true);
                 }
 
-                String pairIProtectionError = gameManager.pairIProtectionError();
-                if (pairIProtectionError != null) {
-                    // Do not create Minecraft's GameActivity without its native runtime.
-                    // The activity's failure path must never enter GameActivity.onCreate().
-                    throw new IllegalStateException(pairIProtectionError);
-                }
                 sourceIntent.setClass(context, gameManager.usesRuntimeBootstrap() ? ModernMinecraftActivity.class : MinecraftActivity.class);
                 ApplicationInfo mcInfo = version.isInstalled ?
                         gameManager.getPackageContext().getApplicationInfo() :
